@@ -2747,6 +2747,155 @@ class ApiService extends ChangeNotifier {
     return sorted;
   }
 
+  DailySalesTarget _dailySalesTarget = const DailySalesTarget();
+  DailySalesTarget get dailySalesTarget => _dailySalesTarget;
+
+  void updateDailySalesTarget(DailySalesTarget target) {
+    _dailySalesTarget = target;
+    notifyListeners();
+  }
+
+  DailyIncentiveReport calculateDailyIncentiveReport() {
+    final now = DateTime.now();
+    final todayOrders = orders.where((o) =>
+        o.createdAt.year == now.year &&
+        o.createdAt.month == now.month &&
+        o.createdAt.day == now.day).toList();
+
+    final achievedRevenue = todayOrders.fold<double>(0.0, (sum, o) => sum + (o.totalPaise / 100.0));
+
+    final distinctSkus = <String>{};
+    for (final o in todayOrders) {
+      for (final item in o.items) {
+        distinctSkus.add(item.product.id);
+      }
+    }
+    final achievedLinesCut = distinctSkus.length;
+
+    final distinctShops = <String>{};
+    for (final o in todayOrders) {
+      distinctShops.add(o.shopId);
+    }
+    final achievedBilledOutlets = distinctShops.length;
+
+    int achievedFocusSkuUnits = 0;
+    for (final o in todayOrders) {
+      for (final item in o.items) {
+        if (item.product.id == _dailySalesTarget.focusSkuId) {
+          achievedFocusSkuUnits += item.quantity;
+        }
+      }
+    }
+
+    final targetRev = _dailySalesTarget.targetRevenueRupees > 0 ? _dailySalesTarget.targetRevenueRupees : 1.0;
+    final targetLines = _dailySalesTarget.targetLinesCut > 0 ? _dailySalesTarget.targetLinesCut : 1;
+    final targetEco = _dailySalesTarget.targetBilledOutlets > 0 ? _dailySalesTarget.targetBilledOutlets : 1;
+    final targetFocus = _dailySalesTarget.targetFocusSkuUnits > 0 ? _dailySalesTarget.targetFocusSkuUnits : 1;
+
+    final revProgress = (achievedRevenue / targetRev).clamp(0.0, 2.0);
+    final linesProgress = (achievedLinesCut / targetLines).clamp(0.0, 2.0);
+    final ecoProgress = (achievedBilledOutlets / targetEco).clamp(0.0, 2.0);
+    final focusProgress = (achievedFocusSkuUnits / targetFocus).clamp(0.0, 2.0);
+
+    final overallScore = (revProgress * 0.40 + linesProgress * 0.25 + ecoProgress * 0.20 + focusProgress * 0.15) * 100.0;
+
+    IncentiveTierLevel tier;
+    String tierName;
+    String tierBadge;
+    double bonus;
+    double rupeesToNext;
+    String nextTierName;
+
+    if (overallScore >= 120.0) {
+      tier = IncentiveTierLevel.gold;
+      tierName = 'Gold Super Star (गोल्ड विजेता)';
+      tierBadge = '👑 GOLD STAR';
+      bonus = 750.0;
+      rupeesToNext = 0.0;
+      nextTierName = 'MAX TIER UNLOCKED';
+    } else if (overallScore >= 100.0) {
+      tier = IncentiveTierLevel.silver;
+      tierName = 'Silver Performer (सिल्वर स्तर)';
+      tierBadge = '⚡ SILVER';
+      bonus = 400.0;
+      rupeesToNext = max(0.0, targetRev * 1.20 - achievedRevenue);
+      nextTierName = 'Gold Super Star (₹750 Bonus)';
+    } else if (overallScore >= 80.0) {
+      tier = IncentiveTierLevel.bronze;
+      tierName = 'Bronze Achiever (कांस्य स्तर)';
+      tierBadge = '🥉 BRONZE';
+      bonus = 200.0;
+      rupeesToNext = max(0.0, targetRev * 1.00 - achievedRevenue);
+      nextTierName = 'Silver Performer (₹400 Bonus)';
+    } else {
+      tier = IncentiveTierLevel.none;
+      tierName = 'Standard Field Pace (सामान्य)';
+      tierBadge = '📍 PACE';
+      bonus = 0.0;
+      rupeesToNext = max(0.0, targetRev * 0.80 - achievedRevenue);
+      nextTierName = 'Bronze Achiever (₹200 Bonus)';
+    }
+
+    const double dailyBata = 150.0;
+    final totalEarnings = dailyBata + bonus;
+
+    return DailyIncentiveReport(
+      tier: tier,
+      tierName: tierName,
+      tierBadge: tierBadge,
+      dailyBataRupees: dailyBata,
+      performanceBonusRupees: bonus,
+      totalEarningsRupees: totalEarnings,
+      rupeesToNextTier: rupeesToNext,
+      nextTierName: nextTierName,
+      achievedRevenueRupees: achievedRevenue,
+      achievedLinesCut: achievedLinesCut,
+      achievedBilledOutlets: achievedBilledOutlets,
+      achievedFocusSkuUnits: achievedFocusSkuUnits,
+      overallScorePercent: overallScore,
+    );
+  }
+
+  String generateDayClosePerformanceSlip() {
+    final report = calculateDailyIncentiveReport();
+    final now = DateTime.now();
+    final dateStr = '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year} ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+    final totalBeat = assignedRouteShops.length;
+    final visited = customersVisitedTodayCount;
+
+    final buffer = StringBuffer();
+    buffer.writeln('================================');
+    buffer.writeln('   ROUTIDROW FMCG DISTRIBUTION  ');
+    buffer.writeln('  DAILY SFA BEAT CLOSE REPORT   ');
+    buffer.writeln('================================');
+    buffer.writeln('Sales Executive: Rakesh Kumar (Sales)');
+    buffer.writeln('Territory Beat : $activeTerritoryName');
+    buffer.writeln('Shift Closed At: $dateStr');
+    buffer.writeln('--------------------------------');
+    buffer.writeln('KPI METRICS          TARGET   ACHVD');
+    buffer.writeln('--------------------------------');
+    buffer.writeln('Beat Outlets Visited   ${totalBeat.toString().padLeft(4)}    ${visited.toString().padLeft(4)}');
+    buffer.writeln('Billed Outlets (ECO)   ${_dailySalesTarget.targetBilledOutlets.toString().padLeft(4)}    ${report.achievedBilledOutlets.toString().padLeft(4)}');
+    buffer.writeln('Product Lines Cut      ${_dailySalesTarget.targetLinesCut.toString().padLeft(4)}    ${report.achievedLinesCut.toString().padLeft(4)}');
+    buffer.writeln('Focus SKU Units        ${_dailySalesTarget.targetFocusSkuUnits.toString().padLeft(4)}    ${report.achievedFocusSkuUnits.toString().padLeft(4)}');
+    buffer.writeln('Turnover Value (Rs)   ${_dailySalesTarget.targetRevenueRupees.toStringAsFixed(0).padLeft(5)}   ${report.achievedRevenueRupees.toStringAsFixed(0).padLeft(5)}');
+    buffer.writeln('--------------------------------');
+    buffer.writeln('OVERALL ACHIEVEMENT : ${report.overallScorePercent.toStringAsFixed(1)}%');
+    buffer.writeln('UNLOCKED TIER       : ${report.tierName}');
+    buffer.writeln('DAILY BATA ALLOWANCE: Rs.${report.dailyBataRupees.toStringAsFixed(2)}');
+    buffer.writeln('PERFORMANCE BONUS   : Rs.${report.performanceBonusRupees.toStringAsFixed(2)}');
+    buffer.writeln('TOTAL DAY EARNINGS  : Rs.${report.totalEarningsRupees.toStringAsFixed(2)}');
+    buffer.writeln('--------------------------------');
+    buffer.writeln('Executive Sign:       Distributor Sign:');
+    buffer.writeln('');
+    buffer.writeln('____________          ____________');
+    buffer.writeln('Field Sales Rep       Depot Malik / Owner');
+    buffer.writeln('================================');
+    buffer.writeln('   * ROUTIDROW SFA CERTIFIED REPORT *   ');
+    buffer.writeln('================================');
+    return buffer.toString();
+  }
+
   /// Generates real-time sales performance competition leaderboard across territory sales reps.
   List<SalesRepLeaderboardEntry> getSalesLeaderboard() {
     // Current rep's real performance from today's orders & visits

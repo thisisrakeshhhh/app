@@ -1532,4 +1532,83 @@ class SalesReturnClaim {
   });
 }
 
+/// Salesman Daily Target Configuration for FMCG Territory
+class DailySalesTarget {
+  final double targetRevenueRupees;
+  final int targetLinesCut;
+  final int targetBilledOutlets;
+  final String focusSkuId;
+  final String focusSkuName;
+  final int targetFocusSkuUnits;
+
+  const DailySalesTarget({
+    this.targetRevenueRupees = 25000.0,
+    this.targetLinesCut = 15,
+    this.targetBilledOutlets = 5,
+    this.focusSkuId = 'parle_g_100g',
+    this.focusSkuName = 'Parle-G 100g Gluco Biscuit',
+    this.targetFocusSkuUnits = 8,
+  });
+
+  DailySalesTarget copyWith({
+    double? targetRevenueRupees,
+    int? targetLinesCut,
+    int? targetBilledOutlets,
+    String? focusSkuId,
+    String? focusSkuName,
+    int? targetFocusSkuUnits,
+  }) {
+    return DailySalesTarget(
+      targetRevenueRupees: targetRevenueRupees ?? this.targetRevenueRupees,
+      targetLinesCut: targetLinesCut ?? this.targetLinesCut,
+      targetBilledOutlets: targetBilledOutlets ?? this.targetBilledOutlets,
+      focusSkuId: focusSkuId ?? this.focusSkuId,
+      focusSkuName: focusSkuName ?? this.focusSkuName,
+      targetFocusSkuUnits: targetFocusSkuUnits ?? this.targetFocusSkuUnits,
+    );
+  }
+}
+
+/// SFA Daily Incentive Achievement Tiers
+enum IncentiveTierLevel {
+  none,
+  bronze,
+  silver,
+  gold,
+}
+
+/// Computed Real-Time SFA Daily Incentive & Performance Report
+class DailyIncentiveReport {
+  final IncentiveTierLevel tier;
+  final String tierName;
+  final String tierBadge;
+  final double dailyBataRupees;
+  final double performanceBonusRupees;
+  final double totalEarningsRupees;
+  final double rupeesToNextTier;
+  final String nextTierName;
+  final double achievedRevenueRupees;
+  final int achievedLinesCut;
+  final int achievedBilledOutlets;
+  final int achievedFocusSkuUnits;
+  final double overallScorePercent;
+
+  const DailyIncentiveReport({
+    required this.tier,
+    required this.tierName,
+    required this.tierBadge,
+    required this.dailyBataRupees,
+    required this.performanceBonusRupees,
+    required this.totalEarningsRupees,
+    required this.rupeesToNextTier,
+    required this.nextTierName,
+    required this.achievedRevenueRupees,
+    required this.achievedLinesCut,
+    required this.achievedBilledOutlets,
+    required this.achievedFocusSkuUnits,
+    required this.overallScorePercent,
+  });
+}
+
+
 
