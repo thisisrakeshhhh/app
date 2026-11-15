@@ -4,95 +4,462 @@ import '../../models/models.dart';
 import '../../services/api_service.dart';
 import '../../theme/airbnb_theme.dart';
 import 'add_shop_sheet.dart';
+import 'gst_invoice_dialog.dart';
 
-/// 1. Admin Orders View: Master orders overview and approval actions.
-class AdminOrdersView extends StatelessWidget {
+/// 1. Admin Orders View: Master orders overview, GST invoice generation, and return/damage claims.
+class AdminOrdersView extends StatefulWidget {
   final ApiService api;
   const AdminOrdersView({super.key, required this.api});
 
   @override
-  Widget build(BuildContext context) {
-    final orders = api.orders;
+  State<AdminOrdersView> createState() => _AdminOrdersViewState();
+}
 
-    return orders.isEmpty
-        ? const Center(child: Text('No orders recorded across the organization.', style: TextStyle(color: AirbnbTheme.grey)))
-        : ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-            itemCount: orders.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 10),
-            itemBuilder: (ctx, idx) {
-              final o = orders[idx];
-              return Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AirbnbTheme.border),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('Order #${o.orderNumber}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AirbnbTheme.coral.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(o.stage.label.toUpperCase(), style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: AirbnbTheme.coral)),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text('Retailer: ${o.shopName} • Assigned Van: ${o.assignedCarNumber}', style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey)),
-                    const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('${o.items.length} items • Payment: ${o.paymentMode}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                        Text('₹${o.totalRupees.toStringAsFixed(0)}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
-                      ],
-                    ),
-                    if (!o.isOwnerApproved) ...[
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 38,
-                        child: ElevatedButton.icon(
-                          icon: const Icon(Icons.check_circle, size: 16),
-                          label: const Text('APPROVE FOR GODOWN PICKING', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF10B981),
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                            elevation: 0,
-                          ),
-                          onPressed: () {
-                            api.approveOrderByOwner(o.id);
-                            ScaffoldMessenger.of(ctx).showSnackBar(
-                              SnackBar(content: Text('Order #${o.orderNumber} approved! Ready in Godown Picking.')),
-                            );
-                          },
-                        ),
-                      ),
-                    ] else ...[
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          const Icon(Icons.check_circle_rounded, size: 14, color: Color(0xFF10B981)),
-                          const SizedBox(width: 4),
-                          Text('Owner Approved • ${o.effectiveWarehouseStage.name}', style: const TextStyle(fontSize: 11, color: Color(0xFF10B981), fontWeight: FontWeight.w700)),
-                        ],
-                      ),
+class _AdminOrdersViewState extends State<AdminOrdersView> {
+  int _selectedMode = 0; // 0: Orders, 1: Damaged & Return Claims
+  String _filter = 'ALL';
+  String _searchQuery = '';
+
+  // Local state for damaged return claims
+  final List<Map<String, dynamic>> _damageClaims = [
+    {
+      'id': 'RET-DMG-01',
+      'shopName': 'Shree Ram Kirana Store',
+      'productName': 'Kurkure Masala Munch',
+      'qty': '1 Box (96 pcs)',
+      'amount': 775.20,
+      'reason': 'Crushed packaging in transit (दबा हुआ कार्टन)',
+      'status': 'PENDING_INSPECTION',
+      'date': 'Today, 02:15 PM',
+    },
+    {
+      'id': 'RET-DMG-02',
+      'shopName': 'Bhawani Store',
+      'productName': 'Real Bites Sing Bhujiya 100g',
+      'qty': '6 Packets',
+      'amount': 180.00,
+      'reason': 'Pouch leakage / seal open (पैकेट फटा हुआ)',
+      'status': 'PENDING_INSPECTION',
+      'date': 'Yesterday',
+    },
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final allOrders = widget.api.orders;
+    final filteredOrders = allOrders.where((o) {
+      if (_searchQuery.isNotEmpty) {
+        final q = _searchQuery.toLowerCase();
+        final matchesShop = o.shopName.toLowerCase().contains(q);
+        final matchesNum = o.orderNumber.toLowerCase().contains(q);
+        if (!matchesShop && !matchesNum) return false;
+      }
+      if (_filter == 'PENDING') {
+        return !o.isOwnerApproved;
+      } else if (_filter == 'PICKING') {
+        return o.isOwnerApproved && o.stage == OrderLifecycleStage.booking;
+      } else if (_filter == 'PACKED') {
+        return o.stage == OrderLifecycleStage.readyStock;
+      } else if (_filter == 'DELIVERED') {
+        return o.stage == OrderLifecycleStage.delivered;
+      }
+      return true;
+    }).toList();
+
+    return Column(
+      children: [
+        // Mode Selector: Orders vs Returns
+        Container(
+          color: Colors.white,
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: ChoiceChip(
+                  label: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(Icons.receipt_long, size: 16),
+                      const SizedBox(width: 6),
+                      Text('Orders (${allOrders.length})', style: const TextStyle(fontWeight: FontWeight.w700)),
                     ],
+                  ),
+                  selected: _selectedMode == 0,
+                  selectedColor: const Color(0xFF6C5CE7).withValues(alpha: 0.15),
+                  labelStyle: TextStyle(
+                    color: _selectedMode == 0 ? const Color(0xFF6C5CE7) : const Color(0xFF64748B),
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                  ),
+                  onSelected: (val) {
+                    if (val) setState(() => _selectedMode = 0);
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: ChoiceChip(
+                  label: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(Icons.assignment_return, size: 16),
+                      const SizedBox(width: 6),
+                      Text('Damaged/Returns (${_damageClaims.length})', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    ],
+                  ),
+                  selected: _selectedMode == 1,
+                  selectedColor: const Color(0xFFEF4444).withValues(alpha: 0.15),
+                  labelStyle: TextStyle(
+                    color: _selectedMode == 1 ? const Color(0xFFEF4444) : const Color(0xFF64748B),
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                  ),
+                  onSelected: (val) {
+                    if (val) setState(() => _selectedMode = 1);
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // Sub-filters
+        if (_selectedMode == 0) ...[
+          Container(
+            color: Colors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Column(
+              children: [
+                SizedBox(
+                  height: 36,
+                  child: TextField(
+                    decoration: InputDecoration(
+                      hintText: 'Search by shop name or order #...',
+                      hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+                      prefixIcon: const Icon(Icons.search, size: 16, color: Color(0xFF64748B)),
+                      contentPadding: const EdgeInsets.symmetric(vertical: 0, horizontal: 10),
+                      filled: true,
+                      fillColor: const Color(0xFFF8FAFC),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
+                    ),
+                    style: const TextStyle(fontSize: 12),
+                    onChanged: (val) => setState(() => _searchQuery = val.trim()),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _buildFilterChip('ALL', 'All Orders (${allOrders.length})'),
+                      _buildFilterChip('PENDING', 'Waiting Approval (${allOrders.where((o) => !o.isOwnerApproved).length})'),
+                      _buildFilterChip('PICKING', 'Picking Queue'),
+                      _buildFilterChip('PACKED', 'Packed for Van'),
+                      _buildFilterChip('DELIVERED', 'Delivered'),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1, color: AirbnbTheme.border),
+        ],
+
+        // Content
+        Expanded(
+          child: _selectedMode == 0
+              ? _buildOrdersList(filteredOrders)
+              : _buildDamagedClaimsList(),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFilterChip(String key, String label) {
+    final isSelected = _filter == key;
+    return Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: FilterChip(
+        label: Text(label),
+        selected: isSelected,
+        selectedColor: const Color(0xFF6C5CE7).withValues(alpha: 0.12),
+        labelStyle: TextStyle(
+          color: isSelected ? const Color(0xFF6C5CE7) : const Color(0xFF64748B),
+          fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+          fontSize: 11,
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        side: BorderSide(color: isSelected ? const Color(0xFF6C5CE7) : const Color(0xFFE2E8F0)),
+        onSelected: (_) => setState(() => _filter = key),
+      ),
+    );
+  }
+
+  Widget _buildOrdersList(List<DistributorOrder> orders) {
+    if (orders.isEmpty) {
+      return const Center(child: Text('No matching orders found.', style: TextStyle(color: AirbnbTheme.grey)));
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      itemCount: orders.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 12),
+      itemBuilder: (ctx, idx) {
+        final o = orders[idx];
+        return Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AirbnbTheme.border),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.03),
+                blurRadius: 6,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF6C5CE7).withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(Icons.receipt, color: Color(0xFF6C5CE7), size: 16),
+                      ),
+                      const SizedBox(width: 8),
+                      Text('Order #${o.orderNumber}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+                    ],
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: o.isOwnerApproved
+                          ? const Color(0xFF10B981).withValues(alpha: 0.12)
+                          : AirbnbTheme.coral.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      o.isOwnerApproved ? 'APPROVED' : o.stage.label.toUpperCase(),
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w800,
+                        color: o.isOwnerApproved ? const Color(0xFF10B981) : AirbnbTheme.coral,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Retailer: ${o.shopName} • Van: ${o.assignedCarNumber}',
+                style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569), fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('${o.items.length} items • Payment: ${o.paymentMode}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                  Text('₹${o.totalRupees.toStringAsFixed(0)}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: Color(0xFF0F172A))),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  // Invoice & Challan Button
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.description, size: 15),
+                      label: const Text('GST INVOICE / CHALLAN', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF1E293B),
+                        side: const BorderSide(color: Color(0xFFCBD5E1)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                      ),
+                      onPressed: () {
+                        showDialog(
+                          context: ctx,
+                          builder: (_) => GstInvoiceChallanDialog(order: o, api: widget.api),
+                        );
+                      },
+                    ),
+                  ),
+                  if (!o.isOwnerApproved) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        icon: const Icon(Icons.check_circle, size: 15),
+                        label: const Text('APPROVE PICK', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF10B981),
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                        ),
+                        onPressed: () {
+                          widget.api.approveOrderByOwner(o.id);
+                          setState(() {});
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            SnackBar(content: Text('Order #${o.orderNumber} approved! Ready in Godown Picking.')),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildDamagedClaimsList() {
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      itemCount: _damageClaims.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 12),
+      itemBuilder: (ctx, idx) {
+        final c = _damageClaims[idx];
+        final isApproved = c['status'] == 'APPROVED_CREDIT';
+        return Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: isApproved ? const Color(0xFF10B981) : const Color(0xFFFCA5A5)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.03),
+                blurRadius: 6,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEF4444).withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(Icons.broken_image, color: Color(0xFFEF4444), size: 16),
+                      ),
+                      const SizedBox(width: 8),
+                      Text('Claim #${c["id"]}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+                    ],
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: isApproved
+                          ? const Color(0xFF10B981).withValues(alpha: 0.12)
+                          : const Color(0xFFFEF3C7),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      isApproved ? 'CREDIT NOTE ISSUED' : 'INSPECTION PENDING',
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w800,
+                        color: isApproved ? const Color(0xFF10B981) : const Color(0xFFD97706),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text('Retailer: ${c["shopName"]}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF0F172A))),
+              Text('Product: ${c["productName"]} (${c["qty"]})', style: const TextStyle(fontSize: 11, color: Color(0xFF475569))),
+              Text('Reason: ${c["reason"]}', style: const TextStyle(fontSize: 11, color: Color(0xFFDC2626), fontStyle: FontStyle.italic)),
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('Claim Value: ₹${(c["amount"] as double).toStringAsFixed(2)}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
+                  Text(c["date"], style: const TextStyle(fontSize: 10, color: Color(0xFF94A3B8))),
+                ],
+              ),
+              if (!isApproved) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        icon: const Icon(Icons.credit_score, size: 15),
+                        label: const Text('ISSUE CREDIT NOTE', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF10B981),
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            c['status'] = 'APPROVED_CREDIT';
+                          });
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            SnackBar(
+                              content: Text('Credit Note of ₹${c["amount"]} issued to ${c["shopName"]} Khata!'),
+                              backgroundColor: const Color(0xFF10B981),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFFEF4444),
+                        side: const BorderSide(color: Color(0xFFFCA5A5)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          _damageClaims.removeAt(idx);
+                        });
+                        ScaffoldMessenger.of(ctx).showSnackBar(
+                          SnackBar(content: Text('Claim #${c["id"]} rejected and archived.')),
+                        );
+                      },
+                      child: const Text('REJECT', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                    ),
                   ],
                 ),
-              );
-            },
-          );
+              ],
+            ],
+          ),
+        );
+      },
+    );
   }
 }
 
