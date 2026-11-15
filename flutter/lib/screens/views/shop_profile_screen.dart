@@ -4,6 +4,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../models/models.dart';
 import '../../services/api_service.dart';
 import '../../theme/airbnb_theme.dart';
+import 'credit_note_dialog.dart';
 
 class ShopProfileScreen extends StatefulWidget {
   final ApiService api;
@@ -291,6 +292,302 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
     );
   }
 
+  void _showReturnClaimSheet() {
+    final products = widget.api.products;
+    if (products.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No catalog products found to return.')),
+      );
+      return;
+    }
+
+    ProductItem selectedProduct = products.first;
+    ReturnReason selectedReason = ReturnReason.expired;
+    int returnQty = 5;
+    final batchCtrl = TextEditingController(text: selectedProduct.batchNumber.isNotEmpty ? selectedProduct.batchNumber : 'B-9281');
+    final expCtrl = TextEditingController(text: selectedProduct.expiryDate != null ? '${selectedProduct.expiryDate!.day}/${selectedProduct.expiryDate!.month}/${selectedProduct.expiryDate!.year}' : '25/12/2026');
+    final remarksCtrl = TextEditingController();
+    bool applyToKhata = true;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            final unitPrice = selectedProduct.piecePricePaise / 100.0;
+            final totalClaim = returnQty * unitPrice;
+
+            return Padding(
+              padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom, left: 20, right: 20, top: 20),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('Claim Return / Credit Note', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+                            Text(widget.shop.name, style: const TextStyle(fontSize: 12, color: AirbnbTheme.grey)),
+                          ],
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(color: Colors.red.shade50, borderRadius: BorderRadius.circular(8)),
+                          child: Text('Claim: ₹${totalClaim.toStringAsFixed(0)}', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: Colors.red.shade900)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+
+                    // SKU Selector
+                    const Text('Select Damaged/Expired SKU', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: AirbnbTheme.border),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<ProductItem>(
+                          isExpanded: true,
+                          value: selectedProduct,
+                          items: products.map((p) => DropdownMenuItem(
+                            value: p,
+                            child: Text(
+                              '${p.name} (₹${(p.piecePricePaise / 100.0).toStringAsFixed(0)}/pc)',
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          )).toList(),
+                          onChanged: (p) {
+                            if (p != null) {
+                              setModalState(() {
+                                selectedProduct = p;
+                                batchCtrl.text = p.batchNumber.isNotEmpty ? p.batchNumber : 'B-9281';
+                                if (p.expiryDate != null) {
+                                  expCtrl.text = '${p.expiryDate!.day}/${p.expiryDate!.month}/${p.expiryDate!.year}';
+                                }
+                              });
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Return Reason Selector
+                    const Text('Return Reason (वापसी का कारण)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: AirbnbTheme.border),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<ReturnReason>(
+                          isExpanded: true,
+                          value: selectedReason,
+                          items: ReturnReason.values.map((r) => DropdownMenuItem(
+                            value: r,
+                            child: Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(color: Colors.red.shade100, borderRadius: BorderRadius.circular(4)),
+                                  child: Text(r.code, style: TextStyle(color: Colors.red.shade900, fontSize: 10, fontWeight: FontWeight.w900)),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(child: Text('${r.labelHi} • ${r.labelEn}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600), overflow: TextOverflow.ellipsis)),
+                              ],
+                            ),
+                          )).toList(),
+                          onChanged: (r) {
+                            if (r != null) {
+                              setModalState(() => selectedReason = r);
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Quantity Stepper
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Quantity (Pieces)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                              const SizedBox(height: 6),
+                              Row(
+                                children: [
+                                  IconButton.outlined(
+                                    icon: const Icon(Icons.remove, size: 16),
+                                    onPressed: returnQty > 1 ? () => setModalState(() => returnQty--) : null,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text('$returnQty pcs', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+                                  const SizedBox(width: 8),
+                                  IconButton.outlined(
+                                    icon: const Icon(Icons.add, size: 16),
+                                    onPressed: () => setModalState(() => returnQty++),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Batch Number', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                              const SizedBox(height: 6),
+                              TextField(
+                                controller: batchCtrl,
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                                decoration: InputDecoration(
+                                  isDense: true,
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Expiry Date & Remarks
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Expiry Date', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                              const SizedBox(height: 6),
+                              TextField(
+                                controller: expCtrl,
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                                decoration: InputDecoration(
+                                  isDense: true,
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Remarks / Note', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                              const SizedBox(height: 6),
+                              TextField(
+                                controller: remarksCtrl,
+                                style: const TextStyle(fontSize: 13),
+                                decoration: InputDecoration(
+                                  isDense: true,
+                                  hintText: 'e.g. Seal burst',
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Apply to Khata Switch
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Apply Instant Credit Note to Khata', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                      subtitle: const Text('Deducts claim amount from outstanding balance', style: TextStyle(fontSize: 11, color: AirbnbTheme.grey)),
+                      value: applyToKhata,
+                      activeThumbColor: Colors.red.shade900,
+                      onChanged: (val) => setModalState(() => applyToKhata = val),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Confirm Button
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: ElevatedButton.icon(
+                        icon: const Icon(Icons.assignment_turned_in, size: 18),
+                        label: Text('CONFIRM RETURN & ISSUE CREDIT NOTE (₹${totalClaim.toStringAsFixed(0)})', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900)),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.red.shade900,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        onPressed: () {
+                          final lineItem = ReturnLineItem(
+                            skuId: selectedProduct.id,
+                            productName: selectedProduct.name,
+                            batchNumber: batchCtrl.text.trim().isNotEmpty ? batchCtrl.text.trim() : 'B-9281',
+                            expiryDate: expCtrl.text.trim().isNotEmpty ? expCtrl.text.trim() : '25/12/2026',
+                            reason: selectedReason,
+                            quantityPieces: returnQty,
+                            unitPriceRupees: unitPrice,
+                            totalClaimRupees: totalClaim,
+                          );
+
+                          final claim = widget.api.recordKiranaReturnClaim(
+                            shopId: widget.shop.id,
+                            shopName: widget.shop.name,
+                            items: [lineItem],
+                            recordedByRole: 'Sales / Admin',
+                            recordedByName: 'Rakesh Kumar',
+                            applyCreditToKhata: applyToKhata,
+                            remarks: remarksCtrl.text.trim(),
+                          );
+
+                          Navigator.pop(ctx);
+                          setState(() {});
+
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              backgroundColor: Colors.red.shade900,
+                              content: Text('✓ Credit Note ${claim.creditNoteNumber} issued! ₹${totalClaim.toStringAsFixed(0)} credited to ${widget.shop.name}\'s Khata.'),
+                            ),
+                          );
+
+                          CreditNoteClearanceDialog.show(
+                            context,
+                            claim: claim,
+                            shop: widget.shop,
+                            api: widget.api,
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final classColor = _getClassColor(widget.shop.classType);
@@ -541,6 +838,24 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.assignment_return_outlined, size: 16, color: Color(0xFFB91C1C)),
+                          label: const Text('Claim Return / Credit Note (वापसी)', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Color(0xFFB91C1C))),
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: Color(0xFFFCA5A5)),
+                            backgroundColor: const Color(0xFFFEF2F2),
+                            padding: const EdgeInsets.symmetric(vertical: 11),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          onPressed: _showReturnClaimSheet,
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -572,57 +887,123 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
             else
               ...ledger.map((e) {
                 final isDebit = e.isDebit;
+                final isCreditNote = e.paymentMode == 'CREDIT_NOTE';
                 final dt = '${e.date.day.toString().padLeft(2, '0')}/${e.date.month.toString().padLeft(2, '0')}/${e.date.year}';
 
-                return Container(
-                  margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AirbnbTheme.border),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: isDebit ? const Color(0xFFFEF2F2) : const Color(0xFFECFDF5),
-                          shape: BoxShape.circle,
+                return InkWell(
+                  onTap: isCreditNote
+                      ? () {
+                          final claim = widget.api.salesReturnClaims.firstWhere(
+                            (c) => c.creditNoteNumber == e.referenceId,
+                            orElse: () => SalesReturnClaim(
+                              id: 'RET-CLAIM',
+                              creditNoteNumber: e.referenceId,
+                              shopId: widget.shop.id,
+                              shopName: widget.shop.name,
+                              recordedByRole: 'Sales / Admin',
+                              recordedByName: 'Rakesh Kumar',
+                              recordedAt: e.date,
+                              status: ReturnClaimStatus.verifiedAndCredited,
+                              items: [
+                                ReturnLineItem(
+                                  skuId: 'SKU-RET',
+                                  productName: 'Damaged Goods / Expiry Return',
+                                  batchNumber: 'B-9281',
+                                  expiryDate: 'N/A',
+                                  reason: ReturnReason.expired,
+                                  quantityPieces: 1,
+                                  unitPriceRupees: e.amountRupees,
+                                  totalClaimRupees: e.amountRupees,
+                                ),
+                              ],
+                              totalClaimRupees: e.amountRupees,
+                              creditNoteIssued: true,
+                              quarantineLocation: 'Depot Salvage Bin B-04',
+                              remarks: e.description,
+                            ),
+                          );
+                          CreditNoteClearanceDialog.show(
+                            context,
+                            claim: claim,
+                            shop: widget.shop,
+                            api: widget.api,
+                          );
+                        }
+                      : null,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: isCreditNote ? const Color(0xFFFFF1F2) : Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: isCreditNote ? const Color(0xFFFECDD3) : AirbnbTheme.border),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: isCreditNote
+                                ? const Color(0xFFFFE4E6)
+                                : (isDebit ? const Color(0xFFFEF2F2) : const Color(0xFFECFDF5)),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            isCreditNote
+                                ? Icons.assignment_return_outlined
+                                : (isDebit ? Icons.arrow_upward : Icons.arrow_downward),
+                            size: 16,
+                            color: isCreditNote
+                                ? const Color(0xFFE11D48)
+                                : (isDebit ? const Color(0xFFDC2626) : const Color(0xFF047857)),
+                          ),
                         ),
-                        child: Icon(
-                          isDebit ? Icons.arrow_upward : Icons.arrow_downward,
-                          size: 16,
-                          color: isDebit ? const Color(0xFFDC2626) : const Color(0xFF047857),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(e.description, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+                              const SizedBox(height: 2),
+                              Row(
+                                children: [
+                                  Text('$dt • ${e.paymentMode}', style: const TextStyle(fontSize: 10.5, color: AirbnbTheme.grey)),
+                                  if (isCreditNote) ...[
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFE11D48).withValues(alpha: 0.12),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: const Text('View Slip', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: Color(0xFFE11D48))),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            Text(e.description, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+                            Text(
+                              '${isDebit ? "+" : "-"}₹${e.amountRupees.toStringAsFixed(0)}',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w900,
+                                color: isCreditNote
+                                    ? const Color(0xFFE11D48)
+                                    : (isDebit ? const Color(0xFFDC2626) : const Color(0xFF047857)),
+                              ),
+                            ),
                             const SizedBox(height: 2),
-                            Text('$dt • ${e.paymentMode}', style: const TextStyle(fontSize: 10.5, color: AirbnbTheme.grey)),
+                            Text('Bal: ₹${e.runningBalanceRupees.toStringAsFixed(0)}', style: const TextStyle(fontSize: 10, color: Colors.grey)),
                           ],
                         ),
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            '${isDebit ? "+" : "-"}₹${e.amountRupees.toStringAsFixed(0)}',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w900,
-                              color: isDebit ? const Color(0xFFDC2626) : const Color(0xFF047857),
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text('Bal: ₹${e.runningBalanceRupees.toStringAsFixed(0)}', style: const TextStyle(fontSize: 10, color: Colors.grey)),
-                        ],
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 );
               }),

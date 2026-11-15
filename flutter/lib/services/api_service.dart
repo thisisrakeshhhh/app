@@ -768,6 +768,126 @@ class ApiService extends ChangeNotifier {
     return buffer.toString();
   }
 
+  final List<SalesReturnClaim> _salesReturnClaims = [];
+  List<SalesReturnClaim> get salesReturnClaims => List.unmodifiable(_salesReturnClaims);
+
+  List<SalesReturnClaim> getShopReturnClaims(String shopId) {
+    return _salesReturnClaims.where((c) => c.shopId == shopId).toList();
+  }
+
+  SalesReturnClaim recordKiranaReturnClaim({
+    required String shopId,
+    required String shopName,
+    required List<ReturnLineItem> items,
+    required String recordedByRole,
+    required String recordedByName,
+    bool applyCreditToKhata = true,
+    String quarantineLocation = 'Depot Salvage Bin B-04',
+    String remarks = '',
+  }) {
+    if (items.isEmpty) {
+      throw ArgumentError('At least one return item must be provided.');
+    }
+
+    final totalClaim = items.fold<double>(0.0, (sum, it) => sum + it.totalClaimRupees);
+    final claimId = 'RET-2026-${(DateTime.now().millisecondsSinceEpoch % 900000) + 100000}';
+    final creditNoteNo = 'CN-2026-${(DateTime.now().millisecondsSinceEpoch % 900000) + 100000}';
+
+    final claim = SalesReturnClaim(
+      id: claimId,
+      creditNoteNumber: creditNoteNo,
+      shopId: shopId,
+      shopName: shopName,
+      recordedByRole: recordedByRole,
+      recordedByName: recordedByName,
+      recordedAt: DateTime.now(),
+      status: ReturnClaimStatus.verifiedAndCredited,
+      items: items,
+      totalClaimRupees: totalClaim,
+      creditNoteIssued: applyCreditToKhata,
+      quarantineLocation: quarantineLocation,
+      remarks: remarks,
+    );
+
+    _salesReturnClaims.insert(0, claim);
+
+    if (applyCreditToKhata && totalClaim > 0) {
+      final shopIdx = _retailers.indexWhere((r) => r.id == shopId);
+      if (shopIdx != -1) {
+        final shop = _retailers[shopIdx];
+        final deductionPaise = (totalClaim * 100).round();
+        shop.outstandingPaise = (shop.outstandingPaise - deductionPaise).clamp(0, 999999999);
+
+        final ledger = getShopKhataLedger(shopId);
+        final entryId = 'PAY-${DateTime.now().millisecondsSinceEpoch % 1000000}';
+        final desc = 'Credit Note ($creditNoteNo): Damage/Expiry Return (${items.length} items)';
+
+        final entry = KhataLedgerEntry(
+          id: entryId,
+          shopId: shopId,
+          date: DateTime.now(),
+          type: KhataEntryType.credit,
+          amountRupees: totalClaim,
+          description: desc,
+          paymentMode: 'CREDIT_NOTE',
+          referenceId: creditNoteNo,
+          runningBalanceRupees: shop.outstandingRupees,
+        );
+
+        _shopKhataLedgers[shopId] = [entry, ...ledger];
+      }
+    }
+
+    notifyListeners();
+    return claim;
+  }
+
+  String generateThermalCreditNoteSlip(SalesReturnClaim claim, RetailerShop shop) {
+    final now = claim.recordedAt;
+    final dateStr = '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year} ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+    final buffer = StringBuffer();
+    buffer.writeln('================================');
+    buffer.writeln('   ROUTIDROW FMCG DISTRIBUTION  ');
+    buffer.writeln('  CENTRAL DEPOT & GODOWN VAULT  ');
+    buffer.writeln('      GSTIN: 08AAACR8821B1ZM     ');
+    buffer.writeln('================================');
+    buffer.writeln('       SALES RETURN VOUCHER     ');
+    buffer.writeln('      TAX CREDIT NOTE (क्रेडिट नोट)   ');
+    buffer.writeln('--------------------------------');
+    buffer.writeln('Credit Note No : ${claim.creditNoteNumber}');
+    buffer.writeln('Claim Reference: ${claim.id}');
+    buffer.writeln('Date & Time    : $dateStr');
+    buffer.writeln('Kirana Shop    : ${claim.shopName}');
+    buffer.writeln('Proprietor     : ${shop.ownerName}');
+    buffer.writeln('Phone          : ${shop.phone}');
+    buffer.writeln('Quarantine Bin : ${claim.quarantineLocation}');
+    buffer.writeln('Inspected By   : ${claim.recordedByName} (${claim.recordedByRole})');
+    buffer.writeln('--------------------------------');
+    buffer.writeln('SKU / REASON       QTY  RATE   AMOUNT');
+    buffer.writeln('--------------------------------');
+    for (final it in claim.items) {
+      final name = it.productName.length > 17 ? it.productName.substring(0, 17) : it.productName.padRight(17);
+      final qty = it.quantityPieces.toString().padLeft(3);
+      final rate = it.unitPriceRupees.toStringAsFixed(0).padLeft(4);
+      final amt = it.totalClaimRupees.toStringAsFixed(0).padLeft(6);
+      buffer.writeln('$name $qty $rate $amt');
+      buffer.writeln(' [${it.reason.code}] Batch:${it.batchNumber} Exp:${it.expiryDate}');
+    }
+    buffer.writeln('--------------------------------');
+    buffer.writeln('TOTAL CLAIM CREDITED: Rs.${claim.totalClaimRupees.toStringAsFixed(2)}');
+    buffer.writeln('REVISED OUTSTANDING : Rs.${shop.outstandingRupees.toStringAsFixed(2)}');
+    buffer.writeln('CREDIT NOTE STATUS  : ${claim.creditNoteIssued ? "APPLIED TO KHATA (खाता समायोजित)" : "PENDING"}');
+    buffer.writeln('--------------------------------');
+    buffer.writeln('Verified By:            Kirana Seal:');
+    buffer.writeln('');
+    buffer.writeln('____________            ____________');
+    buffer.writeln('Depot Quality Incharge  Shop Sign');
+    buffer.writeln('================================');
+    buffer.writeln('   * GOODS QUARANTINED NOT RESELLABLE *  ');
+    buffer.writeln('================================');
+    return buffer.toString();
+  }
+
   // Retailer shops in Jodhpur Beat
   List<RetailerShop> _retailers = [];
   List<RetailerShop> get retailers => _retailers;

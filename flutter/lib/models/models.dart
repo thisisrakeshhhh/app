@@ -1388,3 +1388,148 @@ class KhataLedgerEntry {
   bool get isCredit => type == KhataEntryType.credit;
 }
 
+/// Return & Damage Reason Category for Indian Kirana Distribution
+enum ReturnReason {
+  expired,
+  burstLeakage,
+  pestDamage,
+  manufacturingDefect,
+  slowMovingExcess,
+}
+
+extension ReturnReasonExt on ReturnReason {
+  String get labelEn {
+    switch (this) {
+      case ReturnReason.expired:
+        return 'Expired / Best Before Over';
+      case ReturnReason.burstLeakage:
+        return 'Burst Pouch / Oil Leakage';
+      case ReturnReason.pestDamage:
+        return 'Rodent / Pest Damage';
+      case ReturnReason.manufacturingDefect:
+        return 'Factory Defect / Under-Weight';
+      case ReturnReason.slowMovingExcess:
+        return 'Slow Moving / Excess Ordered';
+    }
+  }
+
+  String get labelHi {
+    switch (this) {
+      case ReturnReason.expired:
+        return 'एक्सपायर्ड (तारीख समाप्त)';
+      case ReturnReason.burstLeakage:
+        return 'फटा / रिसता हुआ पैकेट';
+      case ReturnReason.pestDamage:
+        return 'चूहा / कीट नुकसान';
+      case ReturnReason.manufacturingDefect:
+        return 'फैक्ट्री निर्माण दोष';
+      case ReturnReason.slowMovingExcess:
+        return 'धीमी बिक्री / अतिरिक्त माल';
+    }
+  }
+
+  String get code {
+    switch (this) {
+      case ReturnReason.expired:
+        return 'EXP';
+      case ReturnReason.burstLeakage:
+        return 'LEAK';
+      case ReturnReason.pestDamage:
+        return 'PEST';
+      case ReturnReason.manufacturingDefect:
+        return 'DEFECT';
+      case ReturnReason.slowMovingExcess:
+        return 'EXCESS';
+    }
+  }
+}
+
+/// Item Line in a Return / Damage Claim
+class ReturnLineItem {
+  final String skuId;
+  final String productName;
+  final String batchNumber;
+  final String expiryDate;
+  final ReturnReason reason;
+  final int quantityPieces;
+  final double unitPriceRupees;
+  final double totalClaimRupees;
+
+  const ReturnLineItem({
+    required this.skuId,
+    required this.productName,
+    required this.batchNumber,
+    required this.expiryDate,
+    required this.reason,
+    required this.quantityPieces,
+    required this.unitPriceRupees,
+    required this.totalClaimRupees,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'skuId': skuId,
+        'productName': productName,
+        'batchNumber': batchNumber,
+        'expiryDate': expiryDate,
+        'reason': reason.name,
+        'quantityPieces': quantityPieces,
+        'unitPriceRupees': unitPriceRupees,
+        'totalClaimRupees': totalClaimRupees,
+      };
+
+  factory ReturnLineItem.fromJson(Map<String, dynamic> json) => ReturnLineItem(
+        skuId: json['skuId'] as String,
+        productName: json['productName'] as String,
+        batchNumber: json['batchNumber'] as String? ?? 'N/A',
+        expiryDate: json['expiryDate'] as String? ?? 'N/A',
+        reason: ReturnReason.values.firstWhere(
+          (e) => e.name == json['reason'],
+          orElse: () => ReturnReason.expired,
+        ),
+        quantityPieces: json['quantityPieces'] as int? ?? 1,
+        unitPriceRupees: (json['unitPriceRupees'] as num?)?.toDouble() ?? 0.0,
+        totalClaimRupees: (json['totalClaimRupees'] as num?)?.toDouble() ?? 0.0,
+      );
+}
+
+/// Status of Return Claim
+enum ReturnClaimStatus {
+  verifiedAndCredited,
+  pendingDepotInspection,
+  companyRtvClaimed,
+}
+
+/// Formal Sales Return / Kirana Damage Claim & Credit Note Record
+class SalesReturnClaim {
+  final String id;
+  final String creditNoteNumber;
+  final String shopId;
+  final String shopName;
+  final String recordedByRole;
+  final String recordedByName;
+  final DateTime recordedAt;
+  final ReturnClaimStatus status;
+  final List<ReturnLineItem> items;
+  final double totalClaimRupees;
+  final bool creditNoteIssued;
+  final String quarantineLocation;
+  final String remarks;
+
+  const SalesReturnClaim({
+    required this.id,
+    required this.creditNoteNumber,
+    required this.shopId,
+    required this.shopName,
+    required this.recordedByRole,
+    required this.recordedByName,
+    required this.recordedAt,
+    required this.status,
+    required this.items,
+    required this.totalClaimRupees,
+    required this.creditNoteIssued,
+    required this.quarantineLocation,
+    required this.remarks,
+  });
+}
+
+
