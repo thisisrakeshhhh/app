@@ -181,7 +181,7 @@ async function runHardcoreSalesTestSuite() {
       beatId: existingRetailers[0]?.beatId || 'BEAT-04',
       address: 'Shop No 42, Tonk Road, Jaipur',
       contactNumber: '9829099881',
-      creditLimitPaise: 5000000, // ₹50,000
+      creditLimitPaise: 0, // ₹0 (Cash-only until Owner approves credit limit)
       paymentTermsDays: 7,
       latitude: 26.9150,
       longitude: 75.7900

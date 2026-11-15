@@ -2285,14 +2285,15 @@ app.post('/inventory/adjust', authMiddleware, async (c) => {
 
 app.post('/retailers', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (!['OWNER', 'ADMIN', 'SALESPERSON'].includes(user.role)) {
+  const normRole = normalizeRole(user.role);
+  if (!['OWNER', 'ADMIN', 'SALES'].includes(normRole)) {
     return c.json({ error: 'Permission denied: owner, admin, or salesperson role required' }, 403);
   }
 
   const body = await c.req.json();
   const name = body.name?.trim();
   let beatId = body.beatId || body.beat_id;
-  if (!beatId && user.role === 'SALESPERSON') {
+  if (!beatId && normRole === 'SALES') {
     const assigned = await c.env.DB.prepare('SELECT beat_id FROM user_beat_assignments WHERE user_id = ? AND company_id = ?')
       .bind(user.sub, user.company_id).first() as any;
     beatId = assigned?.beat_id || 'BEAT-04';
@@ -2303,12 +2304,12 @@ app.post('/retailers', authMiddleware, async (c) => {
   const address = body.address?.trim() || '';
   const contactNumber = body.contactNumber || body.contact_number || '';
   const rawCredit = body.creditLimitPaise ?? body.credit_limit_paise;
-  if (user.role === 'SALESPERSON' || user.role === 'SALES') {
+  if (normRole === 'SALES') {
     if (rawCredit !== undefined && Number(rawCredit) > 0) {
       return c.json({ error: 'Forbidden: Salesperson cannot set non-zero credit limit' }, 403);
     }
   }
-  const creditLimitPaise = (user.role === 'SALESPERSON' || user.role === 'SALES') ? 0 : Number(rawCredit || 0);
+  const creditLimitPaise = normRole === 'SALES' ? 0 : Number(rawCredit || 0);
   const paymentTermsDays = body.paymentTermsDays ?? body.payment_terms_days ?? 7;
   const latitude = typeof body.latitude === 'number' ? body.latitude : (body.latitude ? parseFloat(body.latitude) : null);
   const longitude = typeof body.longitude === 'number' ? body.longitude : (body.longitude ? parseFloat(body.longitude) : null);
