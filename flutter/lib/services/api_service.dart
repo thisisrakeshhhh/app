@@ -1821,6 +1821,150 @@ class ApiService extends ChangeNotifier {
   double get currentRepLat => _currentRepLat;
   double get currentRepLng => _currentRepLng;
 
+  /// Geofence threshold for physical store visits in meters (standard Indian FMCG SFA is 150m)
+  static const double geofenceThresholdMeters = 150.0;
+
+  /// Calculate geodesic distance in meters from current rep GPS location to retailer shop.
+  /// Returns -1.0 if the retailer does not have latitude/longitude registered.
+  double calculateDistanceToShop(RetailerShop shop) {
+    if (shop.latitude == null || shop.longitude == null) {
+      return -1.0;
+    }
+    return distanceMetersBetween(
+      _currentRepLat,
+      _currentRepLng,
+      shop.latitude!,
+      shop.longitude!,
+    );
+  }
+
+  /// Calculates geodesic distance in meters between two coordinates (Haversine).
+  static double distanceMetersBetween(double lat1, double lon1, double lat2, double lon2) {
+    const r = 6371000.0; // Earth radius in meters
+    final dLat = (lat2 - lat1) * pi / 180.0;
+    final dLon = (lon2 - lon1) * pi / 180.0;
+    final a = sin(dLat / 2) * sin(dLat / 2) +
+        cos(lat1 * pi / 180.0) *
+            cos(lat2 * pi / 180.0) *
+            sin(dLon / 2) *
+            sin(dLon / 2);
+    final c = 2 * atan2(sqrt(a), sqrt(1 - a));
+    return r * c;
+  }
+
+  /// Whether current salesman position is within geofence of target shop
+  bool isWithinGeofence(RetailerShop shop, {double threshold = geofenceThresholdMeters}) {
+    final dist = calculateDistanceToShop(shop);
+    if (dist < 0) return true; // Coordinates not mapped, do not block
+    return dist <= threshold;
+  }
+
+  final List<RetailerVisitLog> _visitLogs = [];
+  List<RetailerVisitLog> get visitLogs => List.unmodifiable(_visitLogs);
+
+  List<RetailerVisitLog> getShopVisitLogs(String shopId) {
+    final logs = _visitLogs.where((v) => v.shopId == shopId).toList();
+    logs.sort((a, b) => b.checkInTime.compareTo(a.checkInTime));
+    return logs;
+  }
+
+  RetailerVisitLog? getActiveVisitForShop(String shopId) {
+    return _visitLogs.cast<RetailerVisitLog?>().firstWhere(
+      (v) => v?.shopId == shopId && v?.isActive == true,
+      orElse: () => null,
+    );
+  }
+
+  RetailerVisitLog? get activeVisitLog {
+    if (_activeVisitShopId == null) return null;
+    return getActiveVisitForShop(_activeVisitShopId!);
+  }
+
+  RetailerVisitLog punchInShopVisit({
+    required String shopId,
+    VisitType visitType = VisitType.inStore,
+    String? overrideReason,
+    String? notes,
+  }) {
+    if (_activeVisitShopId != null && _activeVisitShopId != shopId) {
+      punchOutShopVisit(shopId: _activeVisitShopId!, noOrderReason: NoOrderReason.other, notes: 'Auto-closed on switching shops');
+    }
+    final shop = _retailers.cast<RetailerShop?>().firstWhere(
+          (r) => r?.id == shopId,
+          orElse: () => null,
+        );
+    if (shop == null) {
+      throw Exception('Shop not found: $shopId');
+    }
+
+    final dist = calculateDistanceToShop(shop);
+    final inGeo = dist < 0 || dist <= geofenceThresholdMeters;
+
+    final log = RetailerVisitLog(
+      id: 'VISIT-${DateTime.now().millisecondsSinceEpoch}',
+      shopId: shop.id,
+      shopName: shop.name,
+      salesmanName: currentSession?.name ?? 'Sales Executive',
+      checkInTime: DateTime.now(),
+      inGeofence: inGeo,
+      distanceMeters: dist < 0 ? 0.0 : dist,
+      visitType: visitType,
+      overrideReason: overrideReason,
+      notes: notes,
+    );
+    _visitLogs.add(log);
+
+    shop.startVisit();
+    _activeVisitShopId = shopId;
+    if (inGeo && shop.latitude != null && shop.longitude != null) {
+      _currentRepLat = shop.latitude!;
+      _currentRepLng = shop.longitude!;
+    }
+    notifyListeners();
+    return log;
+  }
+
+  RetailerVisitLog? punchOutShopVisit({
+    required String shopId,
+    NoOrderReason? noOrderReason,
+    String? noOrderNotes,
+    String? notes,
+    bool? orderPlaced,
+    int? orderAmountPaise,
+    String? orderId,
+  }) {
+    final log = getActiveVisitForShop(shopId);
+    final shop = _retailers.cast<RetailerShop?>().firstWhere(
+          (r) => r?.id == shopId,
+          orElse: () => null,
+        );
+
+    if (log != null) {
+      log.checkOutTime = DateTime.now();
+      if (orderPlaced != null) log.orderPlaced = orderPlaced;
+      if (orderAmountPaise != null) log.orderAmountPaise = orderAmountPaise;
+      if (orderId != null) log.orderId = orderId;
+      if (noOrderReason != null) log.noOrderReason = noOrderReason;
+      if (noOrderNotes != null) log.noOrderNotes = noOrderNotes;
+      if (notes != null) log.notes = notes;
+    }
+
+    if (shop != null) {
+      shop.endVisit();
+      if (_activeVisitShopId == shopId) {
+        _activeVisitShopId = null;
+      }
+      repository.updateRetailerVisit(
+        shop.id,
+        totalTimeSpentSeconds: shop.totalTimeSpentSeconds,
+        visitCountToday: shop.visitCountToday,
+        visitedToday: shop.visitedToday,
+      ).catchError((_) {});
+    }
+    notifyListeners();
+    return log;
+  }
+
   void updateRepLocation(double lat, double lng) {
     if (_activeTerritory == 'jodhpur' && lat > 28.5) {
       // Physical device is outside Jodhpur (e.g. testing in Chandigarh)
@@ -1833,22 +1977,7 @@ class ApiService extends ChangeNotifier {
   }
 
   void startShopVisit(String shopId) {
-    if (_activeVisitShopId != null && _activeVisitShopId != shopId) {
-      endShopVisit(_activeVisitShopId!);
-    }
-    final shop = _retailers.cast<RetailerShop?>().firstWhere(
-          (r) => r?.id == shopId,
-          orElse: () => null,
-        );
-    if (shop != null) {
-      shop.startVisit();
-      _activeVisitShopId = shopId;
-      if (shop.latitude != null && shop.longitude != null) {
-        _currentRepLat = shop.latitude!;
-        _currentRepLng = shop.longitude!;
-      }
-      notifyListeners();
-    }
+    punchInShopVisit(shopId: shopId, visitType: VisitType.inStore);
   }
 
   int endShopVisit(String shopId) {
@@ -1856,25 +1985,9 @@ class ApiService extends ChangeNotifier {
           (r) => r?.id == shopId,
           orElse: () => null,
         );
-    if (shop != null) {
-      final elapsed = shop.endVisit();
-      if (_activeVisitShopId == shopId) {
-        _activeVisitShopId = null;
-      }
-      if (shop.latitude != null && shop.longitude != null) {
-        _currentRepLat = shop.latitude!;
-        _currentRepLng = shop.longitude!;
-      }
-      repository.updateRetailerVisit(
-        shop.id,
-        totalTimeSpentSeconds: shop.totalTimeSpentSeconds,
-        visitCountToday: shop.visitCountToday,
-        visitedToday: shop.visitedToday,
-      );
-      notifyListeners();
-      return elapsed;
-    }
-    return 0;
+    final initialElapsed = shop?.currentVisitSeconds ?? 0;
+    punchOutShopVisit(shopId: shopId);
+    return initialElapsed;
   }
 
   int get totalBeatTimeSpentSeconds {
@@ -3343,6 +3456,14 @@ class ApiService extends ChangeNotifier {
       shop.outstandingPaise += total;
     }
     shop.todayOrderTotalPaise += total;
+
+    // Link with active visit log if visit is currently active for this shop
+    final activeLog = getActiveVisitForShop(shopId);
+    if (activeLog != null) {
+      activeLog.orderPlaced = true;
+      activeLog.orderAmountPaise += total;
+      activeLog.orderId = order.id;
+    }
 
     // NOTE: Order is placed into the Booking stage. Authoritative physical godown
     // stock in Drift SQLite is NOT mutated prematurely. Pending reservations are

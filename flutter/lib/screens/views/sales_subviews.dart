@@ -7,6 +7,7 @@ import '../../models/models.dart';
 import '../../services/api_service.dart';
 import '../../theme/airbnb_theme.dart';
 import 'add_shop_sheet.dart';
+import 'shop_profile_screen.dart';
 
 /// 1. Sales Order Booking View: Full order taking experience.
 class SalesOrderBookingView extends StatefulWidget {
@@ -1530,22 +1531,36 @@ class _SalesRetailersViewState extends State<SalesRetailersView> {
               _getCategoryIcon(shop.shopType),
               const SizedBox(width: 6),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      shop.name,
-                      style: const TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w800,
-                        color: AirbnbTheme.dark,
+                child: InkWell(
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ShopProfileScreen(
+                          api: widget.api,
+                          shop: shop,
+                          onRepeatOrder: () => _openOrderBooking(shop),
+                        ),
                       ),
-                    ),
-                    Text(
-                      '${shop.ownerName} • ${shop.phone}',
-                      style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey),
-                    ),
-                  ],
+                    ).then((_) => setState(() {}));
+                  },
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        shop.name,
+                        style: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w800,
+                          color: AirbnbTheme.dark,
+                        ),
+                      ),
+                      Text(
+                        '${shop.ownerName} • ${shop.phone}',
+                        style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               // Class Badge
@@ -1571,13 +1586,34 @@ class _SalesRetailersViewState extends State<SalesRetailersView> {
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),
                 onSelected: (val) {
-                  if (val == 'delete') {
+                  if (val == 'profile') {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ShopProfileScreen(
+                          api: widget.api,
+                          shop: shop,
+                          onRepeatOrder: () => _openOrderBooking(shop),
+                        ),
+                      ),
+                    ).then((_) => setState(() {}));
+                  } else if (val == 'delete') {
                     _showDeleteShopDialog(context, shop);
                   } else if (val == 'skip') {
                     _showSkipShopDialog(context, shop);
                   }
                 },
                 itemBuilder: (ctx) => [
+                  const PopupMenuItem(
+                    value: 'profile',
+                    child: Row(
+                      children: [
+                        Icon(Icons.storefront, size: 16, color: AirbnbTheme.coral),
+                        SizedBox(width: 8),
+                        Text('Shop 360 Khata Profile', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                      ],
+                    ),
+                  ),
                   const PopupMenuItem(
                     value: 'skip',
                     child: Row(

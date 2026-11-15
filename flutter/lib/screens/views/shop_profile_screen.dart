@@ -726,6 +726,11 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
 
             const SizedBox(height: 12),
 
+            // Store Visit & Geofence Verification Bar (दुकान हाजिरी)
+            _buildVisitPunchInCard(context, widget.shop, classColor),
+
+            const SizedBox(height: 12),
+
             // Financial & Khata Ledger Hub Card
             Container(
               margin: const EdgeInsets.symmetric(horizontal: 16),
@@ -1068,9 +1073,787 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
                 ),
               ),
 
+            const SizedBox(height: 16),
+
+            // Today's Visit History Card
+            _buildVisitHistoryCard(context, widget.shop),
+
             const SizedBox(height: 24),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildVisitPunchInCard(BuildContext context, RetailerShop shop, Color classColor) {
+    final activeVisit = widget.api.getActiveVisitForShop(shop.id);
+    final isCheckedIn = shop.isCheckedIn || activeVisit != null;
+    final dist = widget.api.calculateDistanceToShop(shop);
+    final inGeofence = widget.api.isWithinGeofence(shop);
+
+    if (isCheckedIn) {
+      final startTime = shop.currentVisitStartTime ?? activeVisit?.checkInTime ?? DateTime.now();
+      final timeStr = '${startTime.hour.toString().padLeft(2, '0')}:${startTime.minute.toString().padLeft(2, '0')}';
+      final visitTypeStr = activeVisit?.visitType.displayName ?? 'In-Store Physical Visit';
+      final visitEmoji = activeVisit?.visitType.iconEmoji ?? '📍';
+
+      return Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF0FDF4),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFF86EFAC), width: 1.5),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF16A34A).withValues(alpha: 0.08),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF16A34A),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.store, color: Colors.white, size: 20),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFF16A34A),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          const Text(
+                            'ACTIVE STORE VISIT (हाजिरी चालू)',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w900,
+                              color: Color(0xFF15803D),
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '$visitEmoji $visitTypeStr • Started $timeStr',
+                        style: const TextStyle(fontSize: 11, color: Color(0xFF166534), fontWeight: FontWeight.w600),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFF86EFAC)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.timer_outlined, size: 14, color: Color(0xFF15803D)),
+                      const SizedBox(width: 4),
+                      Text(
+                        shop.activeVisitFormatted,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                          color: Color(0xFF15803D),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: () => _showCheckOutDialog(context, shop),
+                    icon: const Icon(Icons.stop_circle_outlined, size: 16),
+                    label: const Text('End Visit (हाजिरी समाप्त)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFDC2626),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      if (widget.onRepeatOrder != null) {
+                        widget.onRepeatOrder!();
+                      } else {
+                        Navigator.pop(context);
+                      }
+                    },
+                    icon: const Icon(Icons.add_shopping_cart, size: 16),
+                    label: const Text('Book Order (ऑर्डर)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF16A34A),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    // When NOT Checked In
+    final distFormatted = dist < 0
+        ? 'Location Unregistered'
+        : dist >= 1000
+            ? '${(dist / 1000).toStringAsFixed(1)} km away'
+            : '${dist.toStringAsFixed(0)} m away';
+
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AirbnbTheme.border),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: inGeofence ? const Color(0xFFEFF6FF) : const Color(0xFFFFFBEB),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  inGeofence ? Icons.near_me : Icons.location_off,
+                  color: inGeofence ? const Color(0xFF2563EB) : const Color(0xFFD97706),
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Store Visit Punch-In (दुकान हाजिरी)',
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AirbnbTheme.dark),
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: inGeofence ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            inGeofence ? '✅ In Geofence' : '⚠️ Out of Geofence',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: inGeofence ? const Color(0xFF15803D) : const Color(0xFFB45309),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          distFormatted,
+                          style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey, fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            inGeofence
+                ? 'Sales rep is verified inside the retailer store perimeter (<= 150m).'
+                : 'Sales rep is outside the 150m perimeter. Off-site authorization reason required to punch in.',
+            style: const TextStyle(fontSize: 11.5, color: AirbnbTheme.grey, height: 1.3),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    if (inGeofence) {
+                      widget.api.punchInShopVisit(
+                        shopId: shop.id,
+                        visitType: VisitType.inStore,
+                      );
+                      setState(() {});
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('🟢 Checked into ${shop.name}! Geofence verified ($distFormatted).'),
+                          backgroundColor: const Color(0xFF00897B),
+                        ),
+                      );
+                    } else {
+                      _showOffSitePunchInSheet(context, shop, dist);
+                    }
+                  },
+                  icon: Icon(inGeofence ? Icons.check_circle_outline : Icons.warning_amber_rounded, size: 16),
+                  label: Text(
+                    inGeofence ? 'Punch-In Visit (हाजिरी लगाएं)' : 'Punch-In (Off-Site)',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: inGeofence ? const Color(0xFF00897B) : const Color(0xFFD97706),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    widget.api.punchInShopVisit(
+                      shopId: shop.id,
+                      visitType: VisitType.phoneOrder,
+                      overrideReason: 'Phone Order / Telephonic Inquiry',
+                    );
+                    setState(() {});
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('📞 Phone Order Visit logged for ${shop.name}!'),
+                        backgroundColor: const Color(0xFF2563EB),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.phone_in_talk, size: 14, color: Color(0xFF2563EB)),
+                  label: const Text('Phone Order', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF2563EB))),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: Color(0xFF93C5FD)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showOffSitePunchInSheet(BuildContext context, RetailerShop shop, double dist) {
+    VisitType selectedType = VisitType.phoneOrder;
+    final notesCtrl = TextEditingController();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final distStr = dist >= 1000 ? '${(dist / 1000).toStringAsFixed(1)} km' : '${dist.toStringAsFixed(0)} m';
+          return Container(
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+            ),
+            padding: EdgeInsets.only(
+              left: 20,
+              right: 20,
+              top: 20,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2)),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEF3C7),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(Icons.warning_amber_rounded, color: Color(0xFFD97706), size: 24),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Out-of-Geofence Punch-In',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AirbnbTheme.dark),
+                          ),
+                          Text(
+                            'You are $distStr away from ${shop.name}',
+                            style: const TextStyle(fontSize: 12, color: Color(0xFFB45309), fontWeight: FontWeight.bold),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'FMCG distribution audit requires selecting a verified off-site reason to authorize this visit:',
+                  style: TextStyle(fontSize: 12, color: AirbnbTheme.grey, height: 1.3),
+                ),
+                const SizedBox(height: 14),
+
+                // Choice tiles
+                ...VisitType.values.where((t) => t != VisitType.inStore).map((type) {
+                  final isSel = selectedType == type;
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    decoration: BoxDecoration(
+                      color: isSel ? const Color(0xFFEFF6FF) : Colors.grey.shade50,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isSel ? const Color(0xFF3B82F6) : Colors.grey.shade200,
+                        width: isSel ? 1.5 : 1,
+                      ),
+                    ),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => setSheetState(() => selectedType = type),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        child: Row(
+                          children: [
+                            Text(type.iconEmoji, style: const TextStyle(fontSize: 18)),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                type.displayName,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: isSel ? FontWeight.w800 : FontWeight.w600,
+                                  color: isSel ? const Color(0xFF1D4ED8) : AirbnbTheme.dark,
+                                ),
+                              ),
+                            ),
+                            Icon(
+                              isSel ? Icons.radio_button_checked : Icons.radio_button_off,
+                              color: isSel ? const Color(0xFF2563EB) : Colors.grey.shade400,
+                              size: 20,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+
+                const SizedBox(height: 8),
+                TextField(
+                  controller: notesCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'Field Remarks / Note (वैकल्पिक टिप्पणी)',
+                    hintText: 'e.g. Retailer called on phone for urgent biscuit stock',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  ),
+                  style: const TextStyle(fontSize: 12),
+                ),
+                const SizedBox(height: 16),
+
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      widget.api.punchInShopVisit(
+                        shopId: shop.id,
+                        visitType: selectedType,
+                        overrideReason: selectedType.displayName,
+                        notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim(),
+                      );
+                      Navigator.pop(ctx);
+                      setState(() {});
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('✓ Off-Site Visit recorded: ${selectedType.shortLabel} ($distStr away)'),
+                          backgroundColor: const Color(0xFF00897B),
+                        ),
+                      );
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF00897B),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    child: const Text('Authorize & Confirm Punch-In (हाजिरी दर्ज करें)', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _showCheckOutDialog(BuildContext context, RetailerShop shop) {
+    final activeVisit = widget.api.getActiveVisitForShop(shop.id);
+    final durationStr = shop.activeVisitFormatted;
+    final orderPlacedToday = (activeVisit?.orderPlaced ?? false) || shop.todayOrderTotalPaise > 0;
+    NoOrderReason selectedReason = NoOrderReason.stockSufficient;
+    final notesCtrl = TextEditingController();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Container(
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 20,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2)),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEE2E2),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(Icons.logout, color: Color(0xFFDC2626), size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'End Store Visit / Check-Out',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AirbnbTheme.dark),
+                        ),
+                        Text(
+                          '${shop.name} • Time Spent: $durationStr',
+                          style: const TextStyle(fontSize: 12, color: AirbnbTheme.grey, fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+
+              if (orderPlacedToday)
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF0FDF4),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFF86EFAC)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.check_circle, color: Color(0xFF16A34A), size: 20),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Productive Call (ऑर्डर दर्ज हुआ)',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF15803D)),
+                            ),
+                            Text(
+                              'Today\'s Order: ₹${(shop.todayOrderTotalPaise / 100.0).toStringAsFixed(0)}',
+                              style: const TextStyle(fontSize: 11, color: Color(0xFF166534)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else ...[
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFFBEB),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFFDE68A)),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.info_outline, color: Color(0xFFD97706), size: 18),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'No order was booked during this visit. Select FMCG reason:',
+                          style: TextStyle(fontSize: 11.5, color: Color(0xFF92400E), fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: NoOrderReason.values.map((reason) {
+                    final isSel = selectedReason == reason;
+                    return ChoiceChip(
+                      label: Text('${reason.emoji} ${reason.displayName}', style: TextStyle(fontSize: 11, fontWeight: isSel ? FontWeight.w800 : FontWeight.w500)),
+                      selected: isSel,
+                      selectedColor: const Color(0xFFFEF3C7),
+                      onSelected: (val) {
+                        if (val) setSheetState(() => selectedReason = reason);
+                      },
+                    );
+                  }).toList(),
+                ),
+              ],
+
+              const SizedBox(height: 12),
+              TextField(
+                controller: notesCtrl,
+                decoration: InputDecoration(
+                  labelText: 'Visit Notes / Remarks (टिप्पणी)',
+                  hintText: 'e.g. Next visit scheduled for Tuesday morning',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                ),
+                style: const TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 16),
+
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () {
+                    widget.api.punchOutShopVisit(
+                      shopId: shop.id,
+                      noOrderReason: orderPlacedToday ? null : selectedReason,
+                      notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim(),
+                      orderPlaced: orderPlacedToday,
+                    );
+                    Navigator.pop(ctx);
+                    setState(() {});
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('🏁 Checked out from ${shop.name} (Duration: $durationStr)'),
+                        backgroundColor: const Color(0xFF00897B),
+                      ),
+                    );
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFDC2626),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: const Text('Confirm Check-Out (हाजिरी समाप्त)', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVisitHistoryCard(BuildContext context, RetailerShop shop) {
+    final logs = widget.api.getShopVisitLogs(shop.id);
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AirbnbTheme.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: const [
+                  Icon(Icons.history_toggle_off, size: 18, color: AirbnbTheme.dark),
+                  SizedBox(width: 8),
+                  Text('Today\'s Visit Logs (विज़िट इतिहास)', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+                ],
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AirbnbTheme.lightGrey,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  '${logs.length} ${logs.length == 1 ? 'Visit' : 'Visits'}',
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AirbnbTheme.dark),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (logs.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                'No visits recorded for this store today yet.',
+                style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600, fontStyle: FontStyle.italic),
+              ),
+            )
+          else
+            ...logs.map((log) {
+              final inTime = '${log.checkInTime.hour.toString().padLeft(2, '0')}:${log.checkInTime.minute.toString().padLeft(2, '0')}';
+              final outTime = log.checkOutTime != null
+                  ? '${log.checkOutTime!.hour.toString().padLeft(2, '0')}:${log.checkOutTime!.minute.toString().padLeft(2, '0')}'
+                  : 'In Progress';
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: log.isActive ? const Color(0xFFF0FDF4) : AirbnbTheme.lightGrey,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: log.isActive ? const Color(0xFF86EFAC) : AirbnbTheme.border,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Text(log.visitType.iconEmoji, style: const TextStyle(fontSize: 20)),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(
+                                log.visitType.shortLabel,
+                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                              ),
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                                decoration: BoxDecoration(
+                                  color: log.inGeofence ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  log.inGeofence ? 'In-Geo' : 'Off-Site',
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: log.inGeofence ? const Color(0xFF15803D) : const Color(0xFFB45309),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '$inTime → $outTime (${log.durationFormatted})',
+                            style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey),
+                          ),
+                          if (log.noOrderReason != null)
+                            Text(
+                              'Reason: ${log.noOrderReason!.displayName}',
+                              style: const TextStyle(fontSize: 10.5, color: Color(0xFFB45309), fontWeight: FontWeight.w600),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (log.orderPlaced || log.orderAmountPaise > 0)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFDCFCE7),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          '₹${log.orderAmountRupees.toStringAsFixed(0)}',
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Color(0xFF15803D)),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            }),
+        ],
       ),
     );
   }

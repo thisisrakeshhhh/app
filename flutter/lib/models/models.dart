@@ -1610,5 +1610,162 @@ class DailyIncentiveReport {
   });
 }
 
+/// FMCG Store Visit Execution Mode
+enum VisitType {
+  inStore,
+  phoneOrder,
+  mandiMeet,
+  weakGpsDrift,
+  managerApproved,
+}
+
+extension VisitTypeExtension on VisitType {
+  String get displayName {
+    switch (this) {
+      case VisitType.inStore:
+        return 'In-Store Physical Visit (दुकान पर उपस्थिति)';
+      case VisitType.phoneOrder:
+        return 'Phone Order / Direct Call (फ़ोन आर्डर)';
+      case VisitType.mandiMeet:
+        return 'Met at Godown / Mandi (गोदाम / मंडी मुलाकात)';
+      case VisitType.weakGpsDrift:
+        return 'Weak GPS Signal Drift (कमज़ोर जीपीएस)';
+      case VisitType.managerApproved:
+        return 'Manager Pre-Approved (मालिक द्वारा स्वीकृत)';
+    }
+  }
+
+  String get shortLabel {
+    switch (this) {
+      case VisitType.inStore:
+        return 'In-Store';
+      case VisitType.phoneOrder:
+        return 'Phone Call';
+      case VisitType.mandiMeet:
+        return 'Mandi/Godown';
+      case VisitType.weakGpsDrift:
+        return 'GPS Drift';
+      case VisitType.managerApproved:
+        return 'Pre-Approved';
+    }
+  }
+
+  String get iconEmoji {
+    switch (this) {
+      case VisitType.inStore:
+        return '📍';
+      case VisitType.phoneOrder:
+        return '📞';
+      case VisitType.mandiMeet:
+        return '🤝';
+      case VisitType.weakGpsDrift:
+        return '📡';
+      case VisitType.managerApproved:
+        return '👔';
+    }
+  }
+}
+
+/// Standard FMCG Reasons when Sales Rep Visits Store but No Order is Generated
+enum NoOrderReason {
+  stockSufficient,
+  ownerAbsent,
+  paymentDispute,
+  marginDispute,
+  shopClosed,
+  competitorLower,
+  other,
+}
+
+extension NoOrderReasonExtension on NoOrderReason {
+  String get displayName {
+    switch (this) {
+      case NoOrderReason.stockSufficient:
+        return 'Stock Sufficient / Full (स्टॉक पूरा है)';
+      case NoOrderReason.ownerAbsent:
+        return 'Owner / Buyer Absent (मालिक उपस्थित नहीं)';
+      case NoOrderReason.paymentDispute:
+        return 'Payment Due / Credit Limit (उधार बकाया)';
+      case NoOrderReason.marginDispute:
+        return 'Scheme / Margin Dispute (स्कीम पर विवाद)';
+      case NoOrderReason.shopClosed:
+        return 'Shop Closed / Half Shutter (दुकान बंद थी)';
+      case NoOrderReason.competitorLower:
+        return 'Competitor Brand Cheaper (अन्य ब्रांड सस्ता)';
+      case NoOrderReason.other:
+        return 'Other Field Reason (अन्य कारण)';
+    }
+  }
+
+  String get emoji {
+    switch (this) {
+      case NoOrderReason.stockSufficient:
+        return '📦';
+      case NoOrderReason.ownerAbsent:
+        return '👤';
+      case NoOrderReason.paymentDispute:
+        return '💳';
+      case NoOrderReason.marginDispute:
+        return '🏷️';
+      case NoOrderReason.shopClosed:
+        return '🚪';
+      case NoOrderReason.competitorLower:
+        return '⚡';
+      case NoOrderReason.other:
+        return '📝';
+    }
+  }
+}
+
+/// Detailed Store Visit Audit Log
+class RetailerVisitLog {
+  final String id;
+  final String shopId;
+  final String shopName;
+  final String salesmanName;
+  final DateTime checkInTime;
+  DateTime? checkOutTime;
+  final bool inGeofence;
+  final double distanceMeters;
+  final VisitType visitType;
+  final String? overrideReason;
+  bool orderPlaced;
+  int orderAmountPaise;
+  String? orderId;
+  NoOrderReason? noOrderReason;
+  String? noOrderNotes;
+  String? notes;
+
+  RetailerVisitLog({
+    required this.id,
+    required this.shopId,
+    required this.shopName,
+    required this.salesmanName,
+    required this.checkInTime,
+    this.checkOutTime,
+    required this.inGeofence,
+    required this.distanceMeters,
+    required this.visitType,
+    this.overrideReason,
+    this.orderPlaced = false,
+    this.orderAmountPaise = 0,
+    this.orderId,
+    this.noOrderReason,
+    this.noOrderNotes,
+    this.notes,
+  });
+
+  bool get isActive => checkOutTime == null;
+
+  int get durationSeconds {
+    final end = checkOutTime ?? DateTime.now();
+    return end.difference(checkInTime).inSeconds;
+  }
+
+  String get durationFormatted => RetailerShop.formatDuration(durationSeconds);
+  double get orderAmountRupees => orderAmountPaise / 100.0;
+}
+
+
 
 
