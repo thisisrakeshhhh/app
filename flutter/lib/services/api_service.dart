@@ -586,6 +586,17 @@ class ApiService extends ChangeNotifier {
   double _settledDriverCashRupees = 0.0;
   double get settledDriverCashRupees => _settledDriverCashRupees;
 
+  final List<VanSettlementRecord> _vanSettlements = [];
+  List<VanSettlementRecord> get vanSettlements => List.unmodifiable(_vanSettlements);
+
+  int get unsettledDriverCashPaise {
+    final total = driverCashCustodyPaise;
+    final settled = (_settledDriverCashRupees * 100).round();
+    final rem = total - settled;
+    return rem > 0 ? rem : 0;
+  }
+  double get unsettledDriverCashRupees => unsettledDriverCashPaise / 100.0;
+
   bool settleDriverCashHandover({required String driverId, required double settledAmountRupees}) {
     if (settledAmountRupees < 0) {
       throw ArgumentError('Settled amount cannot be negative.');
@@ -593,6 +604,41 @@ class ApiService extends ChangeNotifier {
     _settledDriverCashRupees += settledAmountRupees;
     notifyListeners();
     return true;
+  }
+
+  VanSettlementRecord recordVanSettlement({
+    required String tripId,
+    required String driverId,
+    required String driverName,
+    required String carNumber,
+    required double settledAmountRupees,
+    required double expectedAmountRupees,
+    required Map<int, int> denominations,
+    required int coinsRupees,
+    required String inchargeName,
+    String notes = '',
+  }) {
+    final diff = settledAmountRupees - expectedAmountRupees;
+    final voucherId = 'SETTLE-VAN-${DateTime.now().millisecondsSinceEpoch % 1000000}';
+    final rec = VanSettlementRecord(
+      voucherId: voucherId,
+      tripId: tripId,
+      driverId: driverId,
+      driverName: driverName,
+      carNumber: carNumber,
+      settledAmountRupees: settledAmountRupees,
+      expectedAmountRupees: expectedAmountRupees,
+      differenceRupees: diff,
+      denominations: Map.unmodifiable(denominations),
+      coinsRupees: coinsRupees,
+      inchargeName: inchargeName,
+      notes: notes,
+      settledAt: DateTime.now(),
+    );
+    _vanSettlements.insert(0, rec);
+    _settledDriverCashRupees += settledAmountRupees;
+    notifyListeners();
+    return rec;
   }
 
   // Retailer shops in Jodhpur Beat

@@ -406,6 +406,8 @@ class LocalRepository {
     return query.get();
   }
 
+  static int _movementSequence = 0;
+
   Future<void> recordStockMovement({
     required String productId,
     required String movementType,
@@ -448,8 +450,9 @@ class LocalRepository {
         ),
       );
 
+      final seq = ++_movementSequence;
       final movementId =
-          'mov_${DateTime.now().microsecondsSinceEpoch}_$productId';
+          'mov_${DateTime.now().microsecondsSinceEpoch}_${seq}_$productId';
       await db.into(db.inventoryMovements).insert(
         InventoryMovementsCompanion(
           id: Value(movementId),

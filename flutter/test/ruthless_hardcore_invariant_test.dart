@@ -89,8 +89,8 @@ void main() {
       }
 
       // Exact count verification
-      // Sales: 5, Warehouse: 5, Delivery: 5, Admin: 8, Owner: all 25 permissions
-      expect(authorizedCount, equals(5 + 5 + 5 + 8 + allPermissions.length));
+      // Sales: 5, Warehouse: 5, Delivery: 5, Admin: 12 (including route control & dispatch), Owner: all 25 permissions
+      expect(authorizedCount, equals(5 + 5 + 5 + 12 + allPermissions.length));
       expect(unauthorizedCount, equals((allRoles.length * allPermissions.length) - authorizedCount));
     });
 

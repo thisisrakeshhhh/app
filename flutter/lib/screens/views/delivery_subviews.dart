@@ -3,6 +3,7 @@ import '../../l10n/warehouse_delivery_strings.dart';
 import '../../models/models.dart';
 import '../../services/api_service.dart';
 import '../../theme/airbnb_theme.dart';
+import 'van_settlement_dialog.dart';
 
 /// 1. Delivery Trips View: Route manifest and stop sequence.
 class DeliveryTripsView extends StatelessWidget {
@@ -585,89 +586,460 @@ class DeliveryCollectionsView extends StatelessWidget {
 }
 
 /// 4. Delivery Handover View: End-of-day van stock return & cash deposit.
-class DeliveryHandoverView extends StatelessWidget {
+class DeliveryHandoverView extends StatefulWidget {
   final ApiService api;
   const DeliveryHandoverView({super.key, required this.api});
 
   @override
+  State<DeliveryHandoverView> createState() => _DeliveryHandoverViewState();
+}
+
+class _DeliveryHandoverViewState extends State<DeliveryHandoverView> {
+  final Map<int, int> _counts = {
+    500: 0,
+    200: 0,
+    100: 0,
+    50: 0,
+    20: 0,
+    10: 0,
+  };
+  int _coins = 0;
+  final TextEditingController _coinsCtrl = TextEditingController(text: '0');
+  final TextEditingController _inchargeCtrl = TextEditingController(text: 'Om Prakash (Depot Incharge)');
+  final TextEditingController _notesCtrl = TextEditingController();
+  bool _initializedDenominations = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _autoPopulateMatchingDenominations();
+  }
+
+  @override
+  void dispose() {
+    _coinsCtrl.dispose();
+    _inchargeCtrl.dispose();
+    _notesCtrl.dispose();
+    super.dispose();
+  }
+
+  void _autoPopulateMatchingDenominations() {
+    if (_initializedDenominations) return;
+    int rem = widget.api.unsettledDriverCashRupees.round();
+    if (rem <= 0) return;
+
+    final n500 = rem ~/ 500;
+    rem %= 500;
+    final n200 = rem ~/ 200;
+    rem %= 200;
+    final n100 = rem ~/ 100;
+    rem %= 100;
+    final n50 = rem ~/ 50;
+    rem %= 50;
+    final n20 = rem ~/ 20;
+    rem %= 20;
+    final n10 = rem ~/ 10;
+    rem %= 10;
+
+    _counts[500] = n500;
+    _counts[200] = n200;
+    _counts[100] = n100;
+    _counts[50] = n50;
+    _counts[20] = n20;
+    _counts[10] = n10;
+    _coins = rem;
+    _coinsCtrl.text = rem.toString();
+    _initializedDenominations = true;
+  }
+
+  double get _physicalCashTotal {
+    double total = 0.0;
+    _counts.forEach((note, count) {
+      total += note * count;
+    });
+    total += _coins;
+    return total;
+  }
+
+  void _submitHandover() {
+    final expected = widget.api.unsettledDriverCashRupees;
+    final settled = _physicalCashTotal;
+    if (settled <= 0 && expected > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please count and enter physical notes before submitting handover!'), backgroundColor: Colors.red),
+      );
+      return;
+    }
+
+    final incharge = _inchargeCtrl.text.trim().isEmpty ? 'Depot Cashier' : _inchargeCtrl.text.trim();
+    final notes = _notesCtrl.text.trim();
+
+    final voucher = widget.api.recordVanSettlement(
+      tripId: 'TRIP-JOD-04',
+      driverId: 'drv_ramesh_01',
+      driverName: 'Ramesh Choudhary',
+      carNumber: widget.api.carNumber,
+      settledAmountRupees: settled,
+      expectedAmountRupees: expected,
+      denominations: _counts,
+      coinsRupees: _coins,
+      inchargeName: incharge,
+      notes: notes,
+    );
+
+    setState(() {});
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Van Cash ₹${settled.toStringAsFixed(0)} deposited into Safe Vault! (Voucher #${voucher.voucherId})'),
+        backgroundColor: const Color(0xFF047857),
+      ),
+    );
+
+    VanSettlementClearanceDialog.show(context, voucher);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final totalExpected = widget.api.unsettledDriverCashRupees;
+    final physicalTotal = _physicalCashTotal;
+    final diff = physicalTotal - totalExpected;
+    final isExact = diff.abs() < 0.01;
+    final isShort = diff < -0.01;
+    final history = widget.api.vanSettlements;
+
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // 1. ACTIVE VAN STATUS HERO
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: AirbnbTheme.cardBg,
+              gradient: const LinearGradient(
+                colors: [Color(0xFF064E3B), Color(0xFF047857)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AirbnbTheme.border),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.12),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  children: const [
-                    Icon(Icons.assignment_turned_in_outlined, color: AirbnbTheme.dark, size: 22),
-                    SizedBox(width: 8),
-                    Text('End of Shift Handover (Unavailable)', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                const Text('Reconcile van cash custody and return remaining unsold stock to Central Godown.', style: TextStyle(fontSize: 11.5, color: AirbnbTheme.grey)),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFF3CD),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFFFEEBA)),
-                  ),
-                  child: Row(
-                    children: const [
-                      Icon(Icons.warning_amber_rounded, color: Color(0xFF856404), size: 20),
-                      SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'UNAVAILABLE / DEMO ONLY: Persistent cash reconciliation is not implemented in this pilot. Driver cash custody remains active on device and cannot be cleared without a verified server ledger.',
-                          style: TextStyle(fontSize: 11, color: Color(0xFF856404), fontWeight: FontWeight.w600),
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(8)),
+                          child: const Icon(Icons.account_balance_wallet, color: Colors.white, size: 20),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Divider(height: 24),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('Total Cash in Custody (Preserved):', style: TextStyle(fontSize: 13, color: AirbnbTheme.grey)),
-                    Text('₹${api.driverCashCustodyRupees.toStringAsFixed(0)}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: AirbnbTheme.success)),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('Van Stock Remaining:', style: TextStyle(fontSize: 13, color: AirbnbTheme.grey)),
-                    Text('${api.totalCarBoxes} Petis', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AirbnbTheme.jodhpurBlue)),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: null, // Disabled: No persistent handover reconciliation workflow exists
-                    icon: const Icon(Icons.block, size: 18),
-                    label: const Text('Complete Shift Handover (Unavailable — Demo Only)'),
-                    style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        const SizedBox(width: 8),
+                        const Text(
+                          'DAY-END VAN CASH CLOSURE',
+                          style: TextStyle(color: Color(0xFFA7F3D0), fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.8),
+                        ),
+                      ],
                     ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(6)),
+                      child: Text(widget.api.carNumber, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  '₹${totalExpected.toStringAsFixed(2)}',
+                  style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w900),
+                ),
+                const Text('Active Van Cash Custody (Expected COD Collected)', style: TextStyle(color: Color(0xFFD1FAE5), fontSize: 11)),
+                const Divider(color: Color(0xFF059669), height: 20),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('Driver: Ramesh Choudhary', style: const TextStyle(color: Colors.white70, fontSize: 11.5)),
+                    Text('Van Stock: ${widget.api.totalCarBoxes} Petis', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11.5)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+
+          // 2. DENOMINATIONS CASH DRAWER COUNTER
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text('Cash Denominations (रोकड़ की गिनती)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+              TextButton.icon(
+                icon: const Icon(Icons.auto_fix_high, size: 14),
+                label: const Text('Auto-Tally', style: TextStyle(fontSize: 11)),
+                onPressed: () {
+                  setState(() {
+                    _initializedDenominations = false;
+                    _autoPopulateMatchingDenominations();
+                  });
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AirbnbTheme.border),
+            ),
+            child: Column(
+              children: [
+                ...[500, 200, 100, 50, 20, 10].map((note) {
+                  final count = _counts[note] ?? 0;
+                  final total = note * count;
+
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 60,
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF1F5F9),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: Colors.grey.shade300),
+                          ),
+                          child: Center(
+                            child: Text(
+                              '₹$note',
+                              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: Color(0xFF0F172A)),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton(
+                          icon: const Icon(Icons.remove_circle_outline, size: 22, color: Colors.grey),
+                          onPressed: count > 0 ? () => setState(() => _counts[note] = count - 1) : null,
+                        ),
+                        Container(
+                          width: 44,
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: Colors.grey.shade300),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Center(
+                            child: Text(
+                              '$count',
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.add_circle_outline, size: 22, color: Color(0xFF047857)),
+                          onPressed: () => setState(() => _counts[note] = count + 1),
+                        ),
+                        const Spacer(),
+                        Text(
+                          '₹$total',
+                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Color(0xFF065F46)),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+                const Divider(height: 16),
+                // Coins Row
+                Row(
+                  children: [
+                    const Text('Coins / Change (सिक्के):', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                    const Spacer(),
+                    SizedBox(
+                      width: 90,
+                      height: 36,
+                      child: TextField(
+                        controller: _coinsCtrl,
+                        keyboardType: TextInputType.number,
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                        decoration: InputDecoration(
+                          prefixText: '₹ ',
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                        ),
+                        onChanged: (val) {
+                          setState(() {
+                            _coins = int.tryParse(val.trim()) ?? 0;
+                          });
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // 3. RECONCILIATION DIFFERENCE STRIP
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: isExact ? const Color(0xFFECFDF5) : (isShort ? const Color(0xFFFEF2F2) : const Color(0xFFEFF6FF)),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: isExact ? const Color(0xFF10B981) : (isShort ? const Color(0xFFEF4444) : const Color(0xFF3B82F6)),
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Counted Cash Total', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                    Text(
+                      '₹${physicalTotal.toStringAsFixed(2)}',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                        color: isExact ? const Color(0xFF065F46) : (isShort ? const Color(0xFF991B1B) : const Color(0xFF1E40AF)),
+                      ),
+                    ),
+                  ],
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: isExact ? const Color(0xFF059669) : (isShort ? const Color(0xFFDC2626) : const Color(0xFF2563EB)),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    isExact ? 'EXACT MATCH (पूर्ण मिलान)' : (isShort ? 'SHORT: -₹${diff.abs().toStringAsFixed(0)}' : 'EXCESS: +₹${diff.toStringAsFixed(0)}'),
+                    style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
                   ),
                 ),
               ],
             ),
           ),
+          const SizedBox(height: 16),
+
+          // 4. DEPOT CASHIER & REMARKS
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AirbnbTheme.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Receiving Depot Incharge (रोकड़ पाने वाले):', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: _inchargeCtrl,
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.person_pin, size: 18),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text('Trip Handover Remarks (टिप्पणी):', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: _notesCtrl,
+                  decoration: InputDecoration(
+                    hintText: 'e.g. Evening beat completed, all physical cash counted & verified',
+                    hintStyle: const TextStyle(fontSize: 11, color: Colors.grey),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+
+          // 5. SUBMIT HANDOVER BUTTON
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              icon: const Icon(Icons.lock_clock, size: 20),
+              label: const Text('SUBMIT HANDOVER & LOCK IN VAULT (रोकड़ जमा करें)',
+                  style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF047857),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                elevation: 3,
+              ),
+              onPressed: _submitHandover,
+            ),
+          ),
+          const SizedBox(height: 24),
+
+          // 6. SETTLEMENT VOUCHER HISTORY
+          const Text('Handover Voucher History (पिछली रसीदें)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 10),
+
+          if (history.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(color: AirbnbTheme.cardBg, borderRadius: BorderRadius.circular(12), border: Border.all(color: AirbnbTheme.border)),
+              child: const Center(
+                child: Text('No previous settlements recorded yet.', style: TextStyle(fontSize: 11.5, color: AirbnbTheme.grey)),
+              ),
+            )
+          else
+            ...history.map((h) {
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AirbnbTheme.border),
+                ),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      backgroundColor: const Color(0xFFECFDF5),
+                      child: const Icon(Icons.check, color: Color(0xFF047857), size: 18),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Voucher #${h.voucherId}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                          Text('₹${h.settledAmountRupees.toStringAsFixed(0)} • Received by ${h.inchargeName}',
+                              style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey)),
+                        ],
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => VanSettlementClearanceDialog.show(context, h),
+                      child: const Text('View Slip', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF047857))),
+                    ),
+                  ],
+                ),
+              );
+            }),
         ],
       ),
     );

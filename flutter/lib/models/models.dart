@@ -1317,3 +1317,40 @@ class StockDispatchEntry {
   });
 }
 
+/// End-of-Day Van Reconciliation & Cash Drawer Settlement Record
+class VanSettlementRecord {
+  final String voucherId;
+  final String tripId;
+  final String driverId;
+  final String driverName;
+  final String carNumber;
+  final double settledAmountRupees;
+  final double expectedAmountRupees;
+  final double differenceRupees;
+  final Map<int, int> denominations; // Note values (500, 200, 100, 50, 20, 10) to counts
+  final int coinsRupees;
+  final String inchargeName;
+  final String notes;
+  final DateTime settledAt;
+
+  const VanSettlementRecord({
+    required this.voucherId,
+    required this.tripId,
+    required this.driverId,
+    required this.driverName,
+    required this.carNumber,
+    required this.settledAmountRupees,
+    required this.expectedAmountRupees,
+    required this.differenceRupees,
+    required this.denominations,
+    required this.coinsRupees,
+    required this.inchargeName,
+    required this.notes,
+    required this.settledAt,
+  });
+
+  bool get isExactMatch => differenceRupees.abs() < 0.01;
+  bool get isShortage => differenceRupees < -0.01;
+  bool get isExcess => differenceRupees > 0.01;
+}
+
