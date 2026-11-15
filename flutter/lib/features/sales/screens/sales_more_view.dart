@@ -150,6 +150,15 @@ class SalesMoreView extends StatelessWidget {
             ),
             const SizedBox(height: 16),
 
+            if (authService != null)
+              _buildActionTile(
+                icon: Icons.switch_account_rounded,
+                color: const Color(0xFF6C5CE7),
+                title: 'Switch Active Role (भूमिका बदलें)',
+                subtitle: 'Admin, Owner, Sales, Delivery, Warehouse',
+                onTap: () => _showRoleSwitchSheet(context),
+              ),
+
             // Order History Tile
             _buildActionTile(
               icon: Icons.receipt_long,
@@ -299,6 +308,113 @@ class SalesMoreView extends StatelessWidget {
           trailing: const Icon(Icons.chevron_right, color: Color(0xFF94A3B8)),
           onTap: onTap,
         ),
+      ),
+    );
+  }
+
+  void _showRoleSwitchSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(color: AirbnbTheme.border, borderRadius: BorderRadius.circular(2)),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text('Switch Active Role (भूमिका बदलें)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 4),
+                  const Text('Instantly switch app perspective:', style: TextStyle(fontSize: 11, color: AirbnbTheme.grey)),
+                  const SizedBox(height: 14),
+                  _buildRoleSheetTile(
+                    ctx: ctx,
+                    icon: Icons.alt_route_rounded,
+                    color: const Color(0xFF0284C7),
+                    title: 'Distributor Admin (Operations Desk)',
+                    subtitle: 'Dynamic Route Control, Reassign Reps, Dispatch Desk',
+                    roleString: 'ADMIN',
+                  ),
+                  _buildRoleSheetTile(
+                    ctx: ctx,
+                    icon: Icons.shield_rounded,
+                    color: const Color(0xFF6C5CE7),
+                    title: 'Distributor Owner (Malik / Sovereign)',
+                    subtitle: 'Cash Vault Settlement, Wholesale Schemes, Khata & Credit Limits',
+                    roleString: 'OWNER',
+                  ),
+                  _buildRoleSheetTile(
+                    ctx: ctx,
+                    icon: Icons.point_of_sale_rounded,
+                    color: AirbnbTheme.coral,
+                    title: 'Sales Person (Field Beat)',
+                    subtitle: 'Retailer visits, order booking, real-time Godown stock',
+                    roleString: 'SALES',
+                  ),
+                  _buildRoleSheetTile(
+                    ctx: ctx,
+                    icon: Icons.warehouse_rounded,
+                    color: AirbnbTheme.jodhpurBlue,
+                    title: 'Warehouse & Godown Inventory',
+                    subtitle: 'Manual Inward, SKU CRUD, Godown & Truck Stock',
+                    roleString: 'WAREHOUSE',
+                  ),
+                  _buildRoleSheetTile(
+                    ctx: ctx,
+                    icon: Icons.local_shipping_rounded,
+                    color: AirbnbTheme.success,
+                    title: 'Delivery Logistics & Van',
+                    subtitle: 'Trip dispatch, deliveries, and payment collection',
+                    roleString: 'DELIVERY',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildRoleSheetTile({
+    required BuildContext ctx,
+    required IconData icon,
+    required Color color,
+    required String title,
+    required String subtitle,
+    required String roleString,
+  }) {
+    final isCurrent = authService?.session?.activeRole == roleString;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: isCurrent ? color.withValues(alpha: 0.08) : Colors.transparent,
+        border: Border.all(color: isCurrent ? color : const Color(0xFFE2E8F0), width: isCurrent ? 1.5 : 1),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: ListTile(
+        leading: Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
+          child: Icon(icon, color: color, size: 20),
+        ),
+        title: Text(title, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: isCurrent ? color : AirbnbTheme.dark)),
+        subtitle: Text(subtitle, style: const TextStyle(fontSize: 10.5, color: AirbnbTheme.grey)),
+        trailing: isCurrent ? Icon(Icons.check_circle, color: color, size: 18) : null,
+        onTap: () {
+          Navigator.of(ctx).pop();
+          authService?.switchRoleForDemo(roleString);
+        },
       ),
     );
   }

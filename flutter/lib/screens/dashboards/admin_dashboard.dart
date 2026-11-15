@@ -11,12 +11,14 @@ class AdminDashboard extends StatelessWidget {
   final ApiService api;
   final Function(int targetTab) onNavigateTab;
   final SyncWorker? syncWorker;
+  final bool isAdminOnly;
 
   const AdminDashboard({
     super.key,
     required this.api,
     required this.onNavigateTab,
     this.syncWorker,
+    this.isAdminOnly = false,
   });
 
   @override
@@ -78,12 +80,14 @@ class AdminDashboard extends StatelessWidget {
               ),
             ),
 
-          // 1. ADMIN EXECUTIVE BANNER
+          // 1. EXECUTIVE / OPERATIONS BANNER
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF3B1E54), Color(0xFF5B1A8A)],
+              gradient: LinearGradient(
+                colors: isAdminOnly
+                    ? [const Color(0xFF1E293B), const Color(0xFF334155)]
+                    : [const Color(0xFF3B1E54), const Color(0xFF5B1A8A)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
@@ -111,19 +115,21 @@ class AdminDashboard extends StatelessWidget {
                               color: Colors.white.withValues(alpha: 0.2),
                               borderRadius: BorderRadius.circular(8),
                             ),
-                            child: const Icon(
-                              Icons.admin_panel_settings_rounded,
+                            child: Icon(
+                              isAdminOnly ? Icons.alt_route : Icons.admin_panel_settings_rounded,
                               color: Colors.white,
                               size: 16,
                             ),
                           ),
                           const SizedBox(width: 8),
-                          const Flexible(
+                          Flexible(
                             child: Text(
-                              'DISTRIBUTOR EXECUTIVE OVERVIEW',
+                              isAdminOnly
+                                  ? 'OPERATIONS & ROUTE DISPATCH DESK'
+                                  : 'DISTRIBUTOR OWNER COMMAND CENTER (मालिक कंट्रोल रूम)',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
+                              style: const TextStyle(
                                 color: Color(0xFFD6C0B3),
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w800,
@@ -141,9 +147,9 @@ class AdminDashboard extends StatelessWidget {
                         color: Colors.white.withValues(alpha: 0.18),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Text(
-                        'Audit Grade',
-                        style: TextStyle(
+                      child: Text(
+                        isAdminOnly ? 'Dispatcher' : 'Sovereign',
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,
@@ -153,18 +159,20 @@ class AdminDashboard extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 12),
-                const Text(
-                  'Jodhpur FMCG Depot [Sample Org]',
-                  style: TextStyle(
+                Text(
+                  isAdminOnly ? 'Daily Field & Dispatch Logistics' : 'Jodhpur FMCG Central Depot',
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 20,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
                 const SizedBox(height: 4),
-                const Text(
-                  'Sample Configuration • Operational Overview',
-                  style: TextStyle(
+                Text(
+                  isAdminOnly
+                      ? 'Reorder routes, assign delivery vans, approve orders, supervise godown picking'
+                      : 'Complete Business Control • Cash Vault • Schemes Engine • Sovereign Credit',
+                  style: const TextStyle(
                     color: Color(0xFFEAD8C0),
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
@@ -173,6 +181,81 @@ class AdminDashboard extends StatelessWidget {
               ],
             ),
           ),
+
+          const SizedBox(height: 14),
+
+          // ROLE-SPECIFIC QUICK OPERATIONS ACTION BAR
+          if (isAdminOnly) ...[
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _buildQuickActionChip(
+                    icon: Icons.alt_route,
+                    color: const Color(0xFF0284C7),
+                    label: 'Change / Reorder Route',
+                    onTap: () => onNavigateTab(1),
+                  ),
+                  const SizedBox(width: 8),
+                  _buildQuickActionChip(
+                    icon: Icons.check_circle_outline,
+                    color: const Color(0xFF10B981),
+                    label: 'Approve Orders',
+                    onTap: () => onNavigateTab(2),
+                  ),
+                  const SizedBox(width: 8),
+                  _buildQuickActionChip(
+                    icon: Icons.local_shipping_outlined,
+                    color: const Color(0xFF6C5CE7),
+                    label: 'Assign Delivery Van',
+                    onTap: () => onNavigateTab(2),
+                  ),
+                  const SizedBox(width: 8),
+                  _buildQuickActionChip(
+                    icon: Icons.people_outline,
+                    color: AirbnbTheme.coral,
+                    label: 'Field Rep Shifts',
+                    onTap: () => onNavigateTab(5),
+                  ),
+                ],
+              ),
+            ),
+          ] else ...[
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _buildQuickActionChip(
+                    icon: Icons.account_balance_wallet,
+                    color: const Color(0xFF059669),
+                    label: 'Settle Cash Vault',
+                    onTap: () => onNavigateTab(4),
+                  ),
+                  const SizedBox(width: 8),
+                  _buildQuickActionChip(
+                    icon: Icons.local_offer,
+                    color: const Color(0xFFBE185D),
+                    label: 'Wholesale Schemes Engine',
+                    onTap: () => onNavigateTab(3),
+                  ),
+                  const SizedBox(width: 8),
+                  _buildQuickActionChip(
+                    icon: Icons.alt_route,
+                    color: const Color(0xFF0284C7),
+                    label: 'Route Master & Reassign',
+                    onTap: () => onNavigateTab(1),
+                  ),
+                  const SizedBox(width: 8),
+                  _buildQuickActionChip(
+                    icon: Icons.credit_score,
+                    color: const Color(0xFFD97706),
+                    label: 'Sovereign Credit Limits',
+                    onTap: () => onNavigateTab(4),
+                  ),
+                ],
+              ),
+            ),
+          ],
 
           const SizedBox(height: 16),
 
@@ -705,6 +788,41 @@ class AdminDashboard extends StatelessWidget {
               label,
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: color),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuickActionChip({
+    required IconData icon,
+    required Color color,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: color.withValues(alpha: 0.3)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 16, color: color),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
             ),
           ],
         ),

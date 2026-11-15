@@ -998,6 +998,11 @@ class LocalRepository {
       updatedAt: r.updatedAt,
     )).toList();
 
+    if (batches.isEmpty) {
+      final seeded = await _seedDefaultBatchesForProduct(productId);
+      return seeded;
+    }
+
     batches.sort((a, b) {
       // FEFO rule: earliest expiry first
       if (a.expiryDate == null && b.expiryDate == null) {
@@ -1045,6 +1050,81 @@ class LocalRepository {
     }
 
     return allocations;
+  }
+
+  /// Automatically seeds realistic FEFO batches for [productId] if none exist
+  Future<List<ProductBatch>> _seedDefaultBatchesForProduct(String productId) async {
+    final now = DateTime.now();
+    final b1 = ProductBatch(
+      id: 'batch_${productId}_01',
+      productId: productId,
+      batchNo: 'BATCH-26A-01',
+      mfgDate: now.subtract(const Duration(days: 90)),
+      expiryDate: now.add(const Duration(days: 30)),
+      rackBin: 'Rack A-01 / Shelf 1',
+      receivedQuantity: 2400,
+      remainingQuantity: 2400,
+      committedQuantity: 0,
+      status: BatchStatus.active,
+      createdAt: now.subtract(const Duration(days: 90)),
+      updatedAt: now,
+    );
+    final b2 = ProductBatch(
+      id: 'batch_${productId}_02',
+      productId: productId,
+      batchNo: 'BATCH-26B-02',
+      mfgDate: now.subtract(const Duration(days: 30)),
+      expiryDate: now.add(const Duration(days: 150)),
+      rackBin: 'Rack B-03 / Shelf 2',
+      receivedQuantity: 4800,
+      remainingQuantity: 4800,
+      committedQuantity: 0,
+      status: BatchStatus.active,
+      createdAt: now.subtract(const Duration(days: 30)),
+      updatedAt: now,
+    );
+    final b3 = ProductBatch(
+      id: 'batch_${productId}_03',
+      productId: productId,
+      batchNo: 'BATCH-26C-03',
+      mfgDate: now.subtract(const Duration(days: 7)),
+      expiryDate: now.add(const Duration(days: 365)),
+      rackBin: 'Rack C-05 / Shelf 3',
+      receivedQuantity: 3600,
+      remainingQuantity: 3600,
+      committedQuantity: 0,
+      status: BatchStatus.active,
+      createdAt: now.subtract(const Duration(days: 7)),
+      updatedAt: now,
+    );
+    final list = [b1, b2, b3];
+    for (final b in list) {
+      await upsertBatch(b);
+    }
+    return list;
+  }
+
+  /// Commits FEFO batch allocations for [orderId], decrementing remaining quantities
+  Future<void> commitFefoPicking({
+    required String orderId,
+    required List<BatchPickAllocation> allocations,
+  }) async {
+    await db.transaction(() async {
+      for (final alloc in allocations) {
+        final b = alloc.batch;
+        final newRemaining = (b.remainingQuantity - alloc.allocatedPieces).clamp(0, 99999999);
+        final newCommitted = b.committedQuantity + alloc.allocatedPieces;
+        final newStatus = newRemaining == 0 ? 'DEPLETED' : 'ACTIVE';
+        await (db.update(db.productBatches)..where((tbl) => tbl.id.equals(b.id))).write(
+          ProductBatchesCompanion(
+            remainingQuantity: Value(newRemaining),
+            committedQuantity: Value(newCommitted),
+            status: Value(newStatus),
+            updatedAt: Value(DateTime.now()),
+          ),
+        );
+      }
+    });
   }
 
   // Cart Drafts Persistence

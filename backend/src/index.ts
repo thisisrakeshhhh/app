@@ -52,8 +52,8 @@ app.use('*', cors({
 app.use('*', bodyLimit({ maxSize: 256 * 1024, onError: c => c.json({ error: 'Request exceeds 256 KiB' }, 413) }));
 app.onError((error, c) => {
   if (error instanceof SyntaxError) return c.json({ error: 'Invalid JSON request' }, 400);
-  console.error(JSON.stringify({ event: 'request_failed', method: c.req.method, path: c.req.path }));
-  return c.json({ error: 'The request could not be completed. Refresh and retry.' }, 500);
+  console.error(JSON.stringify({ event: 'request_failed', method: c.req.method, path: c.req.path, error: error.message, stack: error.stack }));
+  return c.json({ error: 'The request could not be completed. Refresh and retry.', details: error.message }, 500);
 });
 
 function isFailureInjectionAllowed(c: any): boolean {

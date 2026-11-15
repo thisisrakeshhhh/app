@@ -55,9 +55,7 @@ class _SalesOrderBookingViewState extends State<SalesOrderBookingView> {
   @override
   void initState() {
     super.initState();
-    if (widget.api.retailers.isNotEmpty) {
-      _activeShop = widget.api.retailers.first;
-    }
+    _activeShop = widget.api.selectedShop ?? (widget.api.retailers.isNotEmpty ? widget.api.retailers.first : null);
   }
 
   OrderUnit _getUnit(ProductItem p) => _selectedUnits[p.id] ?? OrderUnit.box;
@@ -1157,6 +1155,26 @@ class _SalesRetailersViewState extends State<SalesRetailersView> {
     );
   }
 
+  void _openOrderBooking(RetailerShop shop) {
+    widget.api.selectShop(shop);
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(
+            title: Text('Book Order — ${shop.name}'),
+            backgroundColor: Colors.white,
+            foregroundColor: AirbnbTheme.dark,
+            elevation: 0,
+          ),
+          body: SalesOrderBookingView(
+            api: widget.api,
+            onNavigateTab: (_) => Navigator.of(context).pop(),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildActiveVisitBanner(RetailerShop shop) {
     return Container(
       width: double.infinity,
@@ -1231,12 +1249,7 @@ class _SalesRetailersViewState extends State<SalesRetailersView> {
           ),
           const SizedBox(width: 8),
           ElevatedButton(
-            onPressed: () {
-              widget.api.selectShop(shop);
-              if (widget.onNavigateTab != null) {
-                widget.onNavigateTab!(1); // Book Order tab
-              }
-            },
+            onPressed: () => _openOrderBooking(shop),
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.white,
               foregroundColor: const Color(0xFF00897B),
@@ -1737,10 +1750,7 @@ class _SalesRetailersViewState extends State<SalesRetailersView> {
                     if (!shop.isCheckedIn) {
                       widget.api.startShopVisit(shop.id);
                     }
-                    widget.api.selectShop(shop);
-                    if (widget.onNavigateTab != null) {
-                      widget.onNavigateTab!(1); // Go to Order Booking tab
-                    }
+                    _openOrderBooking(shop);
                   },
                   icon: const Icon(Icons.add_shopping_cart, size: 15),
                   label: const Text('Book Order'),

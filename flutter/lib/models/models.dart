@@ -271,6 +271,9 @@ class ProductBatch {
     return expiryDate!.difference(DateTime(now.year, now.month, now.day)).inDays;
   }
 
+  /// Clean barcode string for picker scanners: SKU-BATCH
+  String get barcode => '$productId-$batchNo';
+
   ProductBatch copyWith({
     String? id,
     String? productId,
@@ -305,11 +308,29 @@ class ProductBatch {
 class BatchPickAllocation {
   final ProductBatch batch;
   final int allocatedPieces;
+  final bool isScanned;
+  final DateTime? scannedAt;
 
   const BatchPickAllocation({
     required this.batch,
     required this.allocatedPieces,
+    this.isScanned = false,
+    this.scannedAt,
   });
+
+  BatchPickAllocation copyWith({
+    ProductBatch? batch,
+    int? allocatedPieces,
+    bool? isScanned,
+    DateTime? scannedAt,
+  }) {
+    return BatchPickAllocation(
+      batch: batch ?? this.batch,
+      allocatedPieces: allocatedPieces ?? this.allocatedPieces,
+      isScanned: isScanned ?? this.isScanned,
+      scannedAt: scannedAt ?? this.scannedAt,
+    );
+  }
 }
 
 class ProductItem {

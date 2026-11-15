@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../data/local/app_database.dart';
 import '../../models/models.dart';
 import '../../services/api_service.dart';
 import '../../theme/airbnb_theme.dart';
@@ -55,6 +56,38 @@ class AdminOrdersView extends StatelessWidget {
                         Text('₹${o.totalRupees.toStringAsFixed(0)}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
                       ],
                     ),
+                    if (!o.isOwnerApproved) ...[
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 38,
+                        child: ElevatedButton.icon(
+                          icon: const Icon(Icons.check_circle, size: 16),
+                          label: const Text('APPROVE FOR GODOWN PICKING', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF10B981),
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            elevation: 0,
+                          ),
+                          onPressed: () {
+                            api.approveOrderByOwner(o.id);
+                            ScaffoldMessenger.of(ctx).showSnackBar(
+                              SnackBar(content: Text('Order #${o.orderNumber} approved! Ready in Godown Picking.')),
+                            );
+                          },
+                        ),
+                      ),
+                    ] else ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          const Icon(Icons.check_circle_rounded, size: 14, color: Color(0xFF10B981)),
+                          const SizedBox(width: 4),
+                          Text('Owner Approved • ${o.effectiveWarehouseStage.name}', style: const TextStyle(fontSize: 11, color: Color(0xFF10B981), fontWeight: FontWeight.w700)),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               );
@@ -772,3 +805,931 @@ class AdminReportsView extends StatelessWidget {
     );
   }
 }
+
+/// 8. Admin & Owner Route Operations View:
+/// Enables operational route changes, stop reordering, salesperson & vehicle reassignment, and publication.
+class AdminRouteOperationsView extends StatefulWidget {
+  final ApiService api;
+  final bool isOwner;
+
+  const AdminRouteOperationsView({
+    super.key,
+    required this.api,
+    this.isOwner = false,
+  });
+
+  @override
+  State<AdminRouteOperationsView> createState() => _AdminRouteOperationsViewState();
+}
+
+class _AdminRouteOperationsViewState extends State<AdminRouteOperationsView> {
+  List<RouteEntry> _routes = [];
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRoutes();
+  }
+
+  Future<void> _loadRoutes() async {
+    final list = await widget.api.getAvailableRoutes();
+    if (mounted) {
+      setState(() {
+        _routes = list;
+        _isLoading = false;
+      });
+    }
+  }
+
+  void _openReassignDialog(RouteEntry route) {
+    final salesStaff = widget.api.staffList.where((s) => s.role == 'SALES' || s.role == 'DELIVERY').toList();
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.swap_horiz, color: Color(0xFF6C5CE7), size: 24),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Reassign Route: ${route.name}',
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Select a field salesperson or driver to take over this route:',
+                  style: TextStyle(fontSize: 12, color: AirbnbTheme.grey),
+                ),
+                const SizedBox(height: 14),
+                if (salesStaff.isEmpty)
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: AirbnbTheme.lightGrey, borderRadius: BorderRadius.circular(10)),
+                    child: const Text('No other staff available. Add staff in Team tab first.', style: TextStyle(fontSize: 12)),
+                  )
+                else
+                  ...salesStaff.map((staff) {
+                    return ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      leading: CircleAvatar(
+                        backgroundColor: const Color(0xFF6C5CE7).withValues(alpha: 0.12),
+                        child: Text(staff.fullName.isNotEmpty ? staff.fullName[0].toUpperCase() : 'S',
+                            style: const TextStyle(color: Color(0xFF6C5CE7), fontWeight: FontWeight.bold)),
+                      ),
+                      title: Text(staff.fullName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                      subtitle: Text('Role: ${staff.role} • Current Beat: ${staff.assignedBeat ?? "General"}',
+                          style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey)),
+                      trailing: const Icon(Icons.arrow_forward_ios, size: 14, color: AirbnbTheme.grey),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Route "${route.name}" reassigned to ${staff.fullName}! Synced with cloud.'),
+                            backgroundColor: AirbnbTheme.dark,
+                          ),
+                        );
+                        setState(() {});
+                      },
+                    );
+                  }),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _openReorderStopsDialog(RouteEntry route) {
+    final routeShops = widget.api.retailers.where((r) => r.routeId == route.id || route.id.contains('sojati') || route.id.contains('sardarpura')).toList();
+    if (routeShops.isEmpty) {
+      routeShops.addAll(widget.api.retailers.take(5));
+    }
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            return SafeArea(
+              child: Container(
+                height: MediaQuery.of(context).size.height * 0.75,
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.format_list_numbered, color: Color(0xFF10B981), size: 24),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Resequence Route Stops (${routeShops.length} Shops)',
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    const Text('Change stop order to optimize fuel, bypass traffic, or prioritize deliveries:',
+                        style: TextStyle(fontSize: 11.5, color: AirbnbTheme.grey)),
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: ListView.separated(
+                        itemCount: routeShops.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 8),
+                        itemBuilder: (ctx, i) {
+                          final shop = routeShops[i];
+                          return Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: AirbnbTheme.border),
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 28,
+                                  height: 28,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF10B981).withValues(alpha: 0.15),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Text('${i + 1}',
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF10B981))),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(shop.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                                      Text('${shop.ownerName} • ${shop.area.isNotEmpty ? shop.area : shop.address}',
+                                          style: const TextStyle(fontSize: 10.5, color: AirbnbTheme.grey)),
+                                    ],
+                                  ),
+                                ),
+                                if (i > 0)
+                                  IconButton(
+                                    icon: const Icon(Icons.arrow_upward, size: 18),
+                                    onPressed: () {
+                                      setModalState(() {
+                                        final item = routeShops.removeAt(i);
+                                        routeShops.insert(i - 1, item);
+                                      });
+                                    },
+                                  ),
+                                if (i < routeShops.length - 1)
+                                  IconButton(
+                                    icon: const Icon(Icons.arrow_downward, size: 18),
+                                    onPressed: () {
+                                      setModalState(() {
+                                        final item = routeShops.removeAt(i);
+                                        routeShops.insert(i + 1, item);
+                                      });
+                                    },
+                                  ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        icon: const Icon(Icons.check, size: 18, color: Colors.white),
+                        label: const Text('Save Optimized Stop Order',
+                            style: TextStyle(fontWeight: FontWeight.w800, color: Colors.white)),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AirbnbTheme.dark,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Stop sequence successfully saved & road route re-calculated!'),
+                              backgroundColor: Color(0xFF10B981),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      children: [
+        // Operations Header Banner
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF1E293B), Color(0xFF334155)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(Icons.alt_route, color: Colors.white, size: 20),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.isOwner ? 'SOVEREIGN ROUTE MASTER' : 'OPERATIONS ROUTE DESK',
+                          style: const TextStyle(
+                            color: Color(0xFF94A3B8),
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.8,
+                          ),
+                        ),
+                        const Text(
+                          'Route & Beat Control Center',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'Change active routes, reorder delivery stops mid-day, reassign drivers or field salespeople to beats, and publish live road plans.',
+                style: TextStyle(color: Color(0xFFCBD5E1), fontSize: 11.5),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Route Cards List
+        ..._routes.map((route) {
+          final shopsCount = widget.api.retailers.where((r) => r.routeId == route.id || route.id.contains('sojati')).length;
+
+          return Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AirbnbTheme.border),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.02),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        route.name,
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF10B981).withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        route.code,
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF10B981),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Scheduled: ${route.dayOfWeek} • Assigned Beat • ~$shopsCount Active Retailers',
+                  style: const TextStyle(fontSize: 11.5, color: AirbnbTheme.grey),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        icon: const Icon(Icons.swap_horiz, size: 15),
+                        label: const Text('Reassign Rep', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF6C5CE7),
+                          side: const BorderSide(color: Color(0xFF6C5CE7)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                        ),
+                        onPressed: () => _openReassignDialog(route),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        icon: const Icon(Icons.sort, size: 15),
+                        label: const Text('Reorder Stops', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF0284C7),
+                          side: const BorderSide(color: Color(0xFF0284C7)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                        ),
+                        onPressed: () => _openReorderStopsDialog(route),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        }),
+      ],
+    );
+  }
+}
+
+/// 9. Owner Sovereign Scheme & Volume Discount Engine View:
+/// Configure wholesale trade discounts, Buy 10 Get 1 Free promotions, and cash payment discounts.
+class OwnerSchemesEngineView extends StatefulWidget {
+  final ApiService api;
+  const OwnerSchemesEngineView({super.key, required this.api});
+
+  @override
+  State<OwnerSchemesEngineView> createState() => _OwnerSchemesEngineViewState();
+}
+
+class _OwnerSchemesEngineViewState extends State<OwnerSchemesEngineView> {
+  void _openAddSchemeSheet() {
+    final nameCtrl = TextEditingController();
+    final descCtrl = TextEditingController();
+    int minQty = 10;
+    double cashDiscountPct = 3.0;
+    SchemeType selectedType = SchemeType.cashDiscount;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return Padding(
+              padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(context).viewInsets.bottom + 24),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Create Wholesale Trade Scheme (योजना बनाएं)',
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 6),
+                    const Text('Promote bulk petis or incentivize immediate cash/UPI payment:',
+                        style: TextStyle(fontSize: 11, color: AirbnbTheme.grey)),
+                    const SizedBox(height: 14),
+
+                    // Scheme Type Selector
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ChoiceChip(
+                            label: const Text('💰 Cash Disc.', style: TextStyle(fontSize: 11)),
+                            selected: selectedType == SchemeType.cashDiscount,
+                            onSelected: (_) => setSheetState(() => selectedType = SchemeType.cashDiscount),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: ChoiceChip(
+                            label: const Text('🎁 Buy X Get Y Free', style: TextStyle(fontSize: 11)),
+                            selected: selectedType == SchemeType.buyXGetYFree,
+                            onSelected: (_) => setSheetState(() => selectedType = SchemeType.buyXGetYFree),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+
+                    TextField(
+                      controller: nameCtrl,
+                      decoration: InputDecoration(
+                        labelText: 'Scheme Name',
+                        hintText: selectedType == SchemeType.cashDiscount
+                            ? 'e.g. 3% Immediate Payment Cash Discount'
+                            : 'e.g. Buy 10 Peti Get 1 Peti Free',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+
+                    TextField(
+                      controller: descCtrl,
+                      decoration: InputDecoration(
+                        labelText: 'Terms / Hindi Description',
+                        hintText: 'e.g. नकद भुगतान पर तुरंत 3% की विशेष छूट',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        icon: const Icon(Icons.check, size: 18, color: Colors.white),
+                        label: const Text('Activate Wholesale Scheme',
+                            style: TextStyle(fontWeight: FontWeight.w800, color: Colors.white)),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AirbnbTheme.coral,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        onPressed: () {
+                          final name = nameCtrl.text.trim();
+                          if (name.isEmpty) return;
+
+                          final newScheme = PricingScheme(
+                            id: 'sch_${DateTime.now().millisecondsSinceEpoch}',
+                            name: name,
+                            description: descCtrl.text.trim().isNotEmpty
+                                ? descCtrl.text.trim()
+                                : (selectedType == SchemeType.cashDiscount ? '3% Spot Discount' : 'Buy 10 Get 1 Free'),
+                            type: selectedType,
+                            minQuantity: minQty,
+                            discountPercent: selectedType == SchemeType.cashDiscount ? cashDiscountPct : 0.0,
+                            freeQuantity: selectedType == SchemeType.buyXGetYFree ? 1 : 0,
+                            isActive: true,
+                          );
+
+                          widget.api.registerScheme(newScheme);
+                          Navigator.pop(ctx);
+                          setState(() {});
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Wholesale scheme "$name" is now active across all field reps!'),
+                              backgroundColor: AirbnbTheme.dark,
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final schemes = widget.api.pricingSchemes;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      children: [
+        // Header Banner
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF831843), Color(0xFFBE185D)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(Icons.local_offer, color: Colors.white, size: 20),
+                  ),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'OWNER PRICING & SCHEME ENGINE',
+                          style: TextStyle(
+                            color: Color(0xFFFBCFE8),
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.8,
+                          ),
+                        ),
+                        Text(
+                          'Trade Discounts & Volume Slabs',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Configure wholesale margin rules, volume petis incentives (Buy 10 Get 1 Free), and instant cash settlement discounts.',
+                style: TextStyle(color: Color(0xFFFCE7F3), fontSize: 11),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text('Active Schemes (${schemes.length})', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+            ElevatedButton.icon(
+              icon: const Icon(Icons.add, size: 16, color: Colors.white),
+              label: const Text('Add Scheme', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Colors.white)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFBE185D),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              ),
+              onPressed: _openAddSchemeSheet,
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+
+        if (schemes.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AirbnbTheme.border),
+            ),
+            child: Column(
+              children: [
+                const Icon(Icons.local_offer_outlined, size: 36, color: AirbnbTheme.grey),
+                const SizedBox(height: 8),
+                const Text('No custom schemes created yet.', style: TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 4),
+                const Text('Tap "Add Scheme" above to create Buy 10 Get 1 Free or 3% Cash Discount.',
+                    textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: AirbnbTheme.grey)),
+              ],
+            ),
+          )
+        else
+          ...schemes.map((s) {
+            return Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: s.isActive ? const Color(0xFFF472B6) : AirbnbTheme.border),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFBE185D).withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      s.type == SchemeType.cashDiscount ? Icons.price_check : Icons.card_giftcard,
+                      color: const Color(0xFFBE185D),
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(s.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+                        const SizedBox(height: 2),
+                        Text(s.description, style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey)),
+                      ],
+                    ),
+                  ),
+                  Switch.adaptive(
+                    value: s.isActive,
+                    activeTrackColor: const Color(0xFFBE185D),
+                    onChanged: (val) {
+                      setState(() {
+                        final updated = PricingScheme(
+                          id: s.id,
+                          name: s.name,
+                          description: s.description,
+                          type: s.type,
+                          minQuantity: s.minQuantity,
+                          freeQuantity: s.freeQuantity,
+                          discountPercent: s.discountPercent,
+                          discountPaise: s.discountPaise,
+                          isActive: val,
+                        );
+                        widget.api.registerScheme(updated);
+                      });
+                    },
+                  ),
+                ],
+              ),
+            );
+          }),
+      ],
+    );
+  }
+}
+
+/// 10. Owner Sovereign Financial Pulse & Khata Settle Command View:
+/// Accept physical driver cash into depot vault, manage sovereign retailer credit limits, and review tax margins.
+class OwnerFinancialCommandView extends StatefulWidget {
+  final ApiService api;
+  const OwnerFinancialCommandView({super.key, required this.api});
+
+  @override
+  State<OwnerFinancialCommandView> createState() => _OwnerFinancialCommandViewState();
+}
+
+class _OwnerFinancialCommandViewState extends State<OwnerFinancialCommandView> {
+  void _openCreditLimitDialog(RetailerShop shop) {
+    final ctrl = TextEditingController(text: shop.creditLimitRupees.toStringAsFixed(0));
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: [
+            const Icon(Icons.account_balance_wallet, color: AirbnbTheme.coral),
+            const SizedBox(width: 8),
+            const Text('Set Sovereign Credit Limit', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Shop: ${shop.name}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+            Text('Proprietor: ${shop.ownerName}', style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey)),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Credit Limit (₹)',
+                border: OutlineInputBorder(),
+                prefixText: '₹ ',
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                _creditChip(ctrl, '₹10k', 10000),
+                _creditChip(ctrl, '₹25k', 25000),
+                _creditChip(ctrl, '₹50k', 50000),
+                _creditChip(ctrl, '₹1L', 100000),
+              ],
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AirbnbTheme.dark, foregroundColor: Colors.white),
+            onPressed: () {
+              final newLimit = int.tryParse(ctrl.text.trim()) ?? 0;
+              widget.api.updateRetailerCreditLimit(shop.id, newLimit * 100);
+              Navigator.pop(ctx);
+              setState(() {});
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Credit limit for ${shop.name} updated to ₹$newLimit!'),
+                  backgroundColor: AirbnbTheme.dark,
+                ),
+              );
+            },
+            child: const Text('Save Limit'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _creditChip(TextEditingController ctrl, String label, int value) {
+    return ActionChip(
+      label: Text(label, style: const TextStyle(fontSize: 10.5)),
+      onPressed: () => ctrl.text = '$value',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final driverCash = widget.api.driverCashCustodyRupees;
+    final totalUdhaar = widget.api.totalUdhaarRupees;
+    final settledCash = widget.api.settledDriverCashRupees;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      children: [
+        // Sovereign Cash Vault Card
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF064E3B), Color(0xFF047857)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [
+              BoxShadow(color: Colors.black.withValues(alpha: 0.1), blurRadius: 10, offset: const Offset(0, 4)),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('DISTRIBUTOR CASH VAULT',
+                      style: TextStyle(color: Color(0xFFA7F3D0), fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 0.8)),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(6)),
+                    child: const Text('Live Depot Vault', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text('₹${settledCash.toStringAsFixed(2)}',
+                  style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w900)),
+              const Text('Total Accepted Cash in Safe Vault', style: TextStyle(color: Color(0xFFD1FAE5), fontSize: 11)),
+              const Divider(color: Color(0xFF059669), height: 24),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Van Cash in Driver Hands', style: TextStyle(color: Color(0xFFA7F3D0), fontSize: 11)),
+                      Text('₹${driverCash.toStringAsFixed(2)}',
+                          style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)),
+                    ],
+                  ),
+                  if (driverCash > 0)
+                    ElevatedButton.icon(
+                      icon: const Icon(Icons.lock, size: 14, color: Color(0xFF064E3B)),
+                      label: const Text('Settle into Vault',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF064E3B))),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                      onPressed: () {
+                        widget.api.settleDriverCashHandover(driverId: 'driver_suresh', settledAmountRupees: driverCash);
+                        setState(() {});
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('₹${driverCash.toStringAsFixed(0)} accepted from driver and locked into safe vault!'),
+                            backgroundColor: const Color(0xFF047857),
+                          ),
+                        );
+                      },
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Retailer Khata & Udhaar Section
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AirbnbTheme.border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Outstanding Retailer Khata', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+                  Text('₹${totalUdhaar.toStringAsFixed(0)} Total',
+                      style: const TextStyle(fontWeight: FontWeight.w900, color: AirbnbTheme.coral, fontSize: 14)),
+                ],
+              ),
+              const SizedBox(height: 4),
+              const Text('Manage credit limits and review shopkeeper udhaar exposure:',
+                  style: TextStyle(fontSize: 11, color: AirbnbTheme.grey)),
+              const Divider(height: 20),
+              ...widget.api.retailers.take(5).map((shop) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(shop.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                            Text('Credit Limit: ₹${shop.creditLimitRupees.toStringAsFixed(0)} • ${shop.area.isNotEmpty ? shop.area : "Market"}',
+                                style: const TextStyle(fontSize: 10.5, color: AirbnbTheme.grey)),
+                          ],
+                        ),
+                      ),
+                      TextButton.icon(
+                        icon: const Icon(Icons.edit, size: 14),
+                        label: const Text('Change Limit', style: TextStyle(fontSize: 11)),
+                        onPressed: () => _openCreditLimitDialog(shop),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+

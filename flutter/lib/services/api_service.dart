@@ -497,6 +497,14 @@ class ApiService extends ChangeNotifier {
     );
   }
 
+  Future<void> commitFefoPicking({
+    required String orderId,
+    required List<BatchPickAllocation> allocations,
+  }) async {
+    await repository.commitFefoPicking(orderId: orderId, allocations: allocations);
+    notifyListeners();
+  }
+
   void removeProduct(String productId) {
     _products.removeWhere((p) => p.id == productId);
     _cart.remove(productId);
@@ -1991,6 +1999,7 @@ class ApiService extends ChangeNotifier {
     required Map<String, int> pickedQtyByCartKey,
     Map<String, int>? damagedQtyByCartKey,
     Map<String, String>? issueNotes,
+    List<BatchPickAllocation>? fefoAllocations,
   }) async {
     final idx = _orders.indexWhere((o) => o.id == orderId || o.orderNumber == orderId);
     if (idx == -1) return false;
@@ -2006,6 +2015,24 @@ class ApiService extends ChangeNotifier {
     order.lineIssueNotes
       ..clear()
       ..addAll(issueNotes ?? {});
+
+    // Commit FEFO batch allocations if provided
+    if (fefoAllocations != null && fefoAllocations.isNotEmpty) {
+      await repository.commitFefoPicking(orderId: order.id, allocations: fefoAllocations);
+      for (final alloc in fefoAllocations) {
+        await repository.recordStockMovement(
+          productId: alloc.batch.productId,
+          movementType: 'FEFO_BATCH_DISPATCH',
+          cartonDelta: 0,
+          loosePieceDelta: -alloc.allocatedPieces,
+          reason: 'FEFO pick batch ${alloc.batch.batchNo} for #${order.orderNumber}',
+          newGodownCartons: 0,
+          newGodownLoosePieces: 0,
+          newCarCartons: 0,
+          newCarLoosePieces: 0,
+        );
+      }
+    }
 
     // Record auditable movement for any damaged items found during picking
     if (damagedQtyByCartKey != null) {

@@ -43,8 +43,10 @@ class _SalesShellState extends State<SalesShell> {
   }
 
   void _onDashboardNavigate(int legacyTabIndex) {
+    debugPrint('DEBUG_SALES: _onDashboardNavigate called with $legacyTabIndex');
     switch (legacyTabIndex) {
       case 1:
+        debugPrint('DEBUG_SALES: PUSHING SalesOrderBookingView');
         // New Order entry point -> Open full order booking screen
         Navigator.of(context).push(
           MaterialPageRoute(
@@ -117,7 +119,7 @@ class _SalesShellState extends State<SalesShell> {
       case 1:
         return SalesRetailersView(
           api: widget.api,
-          onNavigateTab: (t) => setState(() => _currentIndex = t.clamp(0, 3)),
+          onNavigateTab: _onDashboardNavigate,
         );
       case 2:
         return SalesEarnView(api: widget.api);

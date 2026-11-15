@@ -317,10 +317,17 @@ class _RoleShellState extends State<RoleShell> {
                   roleString: 'DELIVERY',
                 ),
                 _buildRoleSwitchTile(
-                  icon: Icons.admin_panel_settings_rounded,
+                  icon: Icons.alt_route_rounded,
+                  color: const Color(0xFF0284C7),
+                  title: 'Distributor Admin (Operations Desk)',
+                  subtitle: 'Dynamic Route Control, Reassign Reps, Dispatch Desk',
+                  roleString: 'ADMIN',
+                ),
+                _buildRoleSwitchTile(
+                  icon: Icons.shield_rounded,
                   color: const Color(0xFF6C5CE7),
-                  title: 'Distributor Admin / Owner',
-                  subtitle: 'Full operations overview and reports',
+                  title: 'Distributor Owner (Malik / Sovereign)',
+                  subtitle: 'Cash Vault Settlement, Wholesale Schemes, Khata & Credit Limits',
                   roleString: 'OWNER',
                 ),
                 const Divider(height: 20),
@@ -575,30 +582,30 @@ class _RoleShellState extends State<RoleShell> {
           preferredSize: const Size.fromHeight(1),
           child: Container(color: const Color(0xFFE2E8F0), height: 1),
         ),
-        title: FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    'ROUTIDROW',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -0.4,
-                      color: Color(0xFF0F172A),
+        title: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _showRoleSwitchSheet,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'ROUTIDROW',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -0.4,
+                        color: Color(0xFF0F172A),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 5),
-                  InkWell(
-                    onTap: _showRoleSwitchSheet,
-                    borderRadius: BorderRadius.circular(5),
-                    child: Container(
+                    const SizedBox(width: 5),
+                    Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
                         color: roleColor.withValues(alpha: 0.1),
@@ -621,21 +628,21 @@ class _RoleShellState extends State<RoleShell> {
                         ],
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 1),
-              Text(
-                userName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 10,
-                  color: Color(0xFF64748B),
-                  fontWeight: FontWeight.w600,
+                  ],
                 ),
-              ),
-            ],
+                const SizedBox(height: 1),
+                Text(
+                  userName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: Color(0xFF64748B),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         actions: [
@@ -847,24 +854,48 @@ class _RoleShellState extends State<RoleShell> {
             ),
         };
 
-      case CanonicalRole.owner:
       case CanonicalRole.admin:
         return switch (_currentTabIndex) {
           0 => AdminDashboard(
               api: widget.api,
               onNavigateTab: (t) => setState(() => _currentTabIndex = t),
               syncWorker: widget.syncWorker,
+              isAdminOnly: true,
             ),
-          1 => AdminOrdersView(api: widget.api),
-          2 => AdminProductsView(api: widget.api),
-          3 => AdminRetailersView(api: widget.api),
-          4 => AdminEmployeesView(api: widget.api),
-          5 => AdminInventoryView(api: widget.api),
-          6 => AdminReportsView(api: widget.api),
+          1 => AdminRouteOperationsView(api: widget.api, isOwner: false),
+          2 => AdminOrdersView(api: widget.api),
+          3 => AdminProductsView(api: widget.api),
+          4 => AdminRetailersView(api: widget.api),
+          5 => AdminEmployeesView(api: widget.api),
           _ => AdminDashboard(
               api: widget.api,
               onNavigateTab: (t) => setState(() => _currentTabIndex = t),
               syncWorker: widget.syncWorker,
+              isAdminOnly: true,
+            ),
+        };
+
+      case CanonicalRole.owner:
+        return switch (_currentTabIndex) {
+          0 => AdminDashboard(
+              api: widget.api,
+              onNavigateTab: (t) => setState(() => _currentTabIndex = t),
+              syncWorker: widget.syncWorker,
+              isAdminOnly: false,
+            ),
+          1 => AdminRouteOperationsView(api: widget.api, isOwner: true),
+          2 => AdminOrdersView(api: widget.api),
+          3 => OwnerSchemesEngineView(api: widget.api),
+          4 => OwnerFinancialCommandView(api: widget.api),
+          5 => AdminRetailersView(api: widget.api),
+          6 => AdminEmployeesView(api: widget.api),
+          7 => AdminInventoryView(api: widget.api),
+          8 => AdminReportsView(api: widget.api),
+          _ => AdminDashboard(
+              api: widget.api,
+              onNavigateTab: (t) => setState(() => _currentTabIndex = t),
+              syncWorker: widget.syncWorker,
+              isAdminOnly: false,
             ),
         };
     }
@@ -894,13 +925,23 @@ class _RoleShellState extends State<RoleShell> {
           _RoleNavItem(label: 'Collections', icon: Icons.payments, unselectedIcon: Icons.payments_outlined),
           _RoleNavItem(label: 'Handover', icon: Icons.assignment_turned_in, unselectedIcon: Icons.assignment_turned_in_outlined),
         ],
-      CanonicalRole.owner || CanonicalRole.admin => const [
+      CanonicalRole.admin => const [
           _RoleNavItem(label: 'Overview', icon: Icons.dashboard, unselectedIcon: Icons.dashboard_outlined),
+          _RoleNavItem(label: 'Route Control', icon: Icons.alt_route, unselectedIcon: Icons.alt_route_outlined),
           _RoleNavItem(label: 'Orders', icon: Icons.receipt_long, unselectedIcon: Icons.receipt_long_outlined),
-          _RoleNavItem(label: 'Products', icon: Icons.inventory_2, unselectedIcon: Icons.inventory_2_outlined),
+          _RoleNavItem(label: 'Stock', icon: Icons.inventory_2, unselectedIcon: Icons.inventory_2_outlined),
           _RoleNavItem(label: 'Retailers', icon: Icons.store, unselectedIcon: Icons.store_outlined),
-          _RoleNavItem(label: 'Staff', icon: Icons.people, unselectedIcon: Icons.people_outline),
-          _RoleNavItem(label: 'Inventory', icon: Icons.warehouse, unselectedIcon: Icons.warehouse_outlined),
+          _RoleNavItem(label: 'Team', icon: Icons.people, unselectedIcon: Icons.people_outline),
+        ],
+      CanonicalRole.owner => const [
+          _RoleNavItem(label: 'Command', icon: Icons.admin_panel_settings, unselectedIcon: Icons.admin_panel_settings_outlined),
+          _RoleNavItem(label: 'Routes', icon: Icons.alt_route, unselectedIcon: Icons.alt_route_outlined),
+          _RoleNavItem(label: 'Orders', icon: Icons.receipt_long, unselectedIcon: Icons.receipt_long_outlined),
+          _RoleNavItem(label: 'Schemes', icon: Icons.local_offer, unselectedIcon: Icons.local_offer_outlined),
+          _RoleNavItem(label: 'Vault & Khata', icon: Icons.account_balance_wallet, unselectedIcon: Icons.account_balance_wallet_outlined),
+          _RoleNavItem(label: 'Retailers', icon: Icons.store, unselectedIcon: Icons.store_outlined),
+          _RoleNavItem(label: 'Staff', icon: Icons.badge, unselectedIcon: Icons.badge_outlined),
+          _RoleNavItem(label: 'Stock', icon: Icons.warehouse, unselectedIcon: Icons.warehouse_outlined),
           _RoleNavItem(label: 'Reports', icon: Icons.assessment, unselectedIcon: Icons.assessment_outlined),
         ],
     };

@@ -86,12 +86,19 @@ enum RolePermission {
   manageEmployees,
   reviewOrderApprovals,
   viewReports,
+  manageRoutes,
+  reorderRouteStops,
+  reassignRouteSalesperson,
+  assignDeliveryVehicle,
 
   // Owner-Exclusive Governance Permissions
   modifyCreditLimits,
   settleDriverCash,
   viewFinancialProfitLedger,
   authorizeStockWriteOff,
+  manageSchemes,
+  managePackagingUnits,
+  godModeRoleSwitch,
 }
 
 /// Authoritative permission check matrix.
@@ -123,7 +130,7 @@ bool roleHasPermission(CanonicalRole role, RolePermission permission) {
           permission == RolePermission.recordCashHandover;
 
     case CanonicalRole.admin:
-      // Admin has delegated operational oversight, but NEVER financial sovereign control
+      // Admin has delegated operational oversight, routes & field dispatch, but NEVER financial sovereign control
       return permission == RolePermission.viewOrgOverview ||
           permission == RolePermission.manageProducts ||
           permission == RolePermission.manageRetailers ||
@@ -131,7 +138,11 @@ bool roleHasPermission(CanonicalRole role, RolePermission permission) {
           permission == RolePermission.reviewOrderApprovals ||
           permission == RolePermission.viewGodownStock ||
           permission == RolePermission.viewReports ||
-          permission == RolePermission.viewOrderHistory;
+          permission == RolePermission.viewOrderHistory ||
+          permission == RolePermission.manageRoutes ||
+          permission == RolePermission.reorderRouteStops ||
+          permission == RolePermission.reassignRouteSalesperson ||
+          permission == RolePermission.assignDeliveryVehicle;
   }
 }
 

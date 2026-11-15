@@ -574,6 +574,137 @@ router.put('/:id', async (c) => {
   });
 });
 
+// 5b. Operational Route Reassignment (Owner & Admin: Reassign route to another field rep)
+router.post('/:id/reassign', async (c) => {
+  const user = c.get('user');
+  if (!canPerform(user.role, 'route:plan')) {
+    return c.json({ error: 'Permission denied: owner or admin role required to reassign routes' }, 403);
+  }
+
+  const routeId = c.req.param('id');
+  const existing = await c.env.DB.prepare('SELECT * FROM planned_routes WHERE id = ? AND company_id = ?')
+    .bind(routeId, user.company_id)
+    .first() as any;
+
+  if (!existing) {
+    return c.json({ error: 'Route not found' }, 404);
+  }
+
+  if (existing.status === 'COMPLETED' || existing.status === 'CANCELLED') {
+    return c.json({ error: `Cannot reassign route with status ${existing.status}` }, 400);
+  }
+
+  const body = await c.req.json().catch(() => ({}));
+  const targetSalespersonId = body.salespersonId;
+
+  if (!targetSalespersonId || typeof targetSalespersonId !== 'string') {
+    return c.json({ error: 'salespersonId is required' }, 400);
+  }
+
+  const newSalesperson = await c.env.DB.prepare(
+    'SELECT id, full_name, role, is_active FROM users WHERE id = ? AND company_id = ?'
+  ).bind(targetSalespersonId, user.company_id).first() as any;
+
+  if (!newSalesperson) return c.json({ error: 'Target salesperson not found in company' }, 404);
+  if (newSalesperson.is_active === 0) return c.json({ error: 'Cannot assign route to deactivated salesperson' }, 400);
+  if (normalizeRole(newSalesperson.role) !== 'SALES') return c.json({ error: `User is not a salesperson (role: ${newSalesperson.role})` }, 400);
+
+  const now = Date.now();
+  const statements = [
+    c.env.DB.prepare(`
+      UPDATE planned_routes SET
+        salesperson_id = ?, salesperson_name = ?, version = version + 1, updated_at = ?
+      WHERE id = ? AND company_id = ?
+    `).bind(newSalesperson.id, newSalesperson.full_name, now, routeId, user.company_id),
+    c.env.DB.prepare(`
+      INSERT INTO audit_logs (id, company_id, user_id, action, entity_id, details, timestamp)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).bind(
+      crypto.randomUUID(), user.company_id, user.sub, 'ROUTE_REASSIGNED', routeId,
+      `Route "${existing.name}" reassigned from ${existing.salesperson_name} to ${newSalesperson.full_name} by ${user.role}`, now
+    )
+  ];
+
+  await c.env.DB.batch(statements);
+
+  const updatedRoute = await c.env.DB.prepare('SELECT * FROM planned_routes WHERE id = ?').bind(routeId).first();
+  return c.json({
+    success: true,
+    message: `Route successfully reassigned to ${newSalesperson.full_name}`,
+    route: updatedRoute
+  });
+});
+
+// 5c. Operational Stop Reordering (Owner & Admin: Reorder stops for road optimization)
+router.put('/:id/reorder-stops', async (c) => {
+  const user = c.get('user');
+  if (!canPerform(user.role, 'route:plan')) {
+    return c.json({ error: 'Permission denied: owner or admin role required to reorder stops' }, 403);
+  }
+
+  const routeId = c.req.param('id');
+  const existing = await c.env.DB.prepare('SELECT * FROM planned_routes WHERE id = ? AND company_id = ?')
+    .bind(routeId, user.company_id)
+    .first() as any;
+
+  if (!existing) {
+    return c.json({ error: 'Route not found' }, 404);
+  }
+
+  if (existing.status === 'COMPLETED' || existing.status === 'CANCELLED') {
+    return c.json({ error: `Cannot reorder stops on ${existing.status} route` }, 400);
+  }
+
+  const body = await c.req.json().catch(() => ({}));
+  const orderedStopIds = body.orderedStopIds; // Array of stop IDs in desired sequence
+  if (!Array.isArray(orderedStopIds) || orderedStopIds.length < 1) {
+    return c.json({ error: 'orderedStopIds array is required' }, 400);
+  }
+
+  const now = Date.now();
+  const statements: any[] = [];
+  for (let i = 0; i < orderedStopIds.length; i++) {
+    const stopId = orderedStopIds[i];
+    statements.push(
+      c.env.DB.prepare(`
+        UPDATE planned_route_stops SET
+          stop_sequence = ?, updated_at = ?
+        WHERE id = ? AND route_id = ? AND company_id = ?
+      `).bind(i + 1, now, stopId, routeId, user.company_id)
+    );
+  }
+
+  statements.push(
+    c.env.DB.prepare(`
+      UPDATE planned_routes SET
+        version = version + 1, updated_at = ?
+      WHERE id = ? AND company_id = ?
+    `).bind(now, routeId, user.company_id)
+  );
+
+  statements.push(
+    c.env.DB.prepare(`
+      INSERT INTO audit_logs (id, company_id, user_id, action, entity_id, details, timestamp)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).bind(
+      crypto.randomUUID(), user.company_id, user.sub, 'ROUTE_REORDERED', routeId,
+      `Route "${existing.name}" stops resequenced by ${user.role}`, now
+    )
+  );
+
+  await c.env.DB.batch(statements);
+
+  const updatedStops = await c.env.DB.prepare(
+    'SELECT * FROM planned_route_stops WHERE route_id = ? ORDER BY stop_sequence ASC'
+  ).bind(routeId).all();
+
+  return c.json({
+    success: true,
+    message: 'Stops successfully reordered',
+    stops: updatedStops.results || []
+  });
+});
+
 // 6. Publish route (Atomic validation, strictly does NOT touch stock or orders)
 router.post('/:id/publish', async (c) => {
   const user = c.get('user');

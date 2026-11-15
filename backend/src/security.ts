@@ -42,7 +42,7 @@ export function canPerform(role: string, action: string): boolean {
       'retailer:read', 'retailer:create', 'retailer:credit_override',
       'finance:settle', 'analytics:read',
       'van_sales:manage', 'van_sales:create', 'van_sales:confirm',
-      'route:plan', 'route:publish', 'route:read'
+      'route:plan', 'route:publish', 'route:read', 'route:reassign', 'route:reorder'
     ],
     SALES_MANAGER: [
       'catalog:read',
