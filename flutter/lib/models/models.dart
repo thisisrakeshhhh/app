@@ -1354,3 +1354,37 @@ class VanSettlementRecord {
   bool get isExcess => differenceRupees > 0.01;
 }
 
+/// Khata Ledger Transaction Type
+enum KhataEntryType {
+  debit, // Bill/Order placed on credit (increases outstanding)
+  credit, // Payment received or damaged return credit note (decreases outstanding)
+}
+
+/// Kirana Retailer 360 Khata Ledger Entry
+class KhataLedgerEntry {
+  final String id;
+  final String shopId;
+  final DateTime date;
+  final KhataEntryType type;
+  final double amountRupees;
+  final String description;
+  final String paymentMode; // CASH, UPI, CHEQUE, CREDIT_NOTE, INVOICE
+  final String referenceId;
+  final double runningBalanceRupees;
+
+  const KhataLedgerEntry({
+    required this.id,
+    required this.shopId,
+    required this.date,
+    required this.type,
+    required this.amountRupees,
+    required this.description,
+    required this.paymentMode,
+    required this.referenceId,
+    required this.runningBalanceRupees,
+  });
+
+  bool get isDebit => type == KhataEntryType.debit;
+  bool get isCredit => type == KhataEntryType.credit;
+}
+

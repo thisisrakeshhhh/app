@@ -5,6 +5,7 @@ import '../../services/api_service.dart';
 import '../../theme/airbnb_theme.dart';
 import 'add_shop_sheet.dart';
 import 'gst_invoice_dialog.dart';
+import 'shop_profile_screen.dart';
 
 /// 1. Admin Orders View: Master orders overview, GST invoice generation, and return/damage claims.
 class AdminOrdersView extends StatefulWidget {
@@ -563,29 +564,58 @@ class AdminRetailersView extends StatelessWidget {
                   separatorBuilder: (_, _) => const SizedBox(height: 10),
                   itemBuilder: (ctx, idx) {
                     final r = retailers[idx];
-                    return Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: AirbnbTheme.border),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(r.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-                              Text('Khata: ₹${r.outstandingRupees.toStringAsFixed(0)}',
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.w800, fontSize: 13, color: AirbnbTheme.coral)),
-                            ],
+                    return InkWell(
+                      onTap: () {
+                        Navigator.push(
+                          ctx,
+                          MaterialPageRoute(
+                            builder: (_) => ShopProfileScreen(api: api, shop: r),
                           ),
-                          const SizedBox(height: 4),
-                          Text('Proprietor: ${r.ownerName} • Ph: ${r.phone}\n${r.address}, ${r.area}',
-                              style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey, height: 1.3)),
-                        ],
+                        );
+                      },
+                      borderRadius: BorderRadius.circular(14),
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: AirbnbTheme.border),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(child: Text(r.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14))),
+                                Text('Khata: ₹${r.outstandingRupees.toStringAsFixed(0)}',
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w800, fontSize: 13, color: AirbnbTheme.coral)),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text('Proprietor: ${r.ownerName} • Ph: ${r.phone}\n${r.address}, ${r.area}',
+                                style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey, height: 1.3)),
+                            const SizedBox(height: 8),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(color: AirbnbTheme.lightGrey, borderRadius: BorderRadius.circular(4)),
+                                  child: Text('Limit: ₹${r.creditLimitRupees.toStringAsFixed(0)}', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AirbnbTheme.grey)),
+                                ),
+                                Row(
+                                  children: const [
+                                    Text('360 Khata Ledger', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AirbnbTheme.jodhpurBlue)),
+                                    SizedBox(width: 2),
+                                    Icon(Icons.arrow_forward_ios, size: 10, color: AirbnbTheme.jodhpurBlue),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                     );
                   },

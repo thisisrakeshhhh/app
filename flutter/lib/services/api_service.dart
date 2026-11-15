@@ -641,6 +641,133 @@ class ApiService extends ChangeNotifier {
     return rec;
   }
 
+  final Map<String, List<KhataLedgerEntry>> _shopKhataLedgers = {};
+
+  List<KhataLedgerEntry> getShopKhataLedger(String shopId) {
+    if (!_shopKhataLedgers.containsKey(shopId)) {
+      final shop = _retailers.cast<RetailerShop?>().firstWhere(
+            (r) => r?.id == shopId,
+            orElse: () => null,
+          );
+      final currentOutstanding = shop?.outstandingRupees ?? 0.0;
+      final now = DateTime.now();
+
+      // Seed realistic initial ledger matching the outstanding
+      final list = <KhataLedgerEntry>[];
+      if (currentOutstanding > 0) {
+        final prevBill = currentOutstanding + 5000;
+        list.add(KhataLedgerEntry(
+          id: 'LED-$shopId-01',
+          shopId: shopId,
+          date: now.subtract(const Duration(days: 3)),
+          type: KhataEntryType.debit,
+          amountRupees: prevBill,
+          description: 'Weekly Goods Dispatch Delivery (Invoice #INV-9281)',
+          paymentMode: 'INVOICE',
+          referenceId: 'INV-9281',
+          runningBalanceRupees: prevBill,
+        ));
+        list.add(KhataLedgerEntry(
+          id: 'LED-$shopId-02',
+          shopId: shopId,
+          date: now.subtract(const Duration(days: 1)),
+          type: KhataEntryType.credit,
+          amountRupees: 5000,
+          description: 'Part Payment Received via UPI (Ref #982184)',
+          paymentMode: 'UPI',
+          referenceId: 'UPI-982184',
+          runningBalanceRupees: currentOutstanding,
+        ));
+      }
+      _shopKhataLedgers[shopId] = list;
+    }
+    return List.unmodifiable(_shopKhataLedgers[shopId]!);
+  }
+
+  KhataLedgerEntry recordRetailerPayment({
+    required String shopId,
+    required double amountRupees,
+    required String paymentMode, // CASH, UPI, CHEQUE
+    String referenceId = '',
+    String notes = '',
+  }) {
+    if (amountRupees <= 0) {
+      throw ArgumentError('Payment amount must be greater than zero.');
+    }
+    final shopIdx = _retailers.indexWhere((r) => r.id == shopId);
+    if (shopIdx == -1) {
+      throw StateError('Shop with id "$shopId" not found.');
+    }
+
+    final shop = _retailers[shopIdx];
+    final deductionPaise = (amountRupees * 100).round();
+    shop.outstandingPaise = (shop.outstandingPaise - deductionPaise).clamp(0, 999999999);
+
+    final ledger = getShopKhataLedger(shopId);
+    final entryId = 'PAY-${DateTime.now().millisecondsSinceEpoch % 1000000}';
+    final desc = notes.trim().isNotEmpty
+        ? notes.trim()
+        : '$paymentMode Payment Received ${referenceId.isNotEmpty ? "($referenceId)" : ""}';
+
+    final entry = KhataLedgerEntry(
+      id: entryId,
+      shopId: shopId,
+      date: DateTime.now(),
+      type: KhataEntryType.credit,
+      amountRupees: amountRupees,
+      description: desc,
+      paymentMode: paymentMode,
+      referenceId: referenceId.isNotEmpty ? referenceId : entryId,
+      runningBalanceRupees: shop.outstandingRupees,
+    );
+
+    _shopKhataLedgers[shopId] = [entry, ...ledger];
+    notifyListeners();
+    return entry;
+  }
+
+  String generateWhatsAppKhataStatement(RetailerShop shop) {
+    final ledger = getShopKhataLedger(shop.id);
+    final now = DateTime.now();
+    final dateStr = '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year}';
+
+    final buffer = StringBuffer();
+    buffer.writeln('================================');
+    buffer.writeln('*ROUTIDROW FMCG DISTRIBUTOR*');
+    buffer.writeln('Central Jodhpur Godown & Depot');
+    buffer.writeln('GSTIN: 08AAACR8821B1ZM');
+    buffer.writeln('--------------------------------');
+    buffer.writeln('*खाता बही विवरण (KHATA STATEMENT)*');
+    buffer.writeln('दुकान (Shop): ${shop.name}');
+    buffer.writeln('मालिक (Owner): ${shop.ownerName}');
+    buffer.writeln('फोन (Phone): ${shop.phone}');
+    buffer.writeln('दिनांक (Date): $dateStr');
+    buffer.writeln('--------------------------------');
+    buffer.writeln('*कुल बकाया (Net Outstanding)*: ₹${shop.outstandingRupees.toStringAsFixed(2)}');
+    buffer.writeln('*क्रेडिट सीमा (Credit Limit)* : ₹${shop.creditLimitRupees.toStringAsFixed(2)}');
+    buffer.writeln('*उपलब्ध क्रेडिट (Available)*   : ₹${shop.availableCreditRupees.toStringAsFixed(2)}');
+    buffer.writeln('--------------------------------');
+    buffer.writeln('*हाल के लेनदेन (Recent Transactions)*:');
+
+    if (ledger.isEmpty) {
+      buffer.writeln('कोई बकाया लेनदेन नहीं (Khata is fully cleared)');
+    } else {
+      for (final e in ledger.take(5)) {
+        final sign = e.isDebit ? '+' : '-';
+        final tag = e.isDebit ? 'DEBIT (बिल)' : 'CREDIT (जमा)';
+        final dt = '${e.date.day.toString().padLeft(2, '0')}/${e.date.month.toString().padLeft(2, '0')}';
+        buffer.writeln('• $dt: $sign₹${e.amountRupees.toStringAsFixed(0)} [$tag]');
+        buffer.writeln('  ${e.description}');
+      }
+    }
+
+    buffer.writeln('--------------------------------');
+    buffer.writeln('कृपया बकाया राशि का समय पर भुगतान करें।');
+    buffer.writeln('धन्यवाद! आपका व्यापार हमारे लिए अमूल्य है।');
+    buffer.writeln('================================');
+    return buffer.toString();
+  }
+
   // Retailer shops in Jodhpur Beat
   List<RetailerShop> _retailers = [];
   List<RetailerShop> get retailers => _retailers;
