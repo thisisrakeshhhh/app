@@ -2796,6 +2796,34 @@ class ApiService extends ChangeNotifier {
     }
   }
 
+  /// Updates a retailer's GPS location coordinates in Drift SQLite and memory.
+  Future<void> updateRetailerLocation({
+    required String shopId,
+    required double latitude,
+    required double longitude,
+    double? locationAccuracyMeters,
+  }) async {
+    final idx = _retailers.indexWhere((r) => r.id == shopId);
+    if (idx != -1) {
+      final old = _retailers[idx];
+      final updated = old.copyWith(
+        latitude: latitude,
+        longitude: longitude,
+        locationAccuracyMeters: locationAccuracyMeters,
+      );
+      _retailers[idx] = updated;
+      try {
+        await repository.updateRetailerLocation(
+          shopId,
+          latitude: latitude,
+          longitude: longitude,
+          locationAccuracyMeters: locationAccuracyMeters,
+        );
+      } catch (_) {}
+      notifyListeners();
+    }
+  }
+
   /// Reps cannot remove owner-assigned beat shops via casual toggle. They can only toggle extra visits for other shops.
   /// Returns true if toggled, false if rejected due to owner-assignment protection.
   bool toggleShopInRoute(String shopId) {

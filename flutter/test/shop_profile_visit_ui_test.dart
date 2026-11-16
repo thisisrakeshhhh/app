@@ -132,5 +132,42 @@ void main() {
       expect(api.getShopVisitLogs(testShop.id).isNotEmpty, isTrue);
       expect(find.text("Today's Visit Logs (विज़िट इतिहास)"), findsOneWidget);
     });
+
+    testWidgets('4. Tapping Update Pin opens update sheet and saves new location to Drift SQLite', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1080, 2240));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ShopProfileScreen(api: api, shop: testShop),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Find Update Pin button
+      final updatePinBtn = find.text('Update Pin');
+      expect(updatePinBtn, findsOneWidget);
+      await tester.tap(updatePinBtn);
+      await tester.pumpAndSettle();
+
+      // Verify update location sheet opens
+      expect(find.text('Update Store Location (लोकेशन बदलें)'), findsOneWidget);
+      expect(find.text('Use Current Device Location (वर्तमान GPS)'), findsOneWidget);
+      expect(find.text('Pick Precise Pin on Map (नक्शे पर पिन लगाएं)'), findsOneWidget);
+
+      // Tap Use Current Device Location
+      api.updateRepLocation(26.2910, 73.0210);
+      await tester.tap(find.text('Use Current Device Location (वर्तमान GPS)'));
+      await tester.pumpAndSettle();
+
+      // Verify location was updated in memory and in Drift database
+      final updatedShop = api.retailers.firstWhere((r) => r.id == testShop.id);
+      expect(updatedShop.latitude, equals(26.2910));
+      expect(updatedShop.longitude, equals(73.0210));
+
+      final dbEntry = await repo.getRetailerById(testShop.id);
+      expect(dbEntry, isNotNull);
+      expect(dbEntry!.latitude, equals(26.2910));
+      expect(dbEntry.longitude, equals(73.0210));
+    });
   });
 }

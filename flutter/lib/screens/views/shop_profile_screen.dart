@@ -5,6 +5,7 @@ import '../../models/models.dart';
 import '../../services/api_service.dart';
 import '../../theme/airbnb_theme.dart';
 import 'credit_note_dialog.dart';
+import 'map_pin_picker_dialog.dart';
 
 class ShopProfileScreen extends StatefulWidget {
   final ApiService api;
@@ -678,7 +679,7 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
                   ),
 
                   const SizedBox(height: 16),
-                  // Action Buttons: Call, Directions
+                  // Action Buttons: Call, Directions, Update Location
                   Row(
                     children: [
                       Expanded(
@@ -688,15 +689,15 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
                               SnackBar(content: Text('Dialing ${widget.shop.phone}...')),
                             );
                           },
-                          icon: const Icon(Icons.call, size: 16, color: AirbnbTheme.dark),
-                          label: const Text('Call', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AirbnbTheme.dark)),
+                          icon: const Icon(Icons.call, size: 15, color: AirbnbTheme.dark),
+                          label: const Text('Call', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AirbnbTheme.dark)),
                           style: OutlinedButton.styleFrom(
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                             padding: const EdgeInsets.symmetric(vertical: 10),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
                       Expanded(
                         child: OutlinedButton.icon(
                           onPressed: () {
@@ -710,9 +711,22 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
                               );
                             }
                           },
-                          icon: const Icon(Icons.navigation_outlined, size: 16, color: AirbnbTheme.jodhpurBlue),
-                          label: const Text('Directions', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AirbnbTheme.dark)),
+                          icon: const Icon(Icons.navigation_outlined, size: 15, color: AirbnbTheme.jodhpurBlue),
+                          label: const Text('Directions', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AirbnbTheme.dark)),
                           style: OutlinedButton.styleFrom(
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => _showUpdateLocationSheet(context),
+                          icon: const Icon(Icons.edit_location_alt_outlined, size: 15, color: Color(0xFF2563EB)),
+                          label: const Text('Update Pin', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF2563EB))),
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: Color(0xFF93C5FD)),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                             padding: const EdgeInsets.symmetric(vertical: 10),
                           ),
@@ -1854,6 +1868,152 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
               );
             }),
         ],
+      ),
+    );
+  }
+
+  void _showUpdateLocationSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Material(
+        color: Colors.white,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2)),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEFF6FF),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(Icons.edit_location_alt, color: Color(0xFF2563EB), size: 24),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Update Store Location (लोकेशन बदलें)',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AirbnbTheme.dark),
+                        ),
+                        Text(
+                          widget.shop.latitude != null
+                              ? 'Current: ${widget.shop.latitude!.toStringAsFixed(4)}° N, ${widget.shop.longitude!.toStringAsFixed(4)}° E'
+                              : 'Current: No GPS location set',
+                          style: const TextStyle(fontSize: 11.5, color: AirbnbTheme.grey),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Updating location updates the local Drift SQLite database and triggers cloud sync:',
+                style: TextStyle(fontSize: 12, color: AirbnbTheme.grey, height: 1.3),
+              ),
+              const SizedBox(height: 16),
+
+              // Option 1: Use Current GPS
+              ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(color: Colors.grey.shade200),
+                ),
+                tileColor: Colors.grey.shade50,
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0xFFDCFCE7),
+                  child: Icon(Icons.my_location, color: Color(0xFF15803D), size: 20),
+                ),
+                title: const Text('Use Current Device Location (वर्तमान GPS)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                subtitle: Text(
+                  'Capture GPS right now (${widget.api.currentRepLat.toStringAsFixed(4)}, ${widget.api.currentRepLng.toStringAsFixed(4)})',
+                  style: const TextStyle(fontSize: 11),
+                ),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  final lat = widget.api.currentRepLat;
+                  final lng = widget.api.currentRepLng;
+                  await widget.api.updateRetailerLocation(
+                    shopId: widget.shop.id,
+                    latitude: lat,
+                    longitude: lng,
+                    locationAccuracyMeters: 5.0,
+                  );
+                  setState(() {});
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('✅ Location updated to ${lat.toStringAsFixed(4)}, ${lng.toStringAsFixed(4)} (Saved in Drift SQLite)!'),
+                        backgroundColor: const Color(0xFF00897B),
+                      ),
+                    );
+                  }
+                },
+              ),
+              const SizedBox(height: 10),
+
+              // Option 2: Pick on Map
+              ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(color: Colors.grey.shade200),
+                ),
+                tileColor: Colors.grey.shade50,
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0xFFEFF6FF),
+                  child: Icon(Icons.map_outlined, color: Color(0xFF2563EB), size: 20),
+                ),
+                title: const Text('Pick Precise Pin on Map (नक्शे पर पिन लगाएं)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                subtitle: const Text('Open interactive map to drag and pinpoint entrance', style: TextStyle(fontSize: 11)),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  final result = await MapPinPickerDialog.show(
+                    context,
+                    initialLatitude: widget.shop.latitude ?? widget.api.currentRepLat,
+                    initialLongitude: widget.shop.longitude ?? widget.api.currentRepLng,
+                    shopName: widget.shop.name,
+                    initialArea: widget.shop.area,
+                  );
+                  if (result != null) {
+                    await widget.api.updateRetailerLocation(
+                      shopId: widget.shop.id,
+                      latitude: result.latitude,
+                      longitude: result.longitude,
+                      locationAccuracyMeters: result.accuracyMeters,
+                    );
+                    setState(() {});
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('📍 Map pin updated: ${result.latitude.toStringAsFixed(4)}, ${result.longitude.toStringAsFixed(4)} (Saved in Drift SQLite)!'),
+                          backgroundColor: const Color(0xFF00897B),
+                        ),
+                      );
+                    }
+                  }
+                },
+              ),
+              const SizedBox(height: 12),
+            ],
+          ),
+        ),
       ),
     );
   }

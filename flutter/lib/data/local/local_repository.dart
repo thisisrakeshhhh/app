@@ -1297,6 +1297,22 @@ class LocalRepository {
     );
   }
 
+  Future<void> updateRetailerLocation(
+    String retailerId, {
+    required double latitude,
+    required double longitude,
+    double? locationAccuracyMeters,
+  }) async {
+    await (db.update(db.retailers)..where((tbl) => tbl.id.equals(retailerId))).write(
+      RetailersCompanion(
+        latitude: Value(latitude),
+        longitude: Value(longitude),
+        locationAccuracyMeters: Value(locationAccuracyMeters),
+        syncStatus: const Value('PENDING'),
+      ),
+    );
+  }
+
   Future<RetailerEntry?> getRetailerById(String id) async {
     return (db.select(db.retailers)..where((tbl) => tbl.id.equals(id)))
         .getSingleOrNull();
