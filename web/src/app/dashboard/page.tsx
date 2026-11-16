@@ -381,15 +381,24 @@ export default function DashboardPage() {
         </main>
       ) : (
         /* PHONE SHELL SIMULATOR: Exact mobile app container centered on screen */
-        <div className="flex-1 py-4 sm:py-8 flex items-center justify-center bg-slate-950/10">
-          <div className="w-full max-w-md bg-white min-h-[780px] rounded-3xl shadow-2xl border-8 border-slate-900 overflow-hidden flex flex-col relative">
-            {/* Phone Speaker Notch */}
-            <div className="h-5 bg-slate-900 flex items-center justify-center">
-              <div className="w-16 h-1 rounded-full bg-slate-700"></div>
+        <div className="flex-1 py-4 sm:py-6 flex items-center justify-center bg-slate-950/15 backdrop-blur-xs">
+          <div className="w-full max-w-[420px] h-[820px] max-h-[90vh] bg-white rounded-[44px] shadow-2xl border-[10px] border-slate-900 overflow-hidden flex flex-col relative select-none">
+            {/* Phone Speaker & Dynamic Island Status Bar */}
+            <div className="h-7 bg-slate-900 flex items-center justify-between px-6 text-white text-[11px] font-semibold tracking-wider shrink-0">
+              <span>9:41</span>
+              <div className="w-24 h-4 bg-black rounded-full flex items-center justify-end px-2">
+                <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></div>
+              </div>
+              <div className="flex items-center gap-1.5 text-[10px] text-slate-300">
+                <span>5G</span>
+                <div className="w-4 h-2.5 border border-white/70 rounded-xs flex items-center p-0.5">
+                  <div className="w-full h-full bg-emerald-400 rounded-2xs"></div>
+                </div>
+              </div>
             </div>
 
-            {/* Simulated Phone Content */}
-            <div className="flex-1 p-3.5 pb-20 overflow-y-auto">
+            {/* Simulated Phone Scrollable Content */}
+            <div className="flex-1 p-3.5 pb-24 overflow-y-auto overflow-x-hidden scrollbar-thin scrollbar-thumb-slate-200">
               {renderActiveRoleView()}
             </div>
 
@@ -399,6 +408,7 @@ export default function DashboardPage() {
               activeSubTab={activeSubTab}
               onSelectSubTab={(t) => setActiveSubTab(t)}
               onOpenRoleSwitch={() => setShowRoleModal(true)}
+              isPhoneFrame={true}
             />
           </div>
         </div>

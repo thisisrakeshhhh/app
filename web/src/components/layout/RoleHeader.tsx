@@ -147,18 +147,18 @@ export default function RoleHeader({
           {/* Phone Shell / Desktop View Switcher */}
           <button
             onClick={onToggleViewMode}
-            title={viewMode === 'desktop' ? 'Switch to Phone View' : 'Switch to Desktop View'}
-            className="hidden md:flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-bold text-slate-700 transition cursor-pointer"
+            title={viewMode === 'desktop' ? 'Switch to Phone View Simulator' : 'Switch to Responsive Desktop View'}
+            className="flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-bold text-slate-700 transition cursor-pointer"
           >
             {viewMode === 'desktop' ? (
               <>
                 <Smartphone className="w-3.5 h-3.5 text-blue-600" />
-                <span>Phone View</span>
+                <span className="hidden sm:inline">Phone View</span>
               </>
             ) : (
               <>
                 <Monitor className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Desktop View</span>
+                <span className="hidden sm:inline">Desktop View</span>
               </>
             )}
           </button>

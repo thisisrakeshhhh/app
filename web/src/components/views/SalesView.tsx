@@ -57,14 +57,25 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 
+import dynamic from 'next/dynamic';
+
+const RouteFlowWebMap = dynamic(() => import('@/components/RouteFlowWebMap'), {
+  ssr: false,
+  loading: () => (
+    <div className="h-[480px] w-full rounded-2xl bg-slate-100 flex items-center justify-center text-xs font-bold text-slate-500">
+      Loading Beat & Shop GPS Map...
+    </div>
+  ),
+});
+
 interface SalesViewProps {
   products: ProductItem[];
   retailers: RetailerItem[];
   setRetailers: React.Dispatch<React.SetStateAction<RetailerItem[]>>;
   orders: OrderItem[];
   setOrders: React.Dispatch<React.SetStateAction<OrderItem[]>>;
-  activeSubTab?: 'dash' | 'retailers' | 'products' | 'new_order' | 'returns';
-  onSubTabChange?: (tab: 'dash' | 'retailers' | 'products' | 'new_order' | 'returns') => void;
+  activeSubTab?: 'dash' | 'retailers' | 'products' | 'new_order' | 'returns' | 'map';
+  onSubTabChange?: (tab: 'dash' | 'retailers' | 'products' | 'new_order' | 'returns' | 'map') => void;
   onServerCreateOrder?: (retailerId: string, totalRupees: number, items: OrderLineItem[]) => Promise<void>;
   onServerCreateRetailer?: (data: any) => Promise<void>;
   onUpdateRetailerLocation?: (retailerId: string, latitude: number, longitude: number) => Promise<void>;
@@ -97,9 +108,15 @@ export default function SalesView({
   onServerCreateRetailer,
   onUpdateRetailerLocation,
 }: SalesViewProps) {
-  const [subTab, setSubTab] = useState<'dash' | 'retailers' | 'products' | 'new_order' | 'returns'>(activeSubTab);
+  const [subTab, setSubTab] = useState<'dash' | 'retailers' | 'products' | 'new_order' | 'returns' | 'map'>(activeSubTab);
 
-  const handleTabClick = (t: 'dash' | 'retailers' | 'products' | 'new_order' | 'returns') => {
+  useEffect(() => {
+    if (activeSubTab) {
+      setSubTab(activeSubTab);
+    }
+  }, [activeSubTab]);
+
+  const handleTabClick = (t: 'dash' | 'retailers' | 'products' | 'new_order' | 'returns' | 'map') => {
     setSubTab(t);
     if (onSubTabChange) onSubTabChange(t);
   };
@@ -112,6 +129,40 @@ export default function SalesView({
     lat: 26.2800,
     lng: 73.0200,
   });
+
+  // Beat Map Filter State
+  const [selectedBeatFilter, setSelectedBeatFilter] = useState<string>('ALL');
+
+  const webMapRetailers = useMemo(() => {
+    return retailers.map((r) => ({
+      id: r.id,
+      name: r.name,
+      beatId: r.beat,
+      address: r.address,
+      contactNumber: r.phone,
+      latitude: r.latitude,
+      longitude: r.longitude,
+      creditLimitPaise: Math.round(r.creditLimitRupees * 100),
+      outstandingAmountPaise: Math.round(r.outstandingBalanceRupees * 100),
+    }));
+  }, [retailers]);
+
+  const webMapOrders = useMemo(() => {
+    return orders.map((o) => ({
+      id: o.id,
+      retailer_id: o.retailerId,
+      retailer_name: o.retailerName,
+      total_amount_paise: Math.round(o.totalAmountRupees * 100),
+      status: o.status,
+    }));
+  }, [orders]);
+
+  const filteredMapRetailers = useMemo(() => {
+    if (selectedBeatFilter === 'ALL') return webMapRetailers;
+    return webMapRetailers.filter((r) =>
+      (r.beatId || '').toLowerCase().includes(selectedBeatFilter.toLowerCase())
+    );
+  }, [webMapRetailers, selectedBeatFilter]);
 
   // ==========================================
   // 1. SFA 4-PILLAR TARGETS & INCENTIVE STATE
@@ -627,7 +678,7 @@ export default function SalesView({
       retailerName: ret.name,
       retailerPhone: ret.phone,
       retailerAddress: ret.address,
-      status: 'APPROVED',
+      status: 'SUBMITTED',
       totalAmountRupees: cartTotalAmount,
       items: lineItems,
       assignedTruckPlate: 'RJ-19-GA-1102',
@@ -647,7 +698,7 @@ export default function SalesView({
     }
 
     setOrderItemsMap({});
-    setOrderSubmittedBanner(`Order ${newOrder.orderCode} booked for ${ret.name} (₹${cartTotalAmount.toFixed(2)})!`);
+    setOrderSubmittedBanner(`Order ${newOrder.orderCode} submitted for ${ret.name} (₹${cartTotalAmount.toFixed(2)})! Sent to Owner for Approval.`);
     handleTabClick('dash');
     setTimeout(() => setOrderSubmittedBanner(null), 5000);
   };
@@ -803,6 +854,18 @@ export default function SalesView({
           <span className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.2 rounded-full font-bold">
             {retailers.length}
           </span>
+        </button>
+
+        <button
+          onClick={() => handleTabClick('map')}
+          className={`flex-1 min-w-[110px] py-2.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
+            subTab === 'map'
+              ? 'bg-rose-600 text-white shadow-xs'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <MapPin className="w-4 h-4" />
+          <span>Beat Map</span>
         </button>
 
         <button
@@ -1576,6 +1639,280 @@ export default function SalesView({
                       >
                         + Add to Order
                       </button>
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 6. BEAT & SHOP GPS MAP */}
+      {subTab === 'map' && (
+        <div className="space-y-4">
+          {/* Active Store Visit in Progress Alert */}
+          {activeVisit && (
+            <div className="bg-gradient-to-r from-emerald-900 to-teal-950 rounded-2xl p-4 text-white border border-emerald-800 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in fade-in">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0 border border-emerald-400/30">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wide bg-emerald-500/30 text-emerald-200 px-2 py-0.5 rounded-full">
+                      Store Visit Active
+                    </span>
+                    <span className="text-xs font-mono text-emerald-300">
+                      {Math.floor(visitDurationSeconds / 60)}m {visitDurationSeconds % 60}s
+                    </span>
+                  </div>
+                  <h4 className="text-sm font-black text-white mt-0.5">{activeVisit.retailer.name}</h4>
+                  <p className="text-xs text-emerald-200/80">
+                    {activeVisit.inGeofence ? '✓ Geofence Verified (<150m)' : `Offsite: ${activeVisit.offsiteReason}`} • {activeVisit.ordersBookedCount} Order(s) Booked
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedRetailerId(activeVisit.retailer.id);
+                    handleTabClick('new_order');
+                  }}
+                  className="px-3.5 py-1.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs transition"
+                >
+                  <ShoppingCart className="w-3.5 h-3.5" />
+                  <span>Book Order</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowCheckoutModal(true)}
+                  className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs transition"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Punch Out</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Map Controls Header */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-base font-black text-slate-900">Beat & Shop GPS Territory Map</h3>
+                  <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-extrabold uppercase">
+                    Field SFA
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Live geofence verification, one-click shop punch-in, order booking & Khata 360.
+                </p>
+              </div>
+
+              {/* Live GPS Coordinates pill */}
+              <div className="flex items-center gap-2 text-xs bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 text-slate-700 shrink-0">
+                <MapPin className="w-4 h-4 text-rose-600 shrink-0 animate-bounce" />
+                <span className="font-mono text-[11px]">
+                  Rep GPS: <strong>{repLocation.lat.toFixed(4)}, {repLocation.lng.toFixed(4)}</strong> (Jodhpur Hub)
+                </span>
+                <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+              </div>
+            </div>
+
+            {/* Beat Filter Pills */}
+            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pt-1 border-t border-slate-100">
+              <span className="text-xs font-bold text-slate-400 mr-1 shrink-0">Filter Beat:</span>
+              {[
+                { id: 'ALL', label: 'All Beats' },
+                { id: 'Mandore', label: 'Mandore Beat' },
+                { id: 'Paota', label: 'Paota Beat' },
+                { id: 'Sojati Gate', label: 'Sojati Gate' },
+                { id: 'Ratanada', label: 'Ratanada' },
+              ].map((beat) => {
+                const isSelected = selectedBeatFilter === beat.id;
+                const count =
+                  beat.id === 'ALL'
+                    ? retailers.length
+                    : retailers.filter((r) => r.beat.toLowerCase().includes(beat.id.toLowerCase())).length;
+
+                return (
+                  <button
+                    key={beat.id}
+                    onClick={() => setSelectedBeatFilter(beat.id)}
+                    className={`py-1.5 px-3 rounded-xl text-xs font-bold shrink-0 transition flex items-center gap-1.5 cursor-pointer ${
+                      isSelected
+                        ? 'bg-rose-600 text-white shadow-xs'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    <span>{beat.label}</span>
+                    <span
+                      className={`text-[10px] px-1.5 py-0.2 rounded-full font-extrabold ${
+                        isSelected ? 'bg-white text-rose-700' : 'bg-slate-200 text-slate-700'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Embedded Live Leaflet Map */}
+            <div className="pt-2">
+              <RouteFlowWebMap
+                retailers={filteredMapRetailers}
+                orders={webMapOrders}
+                height="480px"
+                onSelectRetailer={(ret) => {
+                  const r = retailers.find((x) => x.id === ret.id) || retailers[0];
+                  handleInitiatePunchIn(r);
+                }}
+                onBookOrder={(ret) => {
+                  const r = retailers.find((x) => x.id === ret.id) || retailers[0];
+                  handleInitiatePunchIn(r);
+                  setSelectedRetailerId(ret.id);
+                  handleTabClick('new_order');
+                }}
+                onView360={(retId) => {
+                  const r = retailers.find((x) => x.id === retId) || retailers[0];
+                  handleOpenKhata(r);
+                }}
+              />
+            </div>
+          </div>
+
+          {/* Beat Retailers Distance & Quick Actions Directory */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                  Shops on {selectedBeatFilter === 'ALL' ? 'Current Route' : selectedBeatFilter} ({filteredMapRetailers.length})
+                </h4>
+                <p className="text-[11px] text-slate-400">
+                  Standard FMCG geofence threshold: 150m. Punch in to log store visit time.
+                </p>
+              </div>
+              <span className="text-xs text-rose-600 font-bold">Live Geofence Active</span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {retailers
+                .filter((r) => {
+                  if (selectedBeatFilter === 'ALL') return true;
+                  return r.beat.toLowerCase().includes(selectedBeatFilter.toLowerCase());
+                })
+                .map((r) => {
+                  const lat = r.latitude ?? 26.2804;
+                  const lng = r.longitude ?? 73.0205;
+                  const dist = calculateHaversineDistanceMeters(repLocation.lat, repLocation.lng, lat, lng);
+                  const isNear = dist <= 150;
+                  const isCurrentActive = activeVisit?.retailer.id === r.id;
+
+                  return (
+                    <div
+                      key={r.id}
+                      className={`border rounded-xl p-3.5 space-y-2.5 transition ${
+                        isCurrentActive
+                          ? 'bg-emerald-50/50 border-emerald-300 ring-2 ring-emerald-400/20'
+                          : 'bg-white border-slate-200 hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between">
+                        <div>
+                          <div className="flex items-center gap-1.5">
+                            <h5 className="text-xs font-bold text-slate-900">{r.name}</h5>
+                            {isCurrentActive && (
+                              <span className="px-1.5 py-0.2 rounded-full text-[9px] font-extrabold bg-emerald-100 text-emerald-800">
+                                ACTIVE
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
+                            <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
+                            <span>{r.address}</span>
+                          </p>
+                          <span className="text-[10px] text-slate-400 font-semibold">
+                            Beat: {r.beat} • Owner: {r.ownerName}
+                          </span>
+                        </div>
+
+                        <div className="text-right shrink-0">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                              isNear ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {isNear ? '✓ <150m (Inside)' : `${dist > 1000 ? (dist / 1000).toFixed(1) + ' km' : dist + 'm'}`}
+                          </span>
+                          <span className="block text-[11px] font-mono text-slate-500 mt-1">
+                            Khata: <strong>₹{r.outstandingBalanceRupees.toLocaleString('en-IN')}</strong>
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Action Buttons: Punch In, Book Order, Khata 360, Navigate */}
+                      <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100 flex-wrap">
+                        {isCurrentActive ? (
+                          <button
+                            type="button"
+                            onClick={() => setShowCheckoutModal(true)}
+                            className="flex-1 py-1.5 px-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1 cursor-pointer transition"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Punch Out</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleInitiatePunchIn(r)}
+                            className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 cursor-pointer transition ${
+                              isNear
+                                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200'
+                            }`}
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>{isNear ? 'Punch In' : 'Off-Site Visit'}</span>
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!isCurrentActive) handleInitiatePunchIn(r);
+                            setSelectedRetailerId(r.id);
+                            handleTabClick('new_order');
+                          }}
+                          className="flex-1 py-1.5 px-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg text-xs font-bold flex items-center justify-center gap-1 cursor-pointer transition border border-rose-200"
+                        >
+                          <ShoppingCart className="w-3.5 h-3.5" />
+                          <span>Book Order</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleOpenKhata(r)}
+                          className="py-1.5 px-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold flex items-center justify-center gap-1 cursor-pointer transition"
+                        >
+                          <span>360°</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const url = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+                            if (typeof window !== 'undefined') window.open(url, '_blank');
+                          }}
+                          className="py-1.5 px-2 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-xs font-bold flex items-center justify-center cursor-pointer transition"
+                          title="Navigate via Google Maps"
+                        >
+                          <Navigation className="w-3.5 h-3.5 text-blue-600" />
+                        </button>
+                      </div>
                     </div>
                   );
                 })}

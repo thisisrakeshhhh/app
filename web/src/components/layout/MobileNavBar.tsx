@@ -21,6 +21,7 @@ interface MobileNavBarProps {
   activeSubTab: string;
   onSelectSubTab: (subTab: string) => void;
   onOpenRoleSwitch: () => void;
+  isPhoneFrame?: boolean;
 }
 
 export default function MobileNavBar({
@@ -28,6 +29,7 @@ export default function MobileNavBar({
   activeSubTab,
   onSelectSubTab,
   onOpenRoleSwitch,
+  isPhoneFrame = false,
 }: MobileNavBarProps) {
   // Navigation tabs definition per role
   const getNavItems = () => {
@@ -42,9 +44,9 @@ export default function MobileNavBar({
       case 'SALES':
         return [
           { id: 'dash', label: 'Sales Home', icon: TrendingUp },
+          { id: 'map', label: 'Beat Map', icon: MapPin },
           { id: 'new_order', label: 'Naya Order', icon: ShoppingCart },
           { id: 'retailers', label: 'Retailers', icon: Store },
-          { id: 'products', label: 'Items', icon: Package },
         ];
       case 'DELIVERY':
         return [
@@ -78,8 +80,8 @@ export default function MobileNavBar({
 
   const activeColor = getThemeColor();
 
-  return (
-    <nav className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-lg px-2 py-1.5 flex items-center justify-around">
+  const navContent = (
+    <div className="w-full flex items-center justify-around">
       {navItems.map((item) => {
         const isSelected = activeSubTab === item.id;
         const Icon = item.icon;
@@ -98,7 +100,7 @@ export default function MobileNavBar({
         );
       })}
 
-      {/* 5th Button: Quick Role Switcher */}
+      {/* Quick Role Switcher */}
       <button
         onClick={onOpenRoleSwitch}
         className="flex flex-col items-center justify-center py-1 px-2 rounded-xl text-slate-500 hover:text-slate-800 transition cursor-pointer"
@@ -106,6 +108,22 @@ export default function MobileNavBar({
         <RotateCcw className="w-5 h-5 text-slate-600" />
         <span className="text-[10px] font-extrabold mt-0.5 tracking-tight text-slate-700">Role</span>
       </button>
+    </div>
+  );
+
+  if (isPhoneFrame) {
+    return (
+      <nav className="absolute bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-lg px-2 pt-1 pb-1 flex flex-col items-center">
+        {navContent}
+        {/* iOS/Android Home Indicator Bar inside Phone Frame */}
+        <div className="w-28 h-1 bg-slate-300 rounded-full mx-auto mt-1 mb-0.5 pointer-events-none"></div>
+      </nav>
+    );
+  }
+
+  return (
+    <nav className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-lg px-2 py-1.5 flex items-center justify-around">
+      {navContent}
     </nav>
   );
 }
