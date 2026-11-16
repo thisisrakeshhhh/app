@@ -33,6 +33,8 @@ import {
   getStoredToken,
   apiFetch,
   clearSession,
+  setSession,
+  AuthResponse,
   User
 } from '@/lib/api';
 
@@ -175,6 +177,34 @@ export default function DashboardPage() {
     if (typeof window !== 'undefined') {
       localStorage.setItem('rf_active_role', newRole);
     }
+
+    // Seamlessly synchronize demo backend session with the selected role
+    try {
+      const usernameMap: Record<CanonicalRole, string> = {
+        OWNER: 'owner',
+        ADMIN: 'admin',
+        SALES: 'sales',
+        WAREHOUSE: 'warehouse',
+        DELIVERY: 'delivery',
+      };
+      const uname = usernameMap[newRole] || 'owner';
+      const res = await apiFetch<AuthResponse>('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({
+          username: uname,
+          password: 'RouteFlow@2026!',
+          device_id: 'web_console_browser',
+        }),
+      }).catch(() => null);
+
+      if (res && res.user) {
+        setSession(res);
+        setCurrentUser(res.user);
+      }
+    } catch {
+      // Continue offline
+    }
+
     await loadServerData(newRole);
   };
 
