@@ -329,6 +329,7 @@ export default function DashboardPage() {
           <DeliveryView
             orders={orders}
             setOrders={setOrders}
+            retailers={retailers}
             fleet={fleet}
             handovers={handovers}
             setHandovers={setHandovers}

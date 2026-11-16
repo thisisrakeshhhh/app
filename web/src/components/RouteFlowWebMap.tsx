@@ -54,16 +54,14 @@ interface RouteFlowWebMapProps {
   height?: string;
 }
 
-// Tricity sensible reference coordinates for unanchored demo stores
-const TRICITY_FALLBACK_COORDINATES = [
+// Sensible reference coordinates for unanchored demo stores
+const DEFAULT_FALLBACK_COORDINATES = [
+  { lat: 26.2804, lng: 73.0205, area: 'Mandore Road, Jodhpur' },
+  { lat: 26.2915, lng: 73.0340, area: 'Sojati Gate, Jodhpur' },
+  { lat: 26.3050, lng: 73.0420, area: 'Paota Sub-Market, Jodhpur' },
+  { lat: 26.2680, lng: 73.0410, area: 'Ratanada Commercial, Jodhpur' },
+  { lat: 26.2750, lng: 72.9980, area: 'Sardarpura Sector 12, Jodhpur' },
   { lat: 30.7398, lng: 76.7827, area: 'Sector 17-C, Chandigarh' },
-  { lat: 30.7352, lng: 76.7725, area: 'Sector 22-D, Chandigarh' },
-  { lat: 30.7046, lng: 76.7179, area: 'Phase 7, Mohali' },
-  { lat: 30.7225, lng: 76.7680, area: 'Sector 35-C, Chandigarh' },
-  { lat: 30.6942, lng: 76.8606, area: 'Sector 5, Panchkula' },
-  { lat: 30.7120, lng: 76.7230, area: 'Phase 5 Ind. Area, Mohali' },
-  { lat: 30.7480, lng: 76.8040, area: 'Madhya Marg, Chandigarh' },
-  { lat: 30.6815, lng: 76.7285, area: 'Aerocity, Mohali' },
 ];
 
 export default function RouteFlowWebMap({
@@ -100,8 +98,8 @@ export default function RouteFlowWebMap({
         return { ...r, finalLat: explicitLat, finalLng: explicitLng, isEstimate: false };
       }
 
-      // Hash-based deterministic distribution over Tricity
-      const fallback = TRICITY_FALLBACK_COORDINATES[index % TRICITY_FALLBACK_COORDINATES.length];
+      // Hash-based deterministic distribution over beat area
+      const fallback = DEFAULT_FALLBACK_COORDINATES[index % DEFAULT_FALLBACK_COORDINATES.length];
       return {
         ...r,
         finalLat: fallback.lat + ((index % 3) - 1) * 0.003,
@@ -122,8 +120,8 @@ export default function RouteFlowWebMap({
         order,
         retailer: match,
         stopSequence: idx + 1,
-        lat: match ? match.finalLat : 30.7333,
-        lng: match ? match.finalLng : 76.7794,
+        lat: match ? match.finalLat : 26.2804,
+        lng: match ? match.finalLng : 73.0205,
       };
     });
   }, [orders, geocodedRetailers]);
@@ -177,8 +175,8 @@ export default function RouteFlowWebMap({
         mapInstanceRef.current = null;
       }
 
-      // Initial center at Chandigarh Tricity
-      const defaultCenter: [number, number] = [30.7333, 76.7794];
+      // Initial center at Jodhpur Hub
+      const defaultCenter: [number, number] = [26.2804, 73.0205];
       const map = L.map(mapContainerRef.current, {
         center: defaultCenter,
         zoom: 13,
@@ -335,7 +333,7 @@ export default function RouteFlowWebMap({
 
   const handleRecenter = () => {
     if (mapInstanceRef.current) {
-      mapInstanceRef.current.setView([30.7333, 76.7794], 13);
+      mapInstanceRef.current.setView([26.2804, 73.0205], 13);
     }
   };
 
