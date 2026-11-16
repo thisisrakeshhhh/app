@@ -30,7 +30,10 @@ import {
   serverPickAndPackOrder,
   serverDispatchAndDeliver,
   getStoredUser,
-  clearSession
+  getStoredToken,
+  apiFetch,
+  clearSession,
+  User
 } from '@/lib/api';
 
 import RoleHeader from '@/components/layout/RoleHeader';
@@ -44,6 +47,9 @@ import OwnerAdminView from '@/components/views/OwnerAdminView';
 
 export default function DashboardPage() {
   const router = useRouter();
+
+  // Authentication & Active User State
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
 
   // Active Role & Sub-tab State
   const [currentRole, setCurrentRole] = useState<CanonicalRole>('WAREHOUSE');
@@ -71,7 +77,7 @@ export default function DashboardPage() {
   const loadServerData = useCallback(async (role: CanonicalRole, silent = false) => {
     if (!silent) setIsRefreshing(true);
     try {
-      await ensureAuthenticated(role);
+      await ensureAuthenticated();
 
       const [liveProds, liveRets, liveOrds, liveHnds] = await Promise.all([
         fetchLiveProducts().catch((e) => {
@@ -102,36 +108,48 @@ export default function DashboardPage() {
         retailers: liveRets.length,
         orders: liveOrds.length,
       });
-    } catch (err) {
+    } catch (err: any) {
       console.error('Server sync error:', err);
+      if (err.message === 'AUTH_REQUIRED') {
+        router.replace('/login');
+        return;
+      }
     } finally {
       if (!silent) setIsRefreshing(false);
       setIsLoaded(true);
     }
-  }, []);
+  }, [router]);
 
-  // Initialize from session / server
+  // Protect route and initialize from session / server
   useEffect(() => {
+    const token = getStoredToken();
+    const u = getStoredUser();
+
+    if (!token || !u) {
+      router.replace('/login');
+      return;
+    }
+
+    setCurrentUser(u);
+
     const savedRole = (typeof window !== 'undefined' ? localStorage.getItem('rf_active_role') : null) as CanonicalRole;
     let initialRole: CanonicalRole = 'WAREHOUSE';
 
     if (savedRole && ['WAREHOUSE', 'SALES', 'DELIVERY', 'OWNER', 'ADMIN'].includes(savedRole)) {
       initialRole = savedRole;
-    } else {
-      const u = getStoredUser();
-      if (u?.role) {
-        const r = u.role.toUpperCase();
-        if (r.includes('WAREHOUSE')) initialRole = 'WAREHOUSE';
-        else if (r.includes('SALES')) initialRole = 'SALES';
-        else if (r.includes('DELIVERY')) initialRole = 'DELIVERY';
-        else initialRole = 'OWNER';
-      }
+    } else if (u?.role) {
+      const r = u.role.toUpperCase();
+      if (r.includes('WAREHOUSE')) initialRole = 'WAREHOUSE';
+      else if (r.includes('SALES')) initialRole = 'SALES';
+      else if (r.includes('DELIVERY')) initialRole = 'DELIVERY';
+      else if (r.includes('ADMIN')) initialRole = 'ADMIN';
+      else initialRole = 'OWNER';
     }
 
     setCurrentRole(initialRole);
     updateSubTabForRole(initialRole);
     loadServerData(initialRole);
-  }, [loadServerData]);
+  }, [loadServerData, router]);
 
   const updateSubTabForRole = (role: CanonicalRole) => {
     switch (role) {
@@ -160,9 +178,16 @@ export default function DashboardPage() {
     await loadServerData(newRole);
   };
 
-  const handleLogout = () => {
-    clearSession();
-    router.push('/login');
+  const handleLogout = async () => {
+    try {
+      await apiFetch('/auth/logout', { method: 'POST' }).catch(() => null);
+    } finally {
+      clearSession();
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('rf_active_role');
+      }
+      router.replace('/login');
+    }
   };
 
   // ==========================================
@@ -337,6 +362,7 @@ export default function DashboardPage() {
       {/* Universal Role Header */}
       <RoleHeader
         currentRole={currentRole}
+        currentUser={currentUser}
         onOpenRoleSwitch={() => setShowRoleModal(true)}
         viewMode={viewMode}
         onToggleViewMode={() => setViewMode(viewMode === 'desktop' ? 'phone_shell' : 'desktop')}

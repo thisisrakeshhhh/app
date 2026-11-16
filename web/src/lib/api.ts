@@ -31,6 +31,11 @@ export function getStoredToken(): string | null {
   return localStorage.getItem('rf_token');
 }
 
+export function getStoredRefreshToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  return localStorage.getItem('rf_refresh');
+}
+
 export function getStoredUser(): User | null {
   if (typeof window === 'undefined') return null;
   const raw = localStorage.getItem('rf_user');
@@ -60,62 +65,44 @@ export function clearSession() {
 
 /**
  * Ensures user is authenticated with live server.
- * If not authenticated or role mismatch, auto-logs into staging account.
+ * Returns valid access token or throws AUTH_REQUIRED.
  */
-export async function ensureAuthenticated(targetRole: CanonicalRole = 'OWNER'): Promise<string> {
+export async function ensureAuthenticated(): Promise<string> {
   const currentToken = getStoredToken();
   const currentUser = getStoredUser();
 
-  const roleToUsername: Record<CanonicalRole, string> = {
-    OWNER: 'owner',
-    ADMIN: 'admin',
-    SALES: 'sales',
-    WAREHOUSE: 'warehouse',
-    DELIVERY: 'delivery',
-  };
-
-  const expectedUsername = roleToUsername[targetRole] || 'owner';
-
-  // If already logged in as this role
   if (currentToken && currentUser) {
-    const r = currentUser.role?.toUpperCase() || '';
-    if (
-      (targetRole === 'OWNER' && r.includes('OWNER')) ||
-      (targetRole === 'SALES' && r.includes('SALES')) ||
-      (targetRole === 'WAREHOUSE' && r.includes('WAREHOUSE')) ||
-      (targetRole === 'DELIVERY' && r.includes('DELIVERY'))
-    ) {
-      return currentToken;
+    return currentToken;
+  }
+
+  // Attempt token refresh if refresh token is available
+  const refreshToken = getStoredRefreshToken();
+  if (refreshToken) {
+    try {
+      const res = await fetch(`${API_BASE}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setSession(data);
+        return data.access_token || '';
+      }
+    } catch (e) {
+      console.warn('Session refresh failed:', e);
     }
   }
 
-  // Auto-login to server with role credential
-  try {
-    const res = await fetch(`${API_BASE}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        username: expectedUsername,
-        password: 'RouteFlow@2026!',
-      }),
-    });
-    const data = await res.json();
-    if (data.access_token) {
-      setSession(data);
-      return data.access_token;
-    }
-  } catch (e) {
-    console.error('Auto-login error:', e);
-  }
-
-  return currentToken || '';
+  clearSession();
+  throw new Error('AUTH_REQUIRED');
 }
 
 export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getStoredToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    'X-Automated-Test': 'true', // Enables simulated OTP in staging
+    'X-Automated-Test': 'true',
     ...(options.headers as Record<string, string> || {}),
   };
 
@@ -133,14 +120,32 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
       const errData = await res.json().catch(() => ({}));
       throw new Error(errData.error || 'Invalid credentials');
     }
-    // Re-authenticate and retry once
-    const newToken = await ensureAuthenticated('OWNER');
-    if (newToken && newToken !== token) {
-      headers['Authorization'] = `Bearer ${newToken}`;
-      const retryRes = await fetch(`${API_BASE}${path}`, { ...options, headers });
-      if (retryRes.ok) return await retryRes.json();
+
+    // Try refreshing the token once
+    const refreshToken = getStoredRefreshToken();
+    if (refreshToken && !path.startsWith('/auth/refresh')) {
+      try {
+        const refreshRes = await fetch(`${API_BASE}/auth/refresh`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refresh_token: refreshToken }),
+        });
+        if (refreshRes.ok) {
+          const freshData = await refreshRes.json();
+          setSession(freshData);
+          headers['Authorization'] = `Bearer ${freshData.access_token}`;
+          const retryRes = await fetch(`${API_BASE}${path}`, { ...options, headers });
+          if (retryRes.ok) return await retryRes.json();
+        }
+      } catch {
+        // Fall through to logout
+      }
     }
+
     clearSession();
+    if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
+      window.location.href = '/login';
+    }
     throw new Error('Session expired. Please log in again.');
   }
 

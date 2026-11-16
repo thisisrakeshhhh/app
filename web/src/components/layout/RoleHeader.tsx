@@ -1,6 +1,7 @@
 'use client';
 
 import { CanonicalRole } from '@/lib/types';
+import { User } from '@/lib/api';
 import {
   Truck,
   Warehouse,
@@ -17,6 +18,7 @@ import {
 
 interface RoleHeaderProps {
   currentRole: CanonicalRole;
+  currentUser?: User | null;
   onOpenRoleSwitch: () => void;
   viewMode: 'desktop' | 'phone_shell';
   onToggleViewMode: () => void;
@@ -29,6 +31,7 @@ interface RoleHeaderProps {
 
 export default function RoleHeader({
   currentRole,
+  currentUser,
   onOpenRoleSwitch,
   viewMode,
   onToggleViewMode,
@@ -159,6 +162,22 @@ export default function RoleHeader({
               </>
             )}
           </button>
+
+          {currentUser && (
+            <div className="hidden lg:flex items-center gap-2 px-2.5 py-1 rounded-xl bg-slate-50 border border-slate-200">
+              <div className="w-6 h-6 rounded-lg bg-blue-600 text-white font-black text-[11px] flex items-center justify-center">
+                {currentUser.name ? currentUser.name.slice(0, 1).toUpperCase() : 'U'}
+              </div>
+              <div className="text-left text-[11px] leading-tight">
+                <span className="font-bold text-slate-900 block truncate max-w-[120px]">
+                  {currentUser.name || 'User'}
+                </span>
+                <span className="text-[10px] text-slate-400 capitalize">
+                  {currentUser.role?.toLowerCase().replace(/_/g, ' ')}
+                </span>
+              </div>
+            </div>
+          )}
 
           <button
             onClick={onLogout}
