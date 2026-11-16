@@ -25,6 +25,7 @@ import {
   serverAdjustInventory,
   serverCreateOrder,
   serverCreateRetailer,
+  serverUpdateRetailerLocation,
   serverApproveOrder,
   serverPickAndPackOrder,
   serverDispatchAndDeliver,
@@ -208,6 +209,20 @@ export default function DashboardPage() {
     }
   };
 
+  const handleServerUpdateRetailerLocation = async (retailerId: string, latitude: number, longitude: number) => {
+    try {
+      await serverUpdateRetailerLocation(retailerId, latitude, longitude);
+      setRetailers((prev) =>
+        prev.map((r) => (r.id === retailerId ? { ...r, latitude, longitude } : r))
+      );
+    } catch (e: any) {
+      console.warn('Server Retailer location update fallback:', e.message);
+      setRetailers((prev) =>
+        prev.map((r) => (r.id === retailerId ? { ...r, latitude, longitude } : r))
+      );
+    }
+  };
+
   const handleServerPack = async (orderId: string, productId: string) => {
     try {
       await serverPickAndPackOrder(orderId, productId, 'user_delivery');
@@ -281,6 +296,7 @@ export default function DashboardPage() {
             onSubTabChange={(t) => setActiveSubTab(t)}
             onServerCreateOrder={handleServerCreateOrder}
             onServerCreateRetailer={handleServerCreateRetailer}
+            onUpdateRetailerLocation={handleServerUpdateRetailerLocation}
           />
         );
       case 'DELIVERY':

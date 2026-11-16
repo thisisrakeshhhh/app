@@ -269,6 +269,20 @@ export async function serverAdjustInventory(
 }
 
 /**
+ * Live Server Mutation: Update Retailer Location GPS Pin
+ */
+export async function serverUpdateRetailerLocation(
+  retailerId: string,
+  latitude: number,
+  longitude: number
+) {
+  return await apiFetch<any>(`/retailers/${retailerId}`, {
+    method: 'PUT',
+    body: JSON.stringify({ latitude, longitude }),
+  });
+}
+
+/**
  * Live Server Mutation: Create Retailer
  */
 export async function serverCreateRetailer(data: {

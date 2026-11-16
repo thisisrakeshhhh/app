@@ -2340,8 +2340,8 @@ app.post('/retailers', authMiddleware, async (c) => {
 
 app.put('/retailers/:id', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (!['OWNER', 'ADMIN'].includes(user.role)) {
-    return c.json({ error: 'Permission denied: owner or admin role required' }, 403);
+  if (!['OWNER', 'ADMIN', 'FIELD_SALES_REP', 'SALES'].includes(user.role)) {
+    return c.json({ error: 'Permission denied: owner, admin or sales role required' }, 403);
   }
 
   const id = c.req.param('id');

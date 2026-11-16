@@ -101,3 +101,90 @@ export interface CashHandoverItem {
   status: 'PENDING' | 'ACCEPTED' | 'REJECTED';
   timestamp: string;
 }
+
+export type PaymentMode = 'CASH' | 'UPI' | 'CHEQUE' | 'BANK_TRANSFER';
+
+export interface KhataLedgerEntry {
+  id: string;
+  retailerId: string;
+  type: 'INVOICE_DEBIT' | 'PAYMENT_CREDIT' | 'RETURN_CREDIT';
+  amountRupees: number;
+  balanceAfterRupees: number;
+  paymentMode?: PaymentMode;
+  referenceNumber?: string;
+  description: string;
+  timestamp: string;
+}
+
+export type ReturnReason = 'EXPIRED' | 'DAMAGED' | 'SLOW_MOVING' | 'SHOP_CLOSED';
+
+export interface ReturnLineItem {
+  productId: string;
+  productName: string;
+  unit: PackagingUnit;
+  quantity: number;
+  batchNumber: string;
+  expiryDate: string;
+  reason: ReturnReason;
+  rateRupees: number;
+  amountRupees: number;
+  taxCreditRupees: number;
+}
+
+export interface SalesReturnClaim {
+  id: string;
+  creditNoteNumber: string;
+  retailerId: string;
+  retailerName: string;
+  items: ReturnLineItem[];
+  subtotalRupees: number;
+  gstCreditRupees: number;
+  totalCreditRupees: number;
+  status: 'GENERATED' | 'VERIFIED' | 'SETTLED';
+  createdAt: string;
+}
+
+export type NoOrderReason =
+  | 'STOCK_SUFFICIENT'
+  | 'OWNER_ABSENT'
+  | 'PAYMENT_DUE'
+  | 'MARGIN_DISPUTE'
+  | 'SHOP_CLOSED'
+  | 'COMPETITOR_CHEAPER';
+
+export type VisitOffsiteReason =
+  | 'PHONE_ORDER'
+  | 'MET_AT_GODOWN'
+  | 'WEAK_GPS'
+  | 'MANAGER_APPROVED';
+
+export interface RetailerVisitLog {
+  id: string;
+  retailerId: string;
+  retailerName: string;
+  punchInTime: string;
+  punchOutTime?: string;
+  durationSeconds?: number;
+  distanceMeters: number;
+  inGeofence: boolean;
+  offsiteReason?: VisitOffsiteReason;
+  hasOrder: boolean;
+  orderId?: string;
+  orderAmountRupees?: number;
+  noOrderReason?: NoOrderReason;
+  noOrderNotes?: string;
+}
+
+export type IncentiveTierLevel = 'NONE' | 'BRONZE' | 'SILVER' | 'GOLD';
+
+export interface DailySalesTarget {
+  turnoverTargetRupees: number;
+  turnoverAchievedRupees: number;
+  linesCutTarget: number;
+  linesCutAchieved: number;
+  ecoTarget: number;
+  ecoAchieved: number;
+  focusSkuTargetUnits: number;
+  focusSkuAchievedUnits: number;
+}
+

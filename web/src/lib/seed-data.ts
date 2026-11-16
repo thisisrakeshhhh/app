@@ -1,4 +1,13 @@
-import { ProductItem, RetailerItem, OrderItem, TruckFleet, InwardReceipt, CashHandoverItem } from './types';
+import {
+  ProductItem,
+  RetailerItem,
+  OrderItem,
+  TruckFleet,
+  InwardReceipt,
+  CashHandoverItem,
+  KhataLedgerEntry,
+  SalesReturnClaim
+} from './types';
 
 export const INITIAL_PRODUCTS: ProductItem[] = [
   // 1. Traditional Namkeen
@@ -378,6 +387,8 @@ export const INITIAL_RETAILERS: RetailerItem[] = [
     outstandingBalanceRupees: 4250.0,
     creditLimitRupees: 25000.0,
     visitStatus: 'PENDING',
+    latitude: 26.2804,
+    longitude: 73.0205,
   },
   {
     id: 'RET-002',
@@ -390,6 +401,8 @@ export const INITIAL_RETAILERS: RetailerItem[] = [
     creditLimitRupees: 30000.0,
     visitStatus: 'VISITED',
     lastOrderAmountRupees: 6420.0,
+    latitude: 26.2915,
+    longitude: 73.034,
   },
   {
     id: 'RET-003',
@@ -402,6 +415,8 @@ export const INITIAL_RETAILERS: RetailerItem[] = [
     creditLimitRupees: 15000.0,
     visitStatus: 'ORDERED',
     lastOrderAmountRupees: 3060.0,
+    latitude: 26.305,
+    longitude: 73.042,
   },
   {
     id: 'RET-004',
@@ -413,6 +428,8 @@ export const INITIAL_RETAILERS: RetailerItem[] = [
     outstandingBalanceRupees: 12400.0,
     creditLimitRupees: 50000.0,
     visitStatus: 'PENDING',
+    latitude: 26.268,
+    longitude: 73.041,
   },
   {
     id: 'RET-005',
@@ -425,6 +442,108 @@ export const INITIAL_RETAILERS: RetailerItem[] = [
     creditLimitRupees: 20000.0,
     visitStatus: 'VISITED',
     lastOrderAmountRupees: 4950.0,
+    latitude: 26.275,
+    longitude: 72.998,
+  },
+];
+
+export const INITIAL_KHATA_LEDGERS: Record<string, KhataLedgerEntry[]> = {
+  'RET-001': [
+    {
+      id: 'LED-001',
+      retailerId: 'RET-001',
+      type: 'INVOICE_DEBIT',
+      amountRupees: 6250.0,
+      balanceAfterRupees: 6250.0,
+      referenceNumber: 'INV-2026-8812',
+      description: 'Order RF-ORD-0810 Invoice Bill',
+      timestamp: '2026-11-12 11:30',
+    },
+    {
+      id: 'LED-002',
+      retailerId: 'RET-001',
+      type: 'PAYMENT_CREDIT',
+      amountRupees: 2000.0,
+      balanceAfterRupees: 4250.0,
+      paymentMode: 'UPI',
+      referenceNumber: 'UPI/2948102948',
+      description: 'On-the-spot UPI QR Settlement',
+      timestamp: '2026-11-14 15:45',
+    },
+  ],
+  'RET-002': [
+    {
+      id: 'LED-003',
+      retailerId: 'RET-002',
+      type: 'INVOICE_DEBIT',
+      amountRupees: 11900.0,
+      balanceAfterRupees: 11900.0,
+      referenceNumber: 'INV-2026-8799',
+      description: 'Order RF-ORD-0792 Invoice Bill',
+      timestamp: '2026-11-10 10:15',
+    },
+    {
+      id: 'LED-004',
+      retailerId: 'RET-002',
+      type: 'PAYMENT_CREDIT',
+      amountRupees: 3000.0,
+      balanceAfterRupees: 8900.0,
+      paymentMode: 'CASH',
+      referenceNumber: 'CSH-RECEIPT-401',
+      description: 'Cash payment handed to Sales Rep',
+      timestamp: '2026-11-13 14:20',
+    },
+  ],
+  'RET-004': [
+    {
+      id: 'LED-005',
+      retailerId: 'RET-004',
+      type: 'INVOICE_DEBIT',
+      amountRupees: 15400.0,
+      balanceAfterRupees: 15400.0,
+      referenceNumber: 'INV-2026-8750',
+      description: 'Order RF-ORD-0740 Big Kirana Order',
+      timestamp: '2026-11-08 17:00',
+    },
+    {
+      id: 'LED-006',
+      retailerId: 'RET-004',
+      type: 'PAYMENT_CREDIT',
+      amountRupees: 3000.0,
+      balanceAfterRupees: 12400.0,
+      paymentMode: 'CHEQUE',
+      referenceNumber: 'CHQ-SBI-88201',
+      description: 'SBI Clearing Cheque deposit',
+      timestamp: '2026-11-11 12:00',
+    },
+  ],
+};
+
+export const INITIAL_SALES_RETURNS: SalesReturnClaim[] = [
+  {
+    id: 'RET-CLAIM-01',
+    creditNoteNumber: 'CN-2026-1042',
+    retailerId: 'RET-001',
+    retailerName: 'Jodhpur Kirana & General Store',
+    items: [
+      {
+        productId: 'RB-BAK-04',
+        productName: 'Real Bites Vanilla Cream Rolls (6 Pcs)',
+        unit: 'BOX',
+        quantity: 1,
+        batchNumber: 'LOT-2026-RBB04',
+        expiryDate: '2026-11-25',
+        reason: 'EXPIRED',
+        rateRupees: 1000.0,
+        amountRupees: 1000.0,
+        taxCreditRupees: 120.0,
+      },
+    ],
+    subtotalRupees: 1000.0,
+    gstCreditRupees: 120.0,
+    totalCreditRupees: 1120.0,
+    status: 'VERIFIED',
+    createdAt: '2026-11-14 16:10',
   },
 ];
 
