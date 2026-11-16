@@ -64,6 +64,35 @@ const DEFAULT_FALLBACK_COORDINATES = [
   { lat: 30.7398, lng: 76.7827, area: 'Sector 17-C, Chandigarh' },
 ];
 
+export type MapProvider = 'google_streets' | 'google_satellite' | 'google_terrain' | 'osm';
+
+const MAP_TILES: Record<MapProvider, { url: string; subdomains?: string[]; attribution: string; maxZoom: number }> = {
+  google_streets: {
+    url: 'https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
+    subdomains: ['0', '1', '2', '3'],
+    attribution: '&copy; Google Maps',
+    maxZoom: 20,
+  },
+  google_satellite: {
+    url: 'https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}',
+    subdomains: ['0', '1', '2', '3'],
+    attribution: '&copy; Google Maps Satellite Imagery',
+    maxZoom: 20,
+  },
+  google_terrain: {
+    url: 'https://mt{s}.google.com/vt/lyrs=p&x={x}&y={y}&z={z}',
+    subdomains: ['0', '1', '2', '3'],
+    attribution: '&copy; Google Maps Terrain',
+    maxZoom: 20,
+  },
+  osm: {
+    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    subdomains: ['a', 'b', 'c'],
+    attribution: '&copy; OpenStreetMap contributors',
+    maxZoom: 19,
+  },
+};
+
 export default function RouteFlowWebMap({
   retailers = [],
   orders = [],
@@ -76,10 +105,12 @@ export default function RouteFlowWebMap({
 }: RouteFlowWebMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<any>(null);
+  const tileLayerRef = useRef<any>(null);
   const markersLayerGroupRef = useRef<any>(null);
   const polylinesLayerGroupRef = useRef<any>(null);
 
   const [isClient, setIsClient] = useState(false);
+  const [mapProvider, setMapProvider] = useState<MapProvider>('google_streets');
   const [filterMode, setFilterMode] = useState<'all' | 'delivery' | 'overdue'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRetailer, setSelectedRetailer] = useState<WebMapRetailer | null>(null);
@@ -183,11 +214,14 @@ export default function RouteFlowWebMap({
         zoomControl: false,
       });
 
-      // High-performance OpenStreetMap raster street tiles
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-        maxZoom: 19,
+      // High-performance Google Maps / selected raster street tiles
+      const cfg = MAP_TILES[mapProvider];
+      const initialTileLayer = L.tileLayer(cfg.url, {
+        attribution: cfg.attribution,
+        maxZoom: cfg.maxZoom,
+        subdomains: cfg.subdomains || ['0', '1', '2', '3'],
       }).addTo(map);
+      tileLayerRef.current = initialTileLayer;
 
       // Create Layer Groups
       const polylinesGroup = L.layerGroup().addTo(map);
@@ -210,6 +244,32 @@ export default function RouteFlowWebMap({
       }
     };
   }, [isClient]);
+
+  // Switch tile layer whenever mapProvider changes
+  useEffect(() => {
+    if (!mapInstanceRef.current || !isClient) return;
+
+    async function switchTiles() {
+      const L = (await import('leaflet')).default;
+      if (tileLayerRef.current && mapInstanceRef.current.hasLayer(tileLayerRef.current)) {
+        mapInstanceRef.current.removeLayer(tileLayerRef.current);
+      }
+      const cfg = MAP_TILES[mapProvider];
+      const newLayer = L.tileLayer(cfg.url, {
+        attribution: cfg.attribution,
+        maxZoom: cfg.maxZoom,
+        subdomains: cfg.subdomains || ['0', '1', '2', '3'],
+      }).addTo(mapInstanceRef.current);
+
+      tileLayerRef.current = newLayer;
+
+      if (newLayer.bringToBack) {
+        newLayer.bringToBack();
+      }
+    }
+
+    switchTiles();
+  }, [mapProvider, isClient]);
 
   // Update markers and polylines when data or filters change
   useEffect(() => {
@@ -391,6 +451,49 @@ export default function RouteFlowWebMap({
             <span>{lang === 'hi' ? 'उधार सतर्कता' : 'Overdue'}</span>
           </button>
         </div>
+
+        {/* Map Layer Provider Switcher: Google Maps Roads / Satellite / OSM */}
+        <div className="flex items-center gap-1 bg-white/95 backdrop-blur-md p-1 rounded-xl border border-slate-200/90 shadow-md pointer-events-auto shrink-0">
+          <button
+            type="button"
+            onClick={() => setMapProvider('google_streets')}
+            title="Google Maps Roadmap & Street Names"
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1 ${
+              mapProvider === 'google_streets'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>Google Maps</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMapProvider('google_satellite')}
+            title="Google Maps Satellite Imagery with Labels"
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1 ${
+              mapProvider === 'google_satellite'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <span>🛰️ Satellite</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMapProvider('osm')}
+            title="OpenStreetMap Tiles"
+            className={`px-2 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1 ${
+              mapProvider === 'osm'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <span>OSM</span>
+          </button>
+        </div>
       </div>
 
       {/* Map Canvas */}
@@ -461,7 +564,7 @@ export default function RouteFlowWebMap({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
+          <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100 flex-wrap">
             {onBookOrder && (
               <button
                 onClick={() => onBookOrder(selectedRetailer)}
@@ -471,10 +574,23 @@ export default function RouteFlowWebMap({
                 <span>{lang === 'hi' ? 'ऑर्डर बुक करें' : 'Book Order'}</span>
               </button>
             )}
+
+            {/* Google Maps Turn-by-Turn Navigation */}
+            <a
+              href={`https://www.google.com/maps/dir/?api=1&destination=${selectedRetailer.latitude ?? (selectedRetailer as any).finalLat ?? 26.2804},${selectedRetailer.longitude ?? (selectedRetailer as any).finalLng ?? 73.0205}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="py-1.5 px-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-xl transition flex items-center justify-center gap-1 cursor-pointer"
+              title="Open Google Maps Turn-by-Turn Navigation"
+            >
+              <Navigation className="w-3.5 h-3.5 text-blue-600" />
+              <span className="hidden sm:inline">Google Maps</span>
+            </a>
+
             {onView360 && (
               <button
                 onClick={() => onView360(selectedRetailer.id)}
-                className="py-1.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-xl transition flex items-center justify-center gap-1 cursor-pointer"
+                className="py-1.5 px-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-xl transition flex items-center justify-center gap-1 cursor-pointer"
               >
                 <span>360°</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -485,8 +601,11 @@ export default function RouteFlowWebMap({
       )}
 
       {/* Territory Legend Attribution Badge */}
-      <div className="absolute left-3 bottom-1.5 z-[999] text-[10px] text-slate-500 bg-white/80 backdrop-blur-xs px-2 py-0.5 rounded-md border border-slate-200/60 pointer-events-none">
-        OpenStreetMap &copy; &bull; RouteFlow Logistics
+      <div className="absolute left-3 bottom-1.5 z-[999] text-[10px] text-slate-600 bg-white/90 backdrop-blur-xs px-2.5 py-0.5 rounded-md border border-slate-200/80 shadow-2xs pointer-events-none flex items-center gap-1.5">
+        <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+        <span>
+          {mapProvider.startsWith('google') ? 'Google Maps™' : 'OpenStreetMap'} &bull; RouteFlow SFA
+        </span>
       </div>
     </div>
   );
