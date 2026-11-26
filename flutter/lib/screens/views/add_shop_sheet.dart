@@ -263,15 +263,10 @@ class _AddShopSheetState extends State<AddShopSheet> {
       lat = pos.latitude;
       lng = pos.longitude;
       acc = pos.accuracy;
-      if (lat > 28.5) {
-        // Physical phone in Punjab; keep shop pinned in Jodhpur
-        lat = 26.2850 + (DateTime.now().millisecond % 50) * 0.0001;
-        lng = 73.0180 + (DateTime.now().millisecond % 50) * 0.0001;
-      }
     } catch (_) {
-      lat = 26.2850 + (DateTime.now().millisecond % 50) * 0.0001;
-      lng = 73.0180 + (DateTime.now().millisecond % 50) * 0.0001;
-      acc = 8.0 + (DateTime.now().second % 6);
+      lat = widget.api.currentRepLat;
+      lng = widget.api.currentRepLng;
+      acc = 8.0;
     }
 
     final suggested = await widget.api.suggestNearbyRoute(
@@ -300,9 +295,9 @@ class _AddShopSheetState extends State<AddShopSheet> {
   }
 
   void _openMapPinPicker() async {
-    const fallbackArea = 'Sardarpura, Jodhpur';
-    final initialLat = (_latitude != null && _latitude! < 28.5) ? _latitude! : 26.2850;
-    final initialLng = (_longitude != null && _latitude != null && _latitude! < 28.5) ? _longitude! : 73.0180;
+    final fallbackArea = widget.api.activeTerritory == 'chandigarh' ? 'Sector 17, Chandigarh' : 'Sardarpura, Jodhpur';
+    final initialLat = _latitude ?? widget.api.currentRepLat;
+    final initialLng = _longitude ?? widget.api.currentRepLng;
 
     final result = await MapPinPickerDialog.show(
       context,
@@ -310,9 +305,22 @@ class _AddShopSheetState extends State<AddShopSheet> {
       initialLongitude: initialLng,
       shopName: _nameCtrl.text.trim().isNotEmpty ? _nameCtrl.text.trim() : 'Retailer Shop',
       initialArea: _areaCtrl.text.trim().isNotEmpty ? _areaCtrl.text.trim() : fallbackArea,
+      existingShops: widget.api.retailers,
+      targetRouteName: _selectedRouteId,
     );
 
     if (result != null && mounted) {
+      if (result.selectedExistingShop != null) {
+        final existing = result.selectedExistingShop!;
+        _nameCtrl.text = existing.name;
+        _ownerCtrl.text = existing.ownerName;
+        _phoneCtrl.text = existing.phone;
+        _addressCtrl.text = existing.address;
+        _areaCtrl.text = existing.area;
+        _selectedShopType = existing.shopType;
+        _selectedClass = existing.classType;
+      }
+
       final suggested = await widget.api.suggestNearbyRoute(
         latitude: result.latitude,
         longitude: result.longitude,
@@ -332,7 +340,9 @@ class _AddShopSheetState extends State<AddShopSheet> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '📍 Map Pin Set: ${result.latitude.toStringAsFixed(4)}° N, ${result.longitude.toStringAsFixed(4)}° E (±${result.accuracyMeters.round()}m)',
+            result.selectedExistingShop != null
+                ? '📍 Linked existing shop: ${result.selectedExistingShop!.name}'
+                : '📍 Map Pin Set: ${result.latitude.toStringAsFixed(4)}° N, ${result.longitude.toStringAsFixed(4)}° E (±${result.accuracyMeters.round()}m)',
           ),
           backgroundColor: AirbnbTheme.dark,
           duration: const Duration(seconds: 2),
@@ -400,13 +410,8 @@ class _AddShopSheetState extends State<AddShopSheet> {
 
     setState(() => _isSaving = true);
     try {
-      double saveLat = _latitude ?? 26.2850;
-      double saveLng = _longitude ?? 73.0180;
-      if (saveLat > 28.5) {
-        // Safe Jodhpur coordinate anchor
-        saveLat = 26.2850 + (DateTime.now().millisecond % 50) * 0.0001;
-        saveLng = 73.0180 + (DateTime.now().millisecond % 50) * 0.0001;
-      }
+      double saveLat = _latitude ?? widget.api.currentRepLat;
+      double saveLng = _longitude ?? widget.api.currentRepLng;
 
       final newShop = await widget.api.createRetailerDurable(
         name: name,

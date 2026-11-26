@@ -806,6 +806,144 @@ class _AdminEmployeesViewState extends State<AdminEmployeesView> {
     );
   }
 
+  void _openEditStaffRoleAndRoutes(StaffMember m) {
+    String currentRole = m.role;
+    final allRoutes = widget.api.getDynamicBeatRoutes(forCurrentRoleOnly: false)
+        .where((r) => r['id'] != 'all')
+        .toList();
+    List<String> selectedRoutes = widget.api.getAssignedRouteIdsForCurrentSalesperson(m.id);
+
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              title: Row(
+                children: [
+                  const Icon(Icons.manage_accounts_rounded, color: Color(0xFF6C5CE7)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('Manage Staff: ${m.fullName}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                        const Text('Role & Beat Allocation (Admin / Owner Authority)', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Assign Role (1 of 5 Roles)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: ['SALES', 'WAREHOUSE', 'DELIVERY', 'ADMIN', 'OWNER'].map((r) {
+                        final isSel = currentRole == r;
+                        return ChoiceChip(
+                          label: Text(r, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: isSel ? Colors.white : const Color(0xFF334155))),
+                          selected: isSel,
+                          selectedColor: const Color(0xFF6C5CE7),
+                          onSelected: (val) {
+                            if (val) setDialogState(() => currentRole = r);
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 16),
+                    if (currentRole == 'SALES') ...[
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('Allocated Routes (Max 2 Beats)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                          Text('${selectedRoutes.length} / 2 selected', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF2563EB))),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      ...allRoutes.map((r) {
+                        final rId = r['id'] as String;
+                        final isChecked = selectedRoutes.contains(rId);
+                        final color = r['color'] as Color;
+                        return CheckboxListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          activeColor: color,
+                          title: Text(r['name'] as String, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                          subtitle: Text('${r['code']} • ${r['count']} shops', style: const TextStyle(fontSize: 11)),
+                          value: isChecked,
+                          onChanged: (val) {
+                            setDialogState(() {
+                              if (val == true) {
+                                if (selectedRoutes.length < 2) {
+                                  selectedRoutes.add(rId);
+                                } else {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Limit: A salesperson can be assigned at most 2 routes.'),
+                                      backgroundColor: Colors.orange,
+                                      duration: Duration(seconds: 2),
+                                    ),
+                                  );
+                                }
+                              } else {
+                                selectedRoutes.remove(rId);
+                              }
+                            });
+                          },
+                        );
+                      }),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+                ElevatedButton(
+                  onPressed: () {
+                    final caller = widget.api.currentSession?.activeRole == 'OWNER' ? 'OWNER' : 'ADMIN';
+                    widget.api.assignStaffRole(
+                      staffId: m.id,
+                      newRole: currentRole,
+                      callerRole: caller,
+                    );
+                    if (currentRole == 'SALES' && selectedRoutes.isNotEmpty) {
+                      widget.api.assignSalespersonRoutes(
+                        staffId: m.id,
+                        routeIds: selectedRoutes,
+                        callerRole: caller,
+                      );
+                    }
+                    Navigator.pop(ctx);
+                    setState(() {});
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('✓ Updated ${m.fullName} to $currentRole with ${selectedRoutes.length} route(s)!'),
+                        backgroundColor: AirbnbTheme.dark,
+                      ),
+                    );
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF6C5CE7),
+                    foregroundColor: Colors.white,
+                  ),
+                  child: const Text('Save Assignments'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final staff = widget.api.staffList;
@@ -909,6 +1047,27 @@ class _AdminEmployeesViewState extends State<AdminEmployeesView> {
                     ],
                   ),
                 ),
+                InkWell(
+                  onTap: () => _openEditStaffRoleAndRoutes(m),
+                  borderRadius: BorderRadius.circular(6),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: const Color(0xFFCBD5E1)),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.edit_note_rounded, size: 14, color: Color(0xFF334155)),
+                        SizedBox(width: 3),
+                        Text('Manage', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
                 GestureDetector(
                   onTap: () async {
                     await widget.api.toggleStaffStatus(m.id);

@@ -3,6 +3,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../../models/models.dart';
 import '../../theme/airbnb_theme.dart';
 
 /// Result returned from the Rapido-style pin drop location picker.
@@ -11,23 +12,28 @@ class MapPinResult {
   final double longitude;
   final double accuracyMeters;
   final String? addressHint;
+  final RetailerShop? selectedExistingShop;
 
   const MapPinResult({
     required this.latitude,
     required this.longitude,
     this.accuracyMeters = 5.0,
     this.addressHint,
+    this.selectedExistingShop,
   });
 }
 
 /// Interactive Rapido-style Pin-Point Map Location Picker.
 /// Allows the salesperson to pan/drag the map beneath a stationary center pin
-/// to pinpoint the exact retailer shop entrance.
+/// to pinpoint the exact retailer shop entrance, while clearly displaying
+/// all existing territory shops on the map for duplicate avoidance.
 class MapPinPickerDialog extends StatefulWidget {
   final double initialLatitude;
   final double initialLongitude;
   final String? shopName;
   final String? initialArea;
+  final List<RetailerShop> existingShops;
+  final String? targetRouteName;
 
   const MapPinPickerDialog({
     super.key,
@@ -35,6 +41,8 @@ class MapPinPickerDialog extends StatefulWidget {
     this.initialLongitude = 73.0180,
     this.shopName,
     this.initialArea,
+    this.existingShops = const [],
+    this.targetRouteName,
   });
 
   static Future<MapPinResult?> show(
@@ -43,6 +51,8 @@ class MapPinPickerDialog extends StatefulWidget {
     double? initialLongitude,
     String? shopName,
     String? initialArea,
+    List<RetailerShop> existingShops = const [],
+    String? targetRouteName,
   }) {
     return Navigator.of(context).push<MapPinResult>(
       MaterialPageRoute(
@@ -52,6 +62,8 @@ class MapPinPickerDialog extends StatefulWidget {
           initialLongitude: initialLongitude ?? 73.0180,
           shopName: shopName,
           initialArea: initialArea,
+          existingShops: existingShops,
+          targetRouteName: targetRouteName,
         ),
       ),
     );
@@ -68,6 +80,7 @@ class _MapPinPickerDialogState extends State<MapPinPickerDialog> with SingleTick
   bool _showSatellite = false;
   bool _useCanvasMode = false;
   GoogleMapController? _mapController;
+  RetailerShop? _selectedExistingShop;
 
   // Canvas pan & zoom state for offline / non-google fallback
   double _canvasOffsetX = 0.0;
@@ -82,8 +95,8 @@ class _MapPinPickerDialogState extends State<MapPinPickerDialog> with SingleTick
   }
 
   void _onMyLocationPressed() async {
-    double newLat = widget.initialLatitude;
-    double newLng = widget.initialLongitude;
+    double newLat = _currentLat;
+    double newLng = _currentLng;
     try {
       final pos = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
@@ -93,10 +106,7 @@ class _MapPinPickerDialogState extends State<MapPinPickerDialog> with SingleTick
       );
       newLat = pos.latitude;
       newLng = pos.longitude;
-    } catch (_) {
-      newLat += (DateTime.now().millisecond % 50) * 0.0001;
-      newLng += (DateTime.now().millisecond % 50) * 0.0001;
-    }
+    } catch (_) {}
     if (mounted) {
       setState(() {
         _currentLat = newLat;
@@ -116,9 +126,42 @@ class _MapPinPickerDialogState extends State<MapPinPickerDialog> with SingleTick
         latitude: _currentLat,
         longitude: _currentLng,
         accuracyMeters: 4.5,
-        addressHint: widget.initialArea ?? 'Selected on Map',
+        addressHint: _selectedExistingShop?.area ?? widget.initialArea ?? 'Selected on Map',
+        selectedExistingShop: _selectedExistingShop,
       ),
     );
+  }
+
+  Set<Marker> _buildPickerMarkers() {
+    final markers = <Marker>{};
+    for (final shop in widget.existingShops) {
+      if (shop.latitude == null || shop.longitude == null) continue;
+      final isSelected = _selectedExistingShop?.id == shop.id;
+      markers.add(
+        Marker(
+          markerId: MarkerId('existing_${shop.id}'),
+          position: LatLng(shop.latitude!, shop.longitude!),
+          icon: BitmapDescriptor.defaultMarkerWithHue(
+            isSelected ? BitmapDescriptor.hueRose : BitmapDescriptor.hueAzure,
+          ),
+          infoWindow: InfoWindow(
+            title: shop.name,
+            snippet: '${shop.ownerName} • Tap to pick',
+          ),
+          onTap: () {
+            setState(() {
+              _selectedExistingShop = shop;
+              _currentLat = shop.latitude!;
+              _currentLng = shop.longitude!;
+            });
+            _mapController?.animateCamera(
+              CameraUpdate.newLatLng(LatLng(shop.latitude!, shop.longitude!)),
+            );
+          },
+        ),
+      );
+    }
+    return markers;
   }
 
   @override
@@ -172,6 +215,7 @@ class _MapPinPickerDialogState extends State<MapPinPickerDialog> with SingleTick
               myLocationEnabled: true,
               myLocationButtonEnabled: false,
               zoomControlsEnabled: false,
+              markers: _buildPickerMarkers(),
               onMapCreated: (ctrl) => _mapController = ctrl,
               onCameraMoveStarted: () {
                 if (!_isMoving) setState(() => _isMoving = true);
@@ -207,39 +251,66 @@ class _MapPinPickerDialogState extends State<MapPinPickerDialog> with SingleTick
               ),
             ),
 
-          // 2. TOP FLOATING INSTRUCTION PILL
+          // 2. TOP FLOATING INSTRUCTION PILL & EXISTING SHOPS BADGE
           Positioned(
             top: 14,
             left: 16,
             right: 16,
-            child: Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.78),
-                  borderRadius: BorderRadius.circular(24),
-                  boxShadow: [
-                    BoxShadow(color: Colors.black.withValues(alpha: 0.15), blurRadius: 6, offset: const Offset(0, 2)),
-                  ],
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.78),
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: [
+                      BoxShadow(color: Colors.black.withValues(alpha: 0.15), blurRadius: 6, offset: const Offset(0, 2)),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        _isMoving ? Icons.pan_tool_outlined : Icons.touch_app_outlined,
+                        size: 15,
+                        color: Colors.amberAccent,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        _isMoving
+                            ? 'Aligning pin to entrance...'
+                            : 'Drag map • Pin stays at shop door',
+                        style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      _isMoving ? Icons.pan_tool_outlined : Icons.touch_app_outlined,
-                      size: 15,
-                      color: Colors.amberAccent,
+                if (widget.existingShops.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0284C7).withValues(alpha: 0.90),
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(color: Colors.black.withValues(alpha: 0.1), blurRadius: 4, offset: const Offset(0, 1)),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      _isMoving
-                          ? 'Aligning pin to entrance...'
-                          : 'Drag map • Pin stays at shop door',
-                      style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.storefront_rounded, size: 13, color: Colors.white),
+                        const SizedBox(width: 5),
+                        Text(
+                          '📍 ${widget.existingShops.length} Existing shops visible (Tap shop to link)',
+                          style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              ),
+                  ),
+                ],
+              ],
             ),
           ),
 
@@ -395,10 +466,14 @@ class _MapPinPickerDialogState extends State<MapPinPickerDialog> with SingleTick
                         width: 44,
                         height: 44,
                         decoration: BoxDecoration(
-                          color: const Color(0xFFE11D48).withValues(alpha: 0.12),
+                          color: (_selectedExistingShop != null ? const Color(0xFF059669) : const Color(0xFFE11D48)).withValues(alpha: 0.12),
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(Icons.place_rounded, color: Color(0xFFE11D48), size: 24),
+                        child: Icon(
+                          _selectedExistingShop != null ? Icons.store_rounded : Icons.place_rounded,
+                          color: _selectedExistingShop != null ? const Color(0xFF059669) : const Color(0xFFE11D48),
+                          size: 24,
+                        ),
                       ),
                       const SizedBox(width: 14),
                       Expanded(
@@ -406,19 +481,30 @@ class _MapPinPickerDialogState extends State<MapPinPickerDialog> with SingleTick
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              widget.initialArea ?? 'Retail Shop Location',
+                              _selectedExistingShop?.name ?? widget.initialArea ?? 'Retail Shop Location',
                               style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AirbnbTheme.dark),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
                             const SizedBox(height: 3),
                             Text(
-                              'GPS: ${_currentLat.toStringAsFixed(6)}, ${_currentLng.toStringAsFixed(6)} (Acc: ~4.5m)',
-                              style: const TextStyle(fontSize: 12, color: AirbnbTheme.grey, fontWeight: FontWeight.w600),
+                              _selectedExistingShop != null
+                                  ? 'Existing Shop (${_selectedExistingShop!.ownerName}) • Ready to assign'
+                                  : 'GPS: ${_currentLat.toStringAsFixed(6)}, ${_currentLng.toStringAsFixed(6)} (Acc: ~4.5m)',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: _selectedExistingShop != null ? const Color(0xFF059669) : AirbnbTheme.grey,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ],
                         ),
                       ),
+                      if (_selectedExistingShop != null)
+                        TextButton(
+                          onPressed: () => setState(() => _selectedExistingShop = null),
+                          child: const Text('Reset', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                        ),
                     ],
                   ),
                   const SizedBox(height: 16),
@@ -426,13 +512,15 @@ class _MapPinPickerDialogState extends State<MapPinPickerDialog> with SingleTick
                   // Confirm Button (Rapido style full-width primary)
                   ElevatedButton.icon(
                     onPressed: _onConfirm,
-                    icon: const Icon(Icons.check_circle_outline, size: 20, color: Colors.white),
-                    label: const Text(
-                      'Confirm Shop Location (यह लोकेशन सेट करें)',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Colors.white),
+                    icon: Icon(_selectedExistingShop != null ? Icons.link_rounded : Icons.check_circle_outline, size: 20, color: Colors.white),
+                    label: Text(
+                      _selectedExistingShop != null
+                          ? 'Assign "${_selectedExistingShop!.name}" to Beat'
+                          : 'Confirm Shop Location (यह लोकेशन सेट करें)',
+                      style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: Colors.white),
                     ),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFE11D48), // Rapido Crimson Red
+                      backgroundColor: _selectedExistingShop != null ? const Color(0xFF059669) : const Color(0xFFE11D48),
                       padding: const EdgeInsets.symmetric(vertical: 15),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                       elevation: 0,

@@ -151,26 +151,29 @@ class RouteInfoPanel extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     if (hasActiveLeg)
-                      Row(
-                        children: [
-                          Text(
-                            activeLeg.formattedDistance,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF1A73E8),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            Text(
+                              activeLeg.formattedDistance,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF1A73E8),
+                              ),
                             ),
-                          ),
-                          const Text(' • ', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
-                          Text(
-                            activeLeg.formattedDuration,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF059669),
+                            const Text(' • ', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
+                            Text(
+                              activeLeg.formattedDuration,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF059669),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       )
                     else
                       Text(
@@ -211,13 +214,19 @@ class RouteInfoPanel extends StatelessWidget {
             children: [
               const Icon(Icons.route_outlined, size: 13, color: AirbnbTheme.grey),
               const SizedBox(width: 4),
-              Text(
-                'Today: $remainingStops of ${plan!.totalStops} stops left',
-                style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey, fontWeight: FontWeight.w600),
+              Expanded(
+                child: Text(
+                  'Today: $remainingStops of ${plan!.totalStops} stops left',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey, fontWeight: FontWeight.w600),
+                ),
               ),
-              const Spacer(),
+              const SizedBox(width: 6),
               Text(
                 '${plan!.formattedRemainingDistance} • ${plan!.formattedRemainingDuration}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 11, color: AirbnbTheme.dark, fontWeight: FontWeight.w700),
               ),
             ],

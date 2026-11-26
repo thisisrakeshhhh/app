@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../../features/sales/routing/beat_road_geometry_service.dart';
 import '../../features/sales/routing/external_navigation_service.dart';
 import '../../features/sales/routing/route_deviation_detector.dart';
 import '../../features/sales/routing/route_engine_service.dart';
@@ -15,6 +16,8 @@ import '../../models/models.dart';
 import '../../services/api_service.dart';
 import '../../theme/airbnb_theme.dart';
 import '../views/add_shop_sheet.dart';
+import '../views/map_pin_picker_dialog.dart';
+import '../views/sales_route_map_view.dart';
 
 enum SalesAnalyticsTimeframe {
   today('timeframe_today'),
@@ -50,9 +53,34 @@ class SalesDashboard extends StatefulWidget {
 class _SalesDashboardState extends State<SalesDashboard> {
   SalesAnalyticsTimeframe _selectedTimeframe = SalesAnalyticsTimeframe.today;
   int _selectedStopIndex = 0;
+  String _selectedRouteId = 'all';
+
+  List<Map<String, dynamic>> get _currentBeatRoutes => widget.api.getDynamicBeatRoutes();
+
+  void _selectBeatRoute(String routeId) {
+    setState(() {
+      _selectedRouteId = routeId;
+      _selectedStopIndex = 0;
+    });
+
+    final targetShops = widget.api.getShopsForBeatRoute(routeId);
+    final located = targetShops.where((s) => s.latitude != null && s.longitude != null).toList();
+    if (located.isNotEmpty) {
+      _fitRouteBounds(located);
+    }
+    _computeBeatRoute();
+    if (routeId != 'all' && located.length >= 2) {
+      BeatRoadGeometryService.refreshRoadGeometry(routeId, located).then((updated) {
+        if (mounted && updated != null && updated.isNotEmpty) {
+          setState(() {});
+        }
+      });
+    }
+  }
   MapType _mapType = MapType.normal;
   GoogleMapController? _googleMapController;
   Timer? _stopwatchTimer;
+  BitmapDescriptor? _repMarkerIcon;
   BitmapDescriptor? _godownMarkerIcon;
   final SalesMapMarkerCache _markerCache = SalesMapMarkerCache();
   final RouteEngineService _routeEngine = RouteEngineService();
@@ -64,9 +92,25 @@ class _SalesDashboardState extends State<SalesDashboard> {
   bool _isMapFullscreen = false;
   StreamSubscription<Position>? _positionSubscription;
 
+  String? _lastTrackedTerritory;
+
+  void _onApiChanged() {
+    if (!mounted) return;
+    if (_lastTrackedTerritory != widget.api.activeTerritory) {
+      _lastTrackedTerritory = widget.api.activeTerritory;
+      _selectedRouteId = 'all';
+      _computeBeatRoute();
+      final shops = widget.api.dynamicRoadRouteShops;
+      final located = shops.where((s) => s.latitude != null && s.longitude != null).toList();
+      _fitRouteBounds(located);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    _lastTrackedTerritory = widget.api.activeTerritory;
+    widget.api.addListener(_onApiChanged);
     _initCurrentLocationIcon();
     _initRealPhoneLocation();
     _computeBeatRoute();
@@ -91,12 +135,15 @@ class _SalesDashboardState extends State<SalesDashboard> {
 
       Position? position;
       try {
-        position = await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(
-            accuracy: LocationAccuracy.high,
-            timeLimit: Duration(seconds: 4),
-          ),
-        );
+        position = await Geolocator.getLastKnownPosition();
+        if (position == null) {
+          position = await Geolocator.getCurrentPosition(
+            locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.high,
+              timeLimit: Duration(seconds: 4),
+            ),
+          );
+        }
       } catch (_) {}
 
       if (position != null && mounted) {
@@ -107,15 +154,9 @@ class _SalesDashboardState extends State<SalesDashboard> {
         }
         widget.api.updateRepLocation(position.latitude, position.longitude);
         _computeBeatRoute();
-        if (position.latitude < 28.5) {
-          _googleMapController?.animateCamera(
-            CameraUpdate.newLatLngZoom(LatLng(position.latitude, position.longitude), 15.0),
-          );
-        } else {
-          final shops = widget.api.dynamicRoadRouteShops;
-          final located = shops.where((s) => s.latitude != null && s.longitude != null).toList();
-          _fitRouteBounds(located);
-        }
+        final shops = widget.api.dynamicRoadRouteShops;
+        final located = shops.where((s) => s.latitude != null && s.longitude != null).toList();
+        _fitRouteBounds(located);
       }
 
       _positionSubscription = Geolocator.getPositionStream(
@@ -130,8 +171,16 @@ class _SalesDashboardState extends State<SalesDashboard> {
             _repHeading = reliableHeading;
             _initCurrentLocationIcon();
           }
+          final oldTerritory = widget.api.activeTerritory;
           widget.api.updateRepLocation(pos.latitude, pos.longitude);
-          _handleGpsMovementAndDeviation(pos);
+          if (oldTerritory != widget.api.activeTerritory) {
+            _computeBeatRoute();
+            final shops = widget.api.dynamicRoadRouteShops;
+            final located = shops.where((s) => s.latitude != null && s.longitude != null).toList();
+            _fitRouteBounds(located);
+          } else {
+            _handleGpsMovementAndDeviation(pos);
+          }
         }
       });
     } catch (_) {}
@@ -139,17 +188,24 @@ class _SalesDashboardState extends State<SalesDashboard> {
 
   /// Calculates or refreshes the full sequential road route across the assigned beat.
   Future<void> _computeBeatRoute() async {
-    if (_isRouteEngineCalculating || !mounted) return;
+    if (!mounted) return;
     setState(() => _isRouteEngineCalculating = true);
 
     try {
       final repPos = LatLng(widget.api.currentRepLat, widget.api.currentRepLng);
-      final assigned = widget.api.assignedRouteShops;
+      final assigned = _selectedRouteId == 'all'
+          ? widget.api.assignedRouteShops
+          : widget.api.getShopsForBeatRoute(_selectedRouteId);
+      final currentBeat = _currentBeatRoutes.firstWhere(
+        (b) => b['id'] == _selectedRouteId,
+        orElse: () => _currentBeatRoutes.first,
+      );
+      final beatName = _selectedRouteId == 'all' ? 'All Beat Territories' : (currentBeat['name'] as String);
       final plan = await _routeEngine.buildBeatRoute(
         repPosition: repPos,
         assignedShops: assigned,
-        beatId: widget.api.activeTerritory,
-        beatName: widget.api.activeTerritoryName,
+        beatId: _selectedRouteId,
+        beatName: beatName,
         godown: _activeGodownHub(),
       );
       if (mounted) {
@@ -194,7 +250,9 @@ class _SalesDashboardState extends State<SalesDashboard> {
 
   /// Launches Google Maps turn-by-turn navigation directly to the next pending stop.
   Future<void> _launchNextShopNavigation() async {
-    final assigned = widget.api.assignedRouteShops;
+    final assigned = _selectedRouteId == 'all'
+        ? widget.api.assignedRouteShops
+        : widget.api.getShopsForBeatRoute(_selectedRouteId);
     final nextIdx = _findNextPendingIndex(assigned);
     if (nextIdx == null || nextIdx >= assigned.length) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -237,9 +295,11 @@ class _SalesDashboardState extends State<SalesDashboard> {
   Future<void> _initCurrentLocationIcon() async {
     try {
       final godownIcon = await _markerCache.getGodownMarker();
+      final repIcon = await _markerCache.getRepBlueDot(withHeadingCone: true);
       if (mounted) {
         setState(() {
           _godownMarkerIcon = godownIcon;
+          _repMarkerIcon = repIcon;
         });
       }
     } catch (_) {}
@@ -247,17 +307,19 @@ class _SalesDashboardState extends State<SalesDashboard> {
 
   @override
   void dispose() {
+    widget.api.removeListener(_onApiChanged);
     _positionSubscription?.cancel();
     _stopwatchTimer?.cancel();
     _googleMapController?.dispose();
     super.dispose();
   }
 
-  void _openAddShopSheet() async {
+  void _openAddShopSheet([String? targetRouteId]) async {
+    final routeIdToUse = targetRouteId ?? (_selectedRouteId != 'all' ? _selectedRouteId : 'route_sardarpura_02');
     final newShop = await AddShopSheet.show(
       context,
       api: widget.api,
-      defaultRouteId: 'route_sojati_01',
+      defaultRouteId: routeIdToUse,
     );
     if (newShop != null) {
       widget.api.addShopToTodayBeat(newShop.id);
@@ -270,6 +332,125 @@ class _SalesDashboardState extends State<SalesDashboard> {
         _computeBeatRoute();
         final located = widget.api.dynamicRoadRouteShops.where((s) => s.latitude != null && s.longitude != null).toList();
         _fitRouteBounds(located);
+      }
+    }
+  }
+
+  void _openAddShopForRoute(String routeId) async {
+    final beat = _currentBeatRoutes.firstWhere(
+      (b) => b['id'] == routeId,
+      orElse: () => _currentBeatRoutes.first,
+    );
+
+    // Option 1 Bottom Sheet: Add new shop or pick existing shop from map
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(4)),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: (beat['color'] as Color).withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(beat['icon'] as IconData, color: beat['color'] as Color, size: 20),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Add Shop to ${beat['name']}',
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AirbnbTheme.dark),
+                      ),
+                      Text(
+                        '${beat['code']} • Select how to add',
+                        style: const TextStyle(fontSize: 11.5, color: AirbnbTheme.grey, fontWeight: FontWeight.w500),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            ListTile(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(color: Colors.grey.shade200),
+              ),
+              leading: const CircleAvatar(
+                backgroundColor: Color(0xFFE11D48),
+                child: Icon(Icons.add_location_alt_rounded, color: Colors.white, size: 18),
+              ),
+              title: const Text('Drop Pin & Add New Shop', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+              subtitle: const Text('Create shop with map pin (Existing shops visible)', style: TextStyle(fontSize: 11)),
+              trailing: const Icon(Icons.chevron_right, size: 18),
+              onTap: () => Navigator.pop(ctx, 'NEW_SHOP'),
+            ),
+            const SizedBox(height: 10),
+            ListTile(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(color: Colors.grey.shade200),
+              ),
+              leading: const CircleAvatar(
+                backgroundColor: Color(0xFF0284C7),
+                child: Icon(Icons.touch_app_rounded, color: Colors.white, size: 18),
+              ),
+              title: const Text('Pick Existing Shop from Map', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+              subtitle: const Text('Tap any shop on map to reassign to this beat', style: TextStyle(fontSize: 11)),
+              trailing: const Icon(Icons.chevron_right, size: 18),
+              onTap: () => Navigator.pop(ctx, 'PICK_EXISTING'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (!mounted) return;
+
+    if (choice == 'NEW_SHOP') {
+      _openAddShopSheet(routeId);
+    } else if (choice == 'PICK_EXISTING') {
+      final targetShops = widget.api.retailers;
+      final result = await MapPinPickerDialog.show(
+        context,
+        existingShops: targetShops,
+        targetRouteName: beat['name'] as String,
+      );
+      if (result != null && result.selectedExistingShop != null && mounted) {
+        await widget.api.assignShopToRoute(
+          shopId: result.selectedExistingShop!.id,
+          routeId: routeId,
+        );
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('✓ Shop "${result.selectedExistingShop!.name}" assigned to ${beat['name']}!'),
+            backgroundColor: const Color(0xFF059669),
+          ),
+        );
       }
     }
   }
@@ -430,7 +611,10 @@ class _SalesDashboardState extends State<SalesDashboard> {
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
     final retailers = widget.api.retailers;
-    final assignedShops = widget.api.dynamicRoadRouteShops;
+    final allAssignedShops = widget.api.dynamicRoadRouteShops;
+    final assignedShops = _selectedRouteId == 'all'
+        ? allAssignedShops
+        : widget.api.getShopsForBeatRoute(_selectedRouteId);
     final visitedCount = retailers.where((r) => r.visitedToday || r.isCheckedIn).length;
     final activeShop = retailers.cast<RetailerShop?>().firstWhere(
           (r) => r?.isCheckedIn == true,
@@ -495,6 +679,9 @@ class _SalesDashboardState extends State<SalesDashboard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // 0. MULTI-ROUTE TERRITORY BEAT SELECTOR BAR
+          _buildRouteSelectorBar(allAssignedShops),
+
           // 1. EMBEDDED INTERACTIVE ROUTE MAP (Directly below navbar)
           _buildInteractiveMap(locatedShops, selectedShop, activeShop, strings),
 
@@ -521,14 +708,19 @@ class _SalesDashboardState extends State<SalesDashboard> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                strings.t('performance_on_phone'),
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: AirbnbTheme.dark,
+              Expanded(
+                child: Text(
+                  strings.t('performance_on_phone'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: AirbnbTheme.dark,
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               Text(
                 strings.t(_selectedTimeframe.key),
                 style: const TextStyle(
@@ -699,16 +891,23 @@ class _SalesDashboardState extends State<SalesDashboard> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        children: const [
-                          Icon(Icons.inventory_2_outlined, color: AirbnbTheme.jodhpurBlue, size: 18),
-                          SizedBox(width: 8),
-                          Text(
-                            'Live Inventory Availability',
-                            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: AirbnbTheme.dark),
-                          ),
-                        ],
+                      Expanded(
+                        child: Row(
+                          children: const [
+                            Icon(Icons.inventory_2_outlined, color: AirbnbTheme.jodhpurBlue, size: 18),
+                            SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Live Inventory Availability',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: AirbnbTheme.dark),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
+                      const SizedBox(width: 8),
                       InkWell(
                         onTap: () => widget.onNavigateTab(3),
                         borderRadius: BorderRadius.circular(6),
@@ -754,7 +953,14 @@ class _SalesDashboardState extends State<SalesDashboard> {
                                   children: const [
                                     Icon(Icons.warehouse_outlined, size: 13, color: Color(0xFF166534)),
                                     SizedBox(width: 4),
-                                    Text('Central Godown', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF166534))),
+                                    Expanded(
+                                      child: Text(
+                                        'Central Godown',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF166534)),
+                                      ),
+                                    ),
                                   ],
                                 ),
                                 const SizedBox(height: 3),
@@ -790,7 +996,14 @@ class _SalesDashboardState extends State<SalesDashboard> {
                                   children: const [
                                     Icon(Icons.local_shipping_outlined, size: 13, color: Color(0xFF1E40AF)),
                                     SizedBox(width: 4),
-                                    Text('Delivery Truck/Van', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF1E40AF))),
+                                    Expanded(
+                                      child: Text(
+                                        'Delivery Van',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF1E40AF)),
+                                      ),
+                                    ),
                                   ],
                                 ),
                                 const SizedBox(height: 3),
@@ -860,13 +1073,17 @@ class _SalesDashboardState extends State<SalesDashboard> {
                         children: [
                           Row(
                             children: [
-                              Text(
-                                activeShop != null ? strings.t('active_visit') : strings.t('next_scheduled_visit'),
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 0.6,
-                                  color: activeShop != null ? AirbnbTheme.coral : AirbnbTheme.grey,
+                              Flexible(
+                                child: Text(
+                                  activeShop != null ? strings.t('active_visit') : strings.t('next_scheduled_visit'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.6,
+                                    color: activeShop != null ? AirbnbTheme.coral : AirbnbTheme.grey,
+                                  ),
                                 ),
                               ),
                               if (activeShop != null) ...[
@@ -1022,14 +1239,19 @@ class _SalesDashboardState extends State<SalesDashboard> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Recent Orders Booked',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: AirbnbTheme.dark,
+              const Expanded(
+                child: Text(
+                  'Recent Orders Booked',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: AirbnbTheme.dark,
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               if (todayOrders.isNotEmpty)
                 GestureDetector(
                   onTap: () => widget.onNavigateTab(1),
@@ -1209,10 +1431,15 @@ class _SalesDashboardState extends State<SalesDashboard> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  title,
-                  style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey, fontWeight: FontWeight.w600),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey, fontWeight: FontWeight.w600),
+                  ),
                 ),
+                const SizedBox(width: 4),
                 Icon(icon, color: color, size: 18),
               ],
             ),
@@ -1272,121 +1499,382 @@ class _SalesDashboardState extends State<SalesDashboard> {
 
 
   List<LatLng> _buildRoadSegment(LatLng from, LatLng to) {
-    final points = <LatLng>[from];
+    return [from, to];
+  }
 
-    // Check if points are in Jodhpur territory (lat < 28.5)
-    final bool isJodhpur = from.latitude < 28.5 && to.latitude < 28.5;
+  Widget _buildRouteSelectorBar(List<RetailerShop> allAssignedShops) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        child: Row(
+          children: [
+            if (_selectedRouteId != 'all') ...[
+              InkWell(
+                onTap: () => _selectBeatRoute('all'),
+                borderRadius: BorderRadius.circular(20),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: const Color(0xFFCBD5E1)),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.close_rounded, size: 12, color: Color(0xFF475569)),
+                      SizedBox(width: 4),
+                      Text(
+                        'All Beats',
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF1E293B)),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+            ],
+            ..._currentBeatRoutes.map((beat) {
+              final id = beat['id'] as String;
+              if (id == 'all' && _selectedRouteId != 'all') {
+                return const SizedBox.shrink();
+              }
+              final name = beat['name'] as String;
+              final color = beat['color'] as Color;
+              final isSel = _selectedRouteId == id;
+              final count = id == 'all'
+                  ? allAssignedShops.length
+                  : allAssignedShops.where((s) => widget.api.resolveBeatRouteId(s) == id).length;
 
-    if (isJodhpur) {
-      final bool fromSardarpura = from.latitude < 26.2860;
-      final bool toSardarpura = to.latitude < 26.2860;
+              return Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: InkWell(
+                  onTap: () => _selectBeatRoute(id),
+                  borderRadius: BorderRadius.circular(20),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: isSel ? color : Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: isSel ? color : const Color(0xFFE2E8F0),
+                        width: isSel ? 1.4 : 1.0,
+                      ),
+                      boxShadow: [
+                        if (isSel)
+                          BoxShadow(
+                            color: color.withValues(alpha: 0.28),
+                            blurRadius: 5,
+                            offset: const Offset(0, 2),
+                          ),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: isSel ? Colors.white : color,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          name,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: isSel ? FontWeight.w800 : FontWeight.w600,
+                            color: isSel ? Colors.white : const Color(0xFF334155),
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: isSel
+                                ? Colors.white.withValues(alpha: 0.25)
+                                : const Color(0xFFF1F5F9),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            '$count',
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              color: isSel ? Colors.white : const Color(0xFF64748B),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }),
+            if (_selectedRouteId != 'all') ...[
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: InkWell(
+                  onTap: () => _openAddShopForRoute(_selectedRouteId),
+                  borderRadius: BorderRadius.circular(20),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: AirbnbTheme.coral.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: AirbnbTheme.coral.withValues(alpha: 0.35)),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.add_location_alt_rounded, size: 12, color: AirbnbTheme.coral),
+                        SizedBox(width: 4),
+                        Text(
+                          '+ Add Shop',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AirbnbTheme.coral),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 
-      if (fromSardarpura && toSardarpura) {
-        // Sardarpura internal grid (via B/C Road intersections)
-        points.add(LatLng(from.latitude, to.longitude));
-      } else if (!fromSardarpura && !toSardarpura) {
-        // Old City Bazaar / Nai Sadak / Sojati Gate corridor
-        points.add(LatLng(to.latitude, from.longitude));
-      } else {
-        // Arterial corridor connecting Sardarpura and Nai Sadak (via Sojati Gate junction)
-        const sojatiGateJunction = LatLng(26.2890, 73.0190);
-        points.add(LatLng(from.latitude, sojatiGateJunction.longitude));
-        points.add(sojatiGateJunction);
-        points.add(LatLng(to.latitude, sojatiGateJunction.longitude));
-      }
-    } else {
-      // Chandigarh & Mohali territory (lat >= 28.5)
-      final bool fromChandigarh = from.latitude >= 30.7100;
-      final bool toChandigarh = to.latitude >= 30.7100;
+  void _showMapRoutePicker(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) {
+        final allShops = widget.api.dynamicRoadRouteShops;
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.alt_route_rounded, color: AirbnbTheme.jodhpurBlue, size: 22),
+                        SizedBox(width: 8),
+                        Text('Select Sales Route', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                      ],
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close, size: 20),
+                      onPressed: () => Navigator.pop(ctx),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Select a route to focus on its map line and work exclusively on its stops:',
+                  style: TextStyle(fontSize: 12, color: AirbnbTheme.grey),
+                ),
+                const SizedBox(height: 12),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: _currentBeatRoutes.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (c, i) {
+                      final beat = _currentBeatRoutes[i];
+                      final id = beat['id'] as String;
+                      final name = beat['name'] as String;
+                      final color = beat['color'] as Color;
+                      final isSel = _selectedRouteId == id;
+                      final count = id == 'all'
+                          ? allShops.length
+                          : allShops.where((s) => widget.api.resolveBeatRouteId(s) == id).length;
 
-      if (fromChandigarh && toChandigarh) {
-        // Chandigarh sector grid routing (via sector dividing road & roundabout)
-        points.add(LatLng(from.latitude, to.longitude));
-      } else if (!fromChandigarh && !toChandigarh) {
-        // Mohali SAS Nagar phase grid routing
-        points.add(LatLng(to.latitude, from.longitude));
-      } else {
-        // Chandigarh-Mohali Border arterial (via Sector 43 / Phase 3B2 Border Chowk)
-        const borderChowk = LatLng(30.7090, 76.7370);
-        points.add(LatLng(from.latitude, borderChowk.longitude));
-        points.add(borderChowk);
-        points.add(LatLng(to.latitude, borderChowk.longitude));
-      }
-    }
-
-    points.add(to);
-    return points;
+                      return ListTile(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        leading: CircleAvatar(
+                          radius: 14,
+                          backgroundColor: color.withValues(alpha: 0.15),
+                          child: Container(
+                            width: 10,
+                            height: 10,
+                            decoration: BoxDecoration(
+                              color: color,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                        title: Text(
+                          name,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: isSel ? FontWeight.w800 : FontWeight.w600,
+                            color: isSel ? color : AirbnbTheme.dark,
+                          ),
+                        ),
+                        subtitle: Text('$count assigned shops • Tap to work here'),
+                        trailing: isSel
+                            ? Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: color,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: const Text(
+                                  'Active',
+                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white),
+                                ),
+                              )
+                            : const Icon(Icons.chevron_right, size: 18, color: AirbnbTheme.grey),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          _selectBeatRoute(id);
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   Set<Polyline> _buildColorCodedRoutePolylines(List<RetailerShop> shops) {
     final polylines = <Polyline>{};
-    if (shops.isEmpty) return polylines;
+    final allShops = widget.api.dynamicRoadRouteShops;
 
-    // If RouteEngine has calculated real road geometry, render real road polylines
-    if (_currentRoutePlan != null && _currentRoutePlan!.legs.isNotEmpty) {
+    // Multi-Route: Plot every beat territory route line across the city
+    for (final beat in _currentBeatRoutes) {
+      final beatId = beat['id'] as String;
+      if (beatId == 'all') continue;
+      final beatColor = beat['color'] as Color;
+      final isSelected = _selectedRouteId == beatId;
+
+      // When a route is selected, the sales person works ONLY on that route
+      if (_selectedRouteId != 'all' && !isSelected) continue;
+
+      final routeShops = allShops.where((s) => widget.api.resolveBeatRouteId(s) == beatId && s.latitude != null && s.longitude != null).toList();
+
+      // Real physical road-following geometry (OSRM driving curve)
+      var points = BeatRoadGeometryService.getRoadPoints(beatId, routeShops);
+      if (points.isEmpty && routeShops.isNotEmpty) {
+        // Fallback: connect godown to shop if baseline geometry not yet cached
+        final godown = _activeGodownHub();
+        if (godown != null && godown.latitude != null && godown.longitude != null) {
+          points = [
+            LatLng(godown.latitude!, godown.longitude!),
+            LatLng(routeShops.first.latitude!, routeShops.first.longitude!),
+          ];
+        } else {
+          points = routeShops.map((s) => LatLng(s.latitude!, s.longitude!)).toList();
+        }
+      }
+      if (points.isEmpty) continue;
+
+      // 1. Wide touch target (38px) with subtle alpha so touch engine reliably catches taps
+      polylines.add(
+        Polyline(
+          polylineId: PolylineId('tap_target_$beatId'),
+          points: points,
+          color: beatColor.withValues(alpha: 0.01),
+          width: 38,
+          zIndex: isSelected ? 12 : 6,
+          consumeTapEvents: true,
+          onTap: () => _selectBeatRoute(beatId),
+        ),
+      );
+
+      // 2. Visible crisp road polyline
+      polylines.add(
+        Polyline(
+          polylineId: PolylineId('beat_route_$beatId'),
+          points: points,
+          color: beatColor,
+          width: isSelected ? 7 : 5,
+          zIndex: isSelected ? 10 : 4,
+          consumeTapEvents: true,
+          onTap: () => _selectBeatRoute(beatId),
+          jointType: JointType.round,
+          startCap: Cap.roundCap,
+          endCap: Cap.roundCap,
+        ),
+      );
+    }
+
+    // Live Salesperson Turn-by-Turn Guidance Line:
+    // Connects the salesperson's live GPS location to their target next shop stop
+    final targetShops = shops.where((s) => s.latitude != null && s.longitude != null).toList();
+    if (targetShops.isNotEmpty) {
+      final nextPending = targetShops.firstWhere(
+        (s) => !s.visitedToday && !s.isCheckedIn,
+        orElse: () => targetShops.first,
+      );
+      final activeLeg = _currentRoutePlan?.activeLeg;
+      final pointsToUse = (activeLeg != null && activeLeg.geometry.isNotEmpty)
+          ? activeLeg.geometry
+          : [
+              LatLng(widget.api.currentRepLat, widget.api.currentRepLng),
+              LatLng(nextPending.latitude!, nextPending.longitude!),
+            ];
+
+      final activeRouteId = _selectedRouteId != 'all'
+          ? _selectedRouteId
+          : widget.api.resolveBeatRouteId(nextPending);
+      final activeRouteColor = BeatRouteColors.getColor(activeRouteId);
+
+      polylines.add(
+        Polyline(
+          polylineId: const PolylineId('sales_rep_live_guidance_line'),
+          points: pointsToUse,
+          color: activeRouteColor, // Exact same signature color as the route
+          width: 6,
+          patterns: activeLeg?.isRoadFollowing == true ? [] : [PatternItem.dash(18), PatternItem.gap(9)],
+          zIndex: 25,
+          jointType: JointType.round,
+          startCap: Cap.roundCap,
+          endCap: Cap.roundCap,
+        ),
+      );
+    }
+
+    // When a specific route is selected and Engine plan is ready, overlay active navigation path
+    // Only overlay legs that follow real roads (avoiding straight chords across blocks)
+    if (_selectedRouteId != 'all' && _currentRoutePlan != null && _currentRoutePlan!.legs.isNotEmpty) {
+      final activeRouteColor = BeatRouteColors.getColor(_selectedRouteId);
       final legs = _currentRoutePlan!.legs;
       for (int i = 0; i < legs.length; i++) {
         final leg = legs[i];
         final isFirstActive = i == 0;
         final isApprox = leg.isApproximate;
-
+        if (isApprox) continue; // Skip straight-line approximations so road geometry remains pristine
         polylines.add(
           Polyline(
             polylineId: PolylineId('engine_leg_${i}_${leg.destinationId}'),
             points: leg.geometry,
-            color: isFirstActive
-                ? const Color(0xFF1A73E8) // Prominent Blue for Active Navigation Leg
-                : const Color(0xFFE53935), // Red for pending beat legs
+            color: activeRouteColor, // Exact same signature color as the route
             width: isFirstActive ? 6 : 4,
-            patterns: isApprox ? [PatternItem.dash(16), PatternItem.gap(10)] : const [],
+            zIndex: 15,
             jointType: JointType.round,
             startCap: Cap.roundCap,
             endCap: Cap.roundCap,
           ),
         );
       }
-      return polylines;
-    }
-
-    // Fallback: Grid-based road corridor lines from Phase 2
-    final firstLocated = shops.where((s) => s.latitude != null && s.longitude != null).firstOrNull;
-    if (firstLocated == null) return polylines;
-
-    final repLat = widget.api.currentRepLat;
-    final repLng = widget.api.currentRepLng;
-    final distToFirst = ApiService.calculateDistanceMeters(repLat, repLng, firstLocated.latitude!, firstLocated.longitude!);
-
-    LatLng prevPoint;
-    int startIndex = 0;
-    if (distToFirst < 35000) {
-      prevPoint = LatLng(repLat, repLng);
-      startIndex = 0;
-    } else {
-      prevPoint = LatLng(firstLocated.latitude!, firstLocated.longitude!);
-      startIndex = 1;
-    }
-
-    for (int i = startIndex; i < shops.length; i++) {
-      final s = shops[i];
-      if (s.latitude == null || s.longitude == null) continue;
-      final currentTarget = LatLng(s.latitude!, s.longitude!);
-
-      final roadPoints = _buildRoadSegment(prevPoint, currentTarget);
-      final bool isVisitedOrChecked = s.visitedToday || s.isCheckedIn;
-
-      polylines.add(
-        Polyline(
-          polylineId: PolylineId('segment_${i}_${s.id}'),
-          points: roadPoints,
-          color: isVisitedOrChecked ? const Color(0xFF00B894) : const Color(0xFFE53935),
-          width: 5,
-          jointType: JointType.round,
-          startCap: Cap.roundCap,
-          endCap: Cap.roundCap,
-        ),
-      );
-
-      prevPoint = currentTarget;
     }
 
     return polylines;
@@ -1395,10 +1883,10 @@ class _SalesDashboardState extends State<SalesDashboard> {
   void _fitRouteBounds(List<RetailerShop> locatedShops) {
     if (_googleMapController == null) return;
     if (locatedShops.isEmpty) {
-      const defaultLat = 26.2850;
-      const defaultLng = 73.0180;
+      final defaultLat = widget.api.activeTerritory == 'chandigarh' ? 30.7300 : 26.2850;
+      final defaultLng = widget.api.activeTerritory == 'chandigarh' ? 76.7800 : 73.0180;
       _googleMapController?.animateCamera(
-        CameraUpdate.newLatLngZoom(const LatLng(defaultLat, defaultLng), 14.5),
+        CameraUpdate.newLatLngZoom(LatLng(defaultLat, defaultLng), 14.5),
       );
       return;
     }
@@ -1407,11 +1895,11 @@ class _SalesDashboardState extends State<SalesDashboard> {
       ...locatedShops.map((s) => LatLng(s.latitude!, s.longitude!)),
     ];
 
-    // Only include rep's phone location if it is nearby this city's cluster (< 35km) and in Jodhpur
+    // Include rep's phone location if nearby this territory's cluster (< 50km)
     final repLat = widget.api.currentRepLat;
     final repLng = widget.api.currentRepLng;
-    final isRepNearby = points.any((p) => ApiService.calculateDistanceMeters(repLat, repLng, p.latitude, p.longitude) < 35000);
-    if (isRepNearby && repLat < 28.5) {
+    final isRepNearby = points.any((p) => ApiService.calculateDistanceMeters(repLat, repLng, p.latitude, p.longitude) < 50000);
+    if (isRepNearby) {
       points.add(LatLng(repLat, repLng));
     }
     if (points.isEmpty) return;
@@ -1443,7 +1931,13 @@ class _SalesDashboardState extends State<SalesDashboard> {
           55.0,
         ),
       );
-    } catch (_) {}
+    } catch (_) {
+      final centerLat = (minLat + maxLat) / 2;
+      final centerLng = (minLng + maxLng) / 2;
+      _googleMapController?.animateCamera(
+        CameraUpdate.newLatLngZoom(LatLng(centerLat, centerLng), 14.2),
+      );
+    }
   }
 
   WarehouseHub? _activeGodownHub() {
@@ -1513,6 +2007,49 @@ class _SalesDashboardState extends State<SalesDashboard> {
     );
   }
 
+  String _resolveStaffRouteId(FleetStaffLocation staff) {
+    final target = (staff.currentTarget ?? '').toLowerCase();
+    final vehicle = (staff.vehicleOrBeat ?? '').toLowerCase();
+    final combined = '$target $vehicle';
+    if (combined.contains('sec 17') || combined.contains('sector 17') || combined.contains('sec 22') || combined.contains('sector 22') || combined.contains('chd-sec-01')) {
+      return 'route_chd_mohali_01';
+    }
+    if (combined.contains('sec 35') || combined.contains('sector 35') || combined.contains('sec 43') || combined.contains('sector 43') || combined.contains('chd-sec-02')) {
+      return 'route_chd_sec35_43';
+    }
+    if (combined.contains('mohali') || combined.contains('phase 3b2') || combined.contains('phase 7') || combined.contains('moh-ph-01')) {
+      return 'route_chd_mohali';
+    }
+    if (combined.contains('sardarpura') || combined.contains('jdh-sar-01')) {
+      return 'route_sardarpura_02';
+    }
+    if (combined.contains('nai sadak') || combined.contains('sojati') || combined.contains('jdh-nai-01')) {
+      return 'route_nai_sadak_01';
+    }
+    if (combined.contains('mandore') || combined.contains('jdh-man-01')) {
+      return 'route_mandore_01';
+    }
+    if (combined.contains('paota') || combined.contains('jdh-pao-01')) {
+      return 'route_paota_01';
+    }
+    if (combined.contains('basni') || combined.contains('jdh-bas-01')) {
+      return 'route_basni_01';
+    }
+    if (combined.contains('ratanada') || combined.contains('jdh-rat-01')) {
+      return 'route_ratanada_01';
+    }
+    if (combined.contains('shastri') || combined.contains('jdh-sha-01')) {
+      return 'route_shastri_01';
+    }
+    if (combined.contains('chopasni') || combined.contains('pal') || combined.contains('jdh-pal-01')) {
+      return 'route_chopasni_01';
+    }
+    if (combined.contains('masuria') || combined.contains('jdh-mas-01')) {
+      return 'route_masuria_01';
+    }
+    return _selectedRouteId != 'all' ? _selectedRouteId : 'route_chd_mohali_01';
+  }
+
   Set<Marker> _buildPhase2Markers(
     List<RetailerShop> locatedShops,
     int? nextPendingIndex,
@@ -1526,11 +2063,17 @@ class _SalesDashboardState extends State<SalesDashboard> {
         checkedInSet.add(i);
       }
     }
+    final activeBeat = _selectedRouteId != 'all'
+        ? _currentBeatRoutes.firstWhere((b) => b['id'] == _selectedRouteId, orElse: () => _currentBeatRoutes.first)
+        : null;
+    final activeRouteColor = activeBeat != null ? (activeBeat['color'] as Color) : null;
+
     _markerCache.prewarmShopMarkers(
       count: locatedShops.length,
       visitedIndices: visitedSet,
       checkedInIndices: checkedInSet,
       nextPendingIndex: nextPendingIndex,
+      baseRouteColor: activeRouteColor,
       onUpdated: () {
         if (mounted) setState(() {});
       },
@@ -1538,7 +2081,53 @@ class _SalesDashboardState extends State<SalesDashboard> {
 
     final markers = <Marker>{};
 
-    // 2. Starting Godown / Warehouse Marker
+    // 1. Live Sales Representative GPS Location Marker (Always Visible)
+    markers.add(
+      Marker(
+        markerId: const MarkerId('sales_rep_live_location'),
+        position: LatLng(widget.api.currentRepLat, widget.api.currentRepLng),
+        icon: _repMarkerIcon ?? BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+        anchor: const Offset(0.5, 0.5),
+        infoWindow: InfoWindow(
+          title: '🚶 You (Rajesh Bhati - Sales Rep)',
+          snippet: 'Live GPS • Active Territory: ${_selectedRouteId == 'all' ? 'All Territories' : _currentBeatRoutes.firstWhere((b) => b['id'] == _selectedRouteId, orElse: () => _currentBeatRoutes.first)['name']}',
+        ),
+        zIndexInt: 100, // Top priority above all shop pins
+      ),
+    );
+
+    // 2. Live Delivery Fleet Personnel Markers (Unified to Route Signature Color)
+    for (final staff in widget.api.liveFleetStaff.where((s) => s.role == 'DELIVERY')) {
+      final staffBeatId = _resolveStaffRouteId(staff);
+      // When a specific beat route is selected, only show delivery staff delivering on this route
+      if (_selectedRouteId != 'all' && staffBeatId != _selectedRouteId) {
+        continue;
+      }
+      final routeColor = BeatRouteColors.getColor(staffBeatId);
+      final routeHue = BeatRouteColors.getHue(staffBeatId);
+      final vanIcon = _markerCache.getCached('van_${routeColor.value.toRadixString(16)}');
+      if (vanIcon == null) {
+        _markerCache.getDeliveryVanMarker(routeColor).then((_) {
+          if (mounted) setState(() {});
+        });
+      }
+
+      markers.add(
+        Marker(
+          markerId: MarkerId('delivery_staff_${staff.id}'),
+          position: LatLng(staff.latitude, staff.longitude),
+          icon: vanIcon ?? BitmapDescriptor.defaultMarkerWithHue(routeHue),
+          anchor: const Offset(0.5, 0.5),
+          infoWindow: InfoWindow(
+            title: '🚚 ${staff.name} (Delivery Van)',
+            snippet: '${staff.vehicleOrBeat} • Status: ${staff.status}',
+          ),
+          zIndexInt: 85,
+        ),
+      );
+    }
+
+    // 3. Starting Godown / Warehouse Marker
     final godown = _activeGodownHub();
     if (godown != null && godown.latitude != null && godown.longitude != null) {
       markers.add(
@@ -1556,57 +2145,14 @@ class _SalesDashboardState extends State<SalesDashboard> {
       );
     }
 
-    // 3. Lightweight Grid Clustering for large routes (> 25 stops) when zoomed out
-    if (locatedShops.length > 25 && _currentZoom < 13.0) {
-      const double gridDeg = 0.012;
-      final buckets = <String, List<int>>{};
-      for (int i = 0; i < locatedShops.length; i++) {
-        final s = locatedShops[i];
-        final gx = (s.latitude! / gridDeg).floor();
-        final gy = (s.longitude! / gridDeg).floor();
-        buckets.putIfAbsent('${gx}_$gy', () => []).add(i);
-      }
-      for (final entry in buckets.entries) {
-        final indices = entry.value;
-        if (indices.length == 1) {
-          markers.add(_buildSingleShopMarker(locatedShops, indices.first, nextPendingIndex));
-        } else {
-          double avgLat = 0;
-          double avgLng = 0;
-          for (final idx in indices) {
-            avgLat += locatedShops[idx].latitude!;
-            avgLng += locatedShops[idx].longitude!;
-          }
-          avgLat /= indices.length;
-          avgLng /= indices.length;
-          final clusterIcon = _markerCache.getCached('cluster_${indices.length}');
-          if (clusterIcon == null) {
-            _markerCache.getClusterMarker(indices.length).then((_) {
-              if (mounted) setState(() {});
-            });
-          }
-          markers.add(
-            Marker(
-              markerId: MarkerId('cluster_${entry.key}'),
-              position: LatLng(avgLat, avgLng),
-              icon: clusterIcon ?? BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueBlue),
-              infoWindow: InfoWindow(
-                title: '${indices.length} Shops in Area',
-                snippet: 'Tap to zoom in',
-              ),
-              onTap: () {
-                _googleMapController?.animateCamera(
-                  CameraUpdate.newLatLngZoom(LatLng(avgLat, avgLng), 14.5),
-                );
-              },
-            ),
-          );
-        }
-      }
+    // 3. In "All Beats" overview mode: Clean map with road lines ONLY!
+    // All location pin icons (purple, blue, red etc.) and shop markers are removed for a completely clean road view.
+    // Tapping on any road line selects that route and reveals its shops.
+    if (_selectedRouteId == 'all') {
       return markers;
     }
 
-    // 4. Numbered Shop Markers (Visited=Green, Next Pending=Bright Amber, Pending=Red)
+    // 4. When a specific route is selected: Draw full numbered shop markers with status & numbers!
     for (int i = 0; i < locatedShops.length; i++) {
       markers.add(_buildSingleShopMarker(locatedShops, i, nextPendingIndex));
     }
@@ -1625,18 +2171,19 @@ class _SalesDashboardState extends State<SalesDashboard> {
     final isNext = !isVisited && !isCheckedIn && nextPendingIndex == idx;
     final stopNum = idx + 1;
 
+    final shopBeatId = _selectedRouteId != 'all' ? _selectedRouteId : widget.api.resolveBeatRouteId(s);
+    final routeHue = BeatRouteColors.getHue(shopBeatId);
+    final routeColor = BeatRouteColors.getColor(shopBeatId);
+
     final key = SalesMapMarkerCache.shopKey(
       stopNum,
       isVisited: isVisited,
       isCheckedIn: isCheckedIn,
       isNext: isNext,
+      colorHex: routeColor.value.toRadixString(16),
     );
     final cachedIcon = _markerCache.getCached(key);
-    final fallbackHue = isVisited
-        ? BitmapDescriptor.hueGreen
-        : (isCheckedIn
-            ? BitmapDescriptor.hueCyan
-            : (isNext ? BitmapDescriptor.hueOrange : BitmapDescriptor.hueRed));
+    final effectiveIcon = cachedIcon ?? BitmapDescriptor.defaultMarkerWithHue(routeHue);
 
     final distM = ApiService.calculateRoadDistanceMeters(
       widget.api.currentRepLat,
@@ -1649,7 +2196,8 @@ class _SalesDashboardState extends State<SalesDashboard> {
     return Marker(
       markerId: MarkerId(s.id),
       position: LatLng(s.latitude!, s.longitude!),
-      icon: cachedIcon ?? BitmapDescriptor.defaultMarkerWithHue(fallbackHue),
+      icon: effectiveIcon,
+      alpha: isVisited ? 0.65 : 1.0,
       anchor: const Offset(0.5, 0.88),
       zIndexInt: isCheckedIn ? 95 : (isNext ? 90 : (isVisited ? 40 : 60)),
       infoWindow: InfoWindow(
@@ -1663,6 +2211,10 @@ class _SalesDashboardState extends State<SalesDashboard> {
             : (isCheckedIn ? 'Currently Checked In • Active Visit' : (isNext ? 'Next Recommended Stop' : 'Pending Stop')),
       ),
       onTap: () {
+        if (_selectedRouteId == 'all' || _selectedRouteId != shopBeatId) {
+          _selectBeatRoute(shopBeatId);
+          return;
+        }
         setState(() {
           _selectedStopIndex = idx;
         });
@@ -1709,7 +2261,7 @@ class _SalesDashboardState extends State<SalesDashboard> {
                 zoom: 15.0,
               ),
               mapType: _mapType,
-              myLocationEnabled: true,
+              myLocationEnabled: false,
               myLocationButtonEnabled: false,
               zoomControlsEnabled: false,
               onCameraMove: (camPos) {
@@ -1726,7 +2278,7 @@ class _SalesDashboardState extends State<SalesDashboard> {
               },
             ),
 
-          // Top-Right Map Mode Controls (Fullscreen, Satellite)
+          // Top-Right Map Mode Controls (Fullscreen, Satellite, Full Beat Map)
           Positioned(
             top: 10,
             right: 10,
@@ -1734,9 +2286,32 @@ class _SalesDashboardState extends State<SalesDashboard> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 _mapControlButton(
+                  icon: Icons.layers_outlined,
+                  tooltip: 'Full Beat Map',
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (ctx) => SalesRouteMapView(
+                          api: widget.api,
+                          onNavigateTab: widget.onNavigateTab,
+                          initialShowGoogleMaps: true,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(width: 5),
+                _mapControlButton(
                   icon: _isMapFullscreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
                   tooltip: _isMapFullscreen ? 'Exit Fullscreen' : 'Fullscreen Map',
                   onTap: () => setState(() => _isMapFullscreen = !_isMapFullscreen),
+                ),
+                const SizedBox(width: 5),
+                _mapControlButton(
+                  icon: Icons.alt_route_rounded,
+                  tooltip: 'Switch Route',
+                  iconColor: AirbnbTheme.jodhpurBlue,
+                  onTap: () => _showMapRoutePicker(context),
                 ),
                 const SizedBox(width: 5),
                 _mapControlButton(
@@ -1750,9 +2325,74 @@ class _SalesDashboardState extends State<SalesDashboard> {
             ),
           ),
 
+          // Active Beat Route Indicator Badge (Top Left) - Click to Switch Route Directly in Map
+          Positioned(
+            top: 10,
+            left: 10,
+            child: InkWell(
+              onTap: () => _showMapRoutePicker(context),
+              borderRadius: BorderRadius.circular(20),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.95),
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.12),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                  border: Border.all(
+                    color: _selectedRouteId == 'all'
+                        ? AirbnbTheme.border
+                        : (_currentBeatRoutes.firstWhere((b) => b['id'] == _selectedRouteId, orElse: () => _currentBeatRoutes.first)['color'] as Color),
+                    width: 1.5,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: _selectedRouteId == 'all'
+                            ? const Color(0xFF0F172A)
+                            : (_currentBeatRoutes.firstWhere((b) => b['id'] == _selectedRouteId, orElse: () => _currentBeatRoutes.first)['color'] as Color),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      _selectedRouteId == 'all'
+                          ? 'All Routes (${locatedShops.length} stops)'
+                          : '${_currentBeatRoutes.firstWhere((b) => b['id'] == _selectedRouteId, orElse: () => _currentBeatRoutes.first)['name']} (${locatedShops.length})',
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        color: AirbnbTheme.dark,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Icon(Icons.arrow_drop_down, size: 16, color: AirbnbTheme.grey),
+                    if (_selectedRouteId != 'all') ...[
+                      const SizedBox(width: 4),
+                      InkWell(
+                        onTap: () => _selectBeatRoute('all'),
+                        child: const Icon(Icons.close_rounded, size: 14, color: AirbnbTheme.grey),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+
           // Second-Row Top-Left Route Controls (My Location, Focus Next, Recenter, Show All)
           Positioned(
-            top: 42,
+            top: 46,
             left: 10,
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -1833,61 +2473,57 @@ class _SalesDashboardState extends State<SalesDashboard> {
             ),
           ),
 
-          // Route Legend Pill (top left)
+          // Route Legend Pill (bottom left)
           Positioned(
-            top: 10,
+            bottom: 10,
             left: 10,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.95),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AirbnbTheme.border),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.08),
-                    blurRadius: 4,
+            child: Builder(
+              builder: (context) {
+                final routeColor = _selectedRouteId == 'all'
+                    ? const Color(0xFF1A73E8)
+                    : BeatRouteColors.getColor(_selectedRouteId);
+                final visitedCount = locatedShops.where((s) => s.visitedToday).length;
+                final totalCount = locatedShops.length;
+                final routeName = _selectedRouteId == 'all'
+                    ? 'All Routes'
+                    : (_currentBeatRoutes.firstWhere((b) => b['id'] == _selectedRouteId, orElse: () => _currentBeatRoutes.first)['name'] as String);
+                return Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.94),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: routeColor.withValues(alpha: 0.4)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.08),
+                        blurRadius: 4,
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                    decoration: BoxDecoration(
-                      color: AirbnbTheme.coral.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      widget.api.activeTerritoryShortName,
-                      style: const TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, color: AirbnbTheme.coral),
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: routeColor,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        '$routeName ($visitedCount/$totalCount done)',
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                          color: routeColor,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 7),
-                  Container(
-                    width: 7,
-                    height: 7,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF00B894),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  const Text('Visited', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: Color(0xFF00B894))),
-                  const SizedBox(width: 7),
-                  Container(
-                    width: 7,
-                    height: 7,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFE53935),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  const Text('Pending Road', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: Color(0xFFE53935))),
-                ],
-              ),
+                );
+              },
             ),
           ),
 
@@ -2004,36 +2640,165 @@ class _SalesDashboardState extends State<SalesDashboard> {
             ],
           ),
           const SizedBox(height: 12),
-          // Jodhpur Exclusive Beat Indicator
-          Container(
-            key: const ValueKey('territory_pill_jdh'),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              color: AirbnbTheme.coral.withValues(alpha: 0.25),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AirbnbTheme.coral.withValues(alpha: 0.6)),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(
-                  Icons.fort_rounded,
-                  size: 15,
-                  color: Colors.white,
+          // Dynamic Multi-Beat Route Indicator Pill
+          Builder(
+            builder: (ctx) {
+              final activeBeat = _currentBeatRoutes.firstWhere(
+                (b) => b['id'] == _selectedRouteId,
+                orElse: () => _currentBeatRoutes.first,
+              );
+              final beatColor = activeBeat['color'] as Color;
+              final beatIcon = activeBeat['icon'] as IconData;
+              final isAll = _selectedRouteId == 'all';
+
+              return Container(
+                key: const ValueKey('territory_pill_jdh'),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                decoration: BoxDecoration(
+                  color: beatColor.withValues(alpha: 0.25),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: beatColor.withValues(alpha: 0.7)),
                 ),
-                const SizedBox(width: 6),
-                const Flexible(
-                  child: Text(
-                    'Jodhpur Beat — Sardarpura & Nai Sadak Route',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      beatIcon,
+                      size: 15,
                       color: Colors.white,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.2,
                     ),
-                  ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        isAll
+                            ? 'All Beats Overview • ${assignedShops.length} Territory Shops'
+                            : '${activeBeat['name']} (${activeBeat['code']}) • ${assignedShops.length} Shops',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.2,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 12),
+          // Admin/Owner Route Allocation & Live Shift Telemetry
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.verified_user_rounded, size: 13, color: Color(0xFF38BDF8)),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              'Admin Allocated • ${widget.api.getAssignedRouteIdsForCurrentSalesperson().length} of 2 Beats Max',
+                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF38BDF8)),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Live Telemetry',
+                      style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w600, color: Colors.white.withValues(alpha: 0.7)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.25),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('Distance', style: TextStyle(fontSize: 8.5, color: Color(0xFF94A3B8), fontWeight: FontWeight.w600), maxLines: 1),
+                            const SizedBox(height: 1),
+                            Text(
+                              '${widget.api.shiftDistanceTravelledKm.toStringAsFixed(1)} km',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: Colors.white),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.25),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('Shift Time', style: TextStyle(fontSize: 8.5, color: Color(0xFF94A3B8), fontWeight: FontWeight.w600), maxLines: 1),
+                            const SizedBox(height: 1),
+                            Text(
+                              '${widget.api.shiftTravelDurationMinutes ~/ 60}h ${widget.api.shiftTravelDurationMinutes % 60}m',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: Colors.white),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.25),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('Visits', style: TextStyle(fontSize: 8.5, color: Color(0xFF94A3B8), fontWeight: FontWeight.w600), maxLines: 1),
+                            const SizedBox(height: 1),
+                            Text(
+                              '${widget.api.customersVisitedTodayCount}/${assignedShops.length}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: Color(0xFF4ADE80)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -2057,21 +2822,50 @@ class _SalesDashboardState extends State<SalesDashboard> {
             ),
           ),
           const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              key: const ValueKey('continue_route_btn'),
-              onPressed: _launchNextShopNavigation,
-              icon: const Icon(Icons.navigation_rounded, size: 20),
-              label: Text(strings.t('continue_route'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AirbnbTheme.coral,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: ElevatedButton.icon(
+                  key: const ValueKey('continue_route_btn'),
+                  onPressed: _launchNextShopNavigation,
+                  icon: const Icon(Icons.navigation_rounded, size: 16),
+                  label: Text(
+                    strings.t('continue_route'),
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AirbnbTheme.coral,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: ElevatedButton.icon(
+                  key: const ValueKey('add_shop_to_route_btn'),
+                  onPressed: () => _openAddShopForRoute(
+                    _selectedRouteId != 'all' ? _selectedRouteId : 'route_sardarpura_02',
+                  ),
+                  icon: const Icon(Icons.add_location_alt_rounded, size: 15),
+                  label: const Text(
+                    '+ Add to Beat',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.white.withValues(alpha: 0.18),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
 
@@ -2186,29 +2980,33 @@ class _SalesDashboardState extends State<SalesDashboard> {
                   // Sequential Priority Tag
                   Row(
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: _selectedStopIndex == 0
-                              ? const Color(0xFFFEF3C7)
-                              : (_selectedStopIndex == 1 ? const Color(0xFFEFF6FF) : AirbnbTheme.lightGrey),
-                          borderRadius: BorderRadius.circular(4),
-                          border: Border.all(
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
                             color: _selectedStopIndex == 0
-                                ? const Color(0xFFF59E0B)
-                                : (_selectedStopIndex == 1 ? const Color(0xFF60A5FA) : AirbnbTheme.border),
+                                ? const Color(0xFFFEF3C7)
+                                : (_selectedStopIndex == 1 ? const Color(0xFFEFF6FF) : AirbnbTheme.lightGrey),
+                            borderRadius: BorderRadius.circular(4),
+                            border: Border.all(
+                              color: _selectedStopIndex == 0
+                                  ? const Color(0xFFF59E0B)
+                                  : (_selectedStopIndex == 1 ? const Color(0xFF60A5FA) : AirbnbTheme.border),
+                            ),
                           ),
-                        ),
-                        child: Text(
-                          _selectedStopIndex == 0
-                              ? '🎯 STOP 1 • VISIT FIRST (NEAREST TO YOU)'
-                              : (_selectedStopIndex == 1 ? '⏩ STOP 2 • VISIT SECOND' : 'STOP #${_selectedStopIndex + 1} ON ROUTE'),
-                          style: TextStyle(
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w900,
-                            color: _selectedStopIndex == 0
-                                ? const Color(0xFFB45309)
-                                : (_selectedStopIndex == 1 ? const Color(0xFF1D4ED8) : AirbnbTheme.dark),
+                          child: Text(
+                            _selectedStopIndex == 0
+                                ? '🎯 STOP 1 • VISIT FIRST (NEAREST)'
+                                : (_selectedStopIndex == 1 ? '⏩ STOP 2 • VISIT SECOND' : 'STOP #${_selectedStopIndex + 1} ON ROUTE'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w900,
+                              color: _selectedStopIndex == 0
+                                  ? const Color(0xFFB45309)
+                                  : (_selectedStopIndex == 1 ? const Color(0xFF1D4ED8) : AirbnbTheme.dark),
+                            ),
                           ),
                         ),
                       ),
@@ -2527,41 +3325,50 @@ class _SalesDashboardState extends State<SalesDashboard> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF59E0B).withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(8),
+              Expanded(
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF59E0B).withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(Icons.emoji_events_rounded, color: Color(0xFFD97706), size: 18),
                     ),
-                    child: const Icon(Icons.emoji_events_rounded, color: Color(0xFFD97706), size: 18),
-                  ),
-                  const SizedBox(width: 8),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: const [
-                      Text(
-                        'FLEET COMPETITION',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.8,
-                          color: AirbnbTheme.grey,
-                        ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: const [
+                          Text(
+                            'FLEET COMPETITION',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.8,
+                              color: AirbnbTheme.grey,
+                            ),
+                          ),
+                          Text(
+                            'Sales Rep Leaderboard',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w900,
+                              color: AirbnbTheme.dark,
+                            ),
+                          ),
+                        ],
                       ),
-                      Text(
-                        'Sales Rep Leaderboard',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w900,
-                          color: AirbnbTheme.dark,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
@@ -2608,29 +3415,38 @@ class _SalesDashboardState extends State<SalesDashboard> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 14,
-                          backgroundColor: AirbnbTheme.jodhpurBlue,
-                          child: const Text('YOU', style: TextStyle(color: Colors.white, fontSize: 8.5, fontWeight: FontWeight.w900)),
-                        ),
-                        const SizedBox(width: 8),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              currentRep.repName,
-                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AirbnbTheme.dark),
+                    Expanded(
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 14,
+                            backgroundColor: AirbnbTheme.jodhpurBlue,
+                            child: const Text('YOU', style: TextStyle(color: Colors.white, fontSize: 8.5, fontWeight: FontWeight.w900)),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  currentRep.repName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AirbnbTheme.dark),
+                                ),
+                                Text(
+                                  currentRep.beatName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 10.5, color: AirbnbTheme.grey, fontWeight: FontWeight.w600),
+                                ),
+                              ],
                             ),
-                            Text(
-                              currentRep.beatName,
-                              style: const TextStyle(fontSize: 10.5, color: AirbnbTheme.grey, fontWeight: FontWeight.w600),
-                            ),
-                          ],
-                        ),
-                      ],
+                          ),
+                        ],
+                      ),
                     ),
+                    const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
@@ -2650,13 +3466,22 @@ class _SalesDashboardState extends State<SalesDashboard> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      '₹${currentRep.salesRevenueRupees.toStringAsFixed(0)} achieved',
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF16A34A)),
+                    Flexible(
+                      child: Text(
+                        '₹${currentRep.salesRevenueRupees.toStringAsFixed(0)} achieved',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF16A34A)),
+                      ),
                     ),
-                    Text(
-                      'Target: ₹${currentRep.targetRevenueRupees.toStringAsFixed(0)} (${currentRep.targetAchievementPercent.toStringAsFixed(0)}%)',
-                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AirbnbTheme.grey),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        'Target: ₹${currentRep.targetRevenueRupees.toStringAsFixed(0)} (${currentRep.targetAchievementPercent.toStringAsFixed(0)}%)',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AirbnbTheme.grey),
+                      ),
                     ),
                   ],
                 ),
@@ -2809,12 +3634,16 @@ class _SalesDashboardState extends State<SalesDashboard> {
                       children: [
                         Row(
                           children: [
-                            Text(
-                              rep.repName,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: isMe ? FontWeight.w900 : FontWeight.w700,
-                                color: isMe ? const Color(0xFF1E3A8A) : AirbnbTheme.dark,
+                            Flexible(
+                              child: Text(
+                                rep.repName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: isMe ? FontWeight.w900 : FontWeight.w700,
+                                  color: isMe ? const Color(0xFF1E3A8A) : AirbnbTheme.dark,
+                                ),
                               ),
                             ),
                             if (isMe) ...[

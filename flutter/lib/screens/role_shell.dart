@@ -45,6 +45,7 @@ class RoleShell extends StatefulWidget {
 class _RoleShellState extends State<RoleShell> {
   int _currentTabIndex = 0;
   CanonicalRole? _lastRole;
+  final Map<String, Widget> _cachedTabs = {};
 
   bool get isSalesV2 => widget.salesV2Enabled ?? widget.api.salesV2Enabled;
 
@@ -78,6 +79,7 @@ class _RoleShellState extends State<RoleShell> {
     if (canonicalRole != _lastRole) {
       _lastRole = canonicalRole;
       _currentTabIndex = 0; // Reset to landing dashboard on role change
+      _cachedTabs.clear();
     }
 
     // Synchronize legacy AppRole in ApiService for backward compatibility
@@ -274,15 +276,18 @@ class _RoleShellState extends State<RoleShell> {
   void _showRoleSwitchSheet() {
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) {
         return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.85),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                 Center(
                   child: Container(
                     width: 36,
@@ -331,6 +336,100 @@ class _RoleShellState extends State<RoleShell> {
                   roleString: 'OWNER',
                 ),
                 const Divider(height: 20),
+                // Operating Territory Switcher
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.location_city_rounded, size: 16, color: Color(0xFF0284C7)),
+                          const SizedBox(width: 6),
+                          const Text(
+                            'OPERATING TERRITORY',
+                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Color(0xFF475569), letterSpacing: 0.5),
+                          ),
+                          const Spacer(),
+                          Text(
+                            widget.api.activeTerritoryShortName,
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF0284C7)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(vertical: 8),
+                                backgroundColor: widget.api.activeTerritory == 'all' ? const Color(0xFF0284C7) : Colors.white,
+                                foregroundColor: widget.api.activeTerritory == 'all' ? Colors.white : const Color(0xFF334155),
+                                side: BorderSide(
+                                  color: widget.api.activeTerritory == 'all' ? const Color(0xFF0284C7) : const Color(0xFFCBD5E1),
+                                ),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                              ),
+                              onPressed: () {
+                                widget.api.setActiveTerritory('all', userExplicit: true);
+                                Navigator.pop(ctx);
+                                setState(() {});
+                              },
+                              child: const Text('🌐 All Areas', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700)),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(vertical: 8),
+                                backgroundColor: widget.api.activeTerritory == 'chandigarh' ? const Color(0xFF0284C7) : Colors.white,
+                                foregroundColor: widget.api.activeTerritory == 'chandigarh' ? Colors.white : const Color(0xFF334155),
+                                side: BorderSide(
+                                  color: widget.api.activeTerritory == 'chandigarh' ? const Color(0xFF0284C7) : const Color(0xFFCBD5E1),
+                                ),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                              ),
+                              onPressed: () {
+                                widget.api.setActiveTerritory('chandigarh', userExplicit: true);
+                                Navigator.pop(ctx);
+                                setState(() {});
+                              },
+                              child: const Text('📍 Chandigarh', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700)),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(vertical: 8),
+                                backgroundColor: widget.api.activeTerritory == 'jodhpur' ? const Color(0xFF0284C7) : Colors.white,
+                                foregroundColor: widget.api.activeTerritory == 'jodhpur' ? Colors.white : const Color(0xFF334155),
+                                side: BorderSide(
+                                  color: widget.api.activeTerritory == 'jodhpur' ? const Color(0xFF0284C7) : const Color(0xFFCBD5E1),
+                                ),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                              ),
+                              onPressed: () {
+                                widget.api.setActiveTerritory('jodhpur', userExplicit: true);
+                                Navigator.pop(ctx);
+                                setState(() {});
+                              },
+                              child: const Text('📍 Jodhpur', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 20),
                 ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -355,8 +454,9 @@ class _RoleShellState extends State<RoleShell> {
               ],
             ),
           ),
-        );
-      },
+        ),
+      );
+    },
     );
   }
 
@@ -631,15 +731,36 @@ class _RoleShellState extends State<RoleShell> {
                   ],
                 ),
                 const SizedBox(height: 1),
-                Text(
-                  userName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 10,
-                    color: Color(0xFF64748B),
-                    fontWeight: FontWeight.w600,
-                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      userName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 10,
+                        color: Color(0xFF64748B),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE0F2FE),
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                      child: Text(
+                        '📍 ${widget.api.activeTerritoryShortName}',
+                        style: const TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0369A1),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -780,10 +901,7 @@ class _RoleShellState extends State<RoleShell> {
           ),
         ],
       ),
-      body: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 200),
-        child: _buildRoleView(canonicalRole),
-      ),
+      body: _buildCachedRoleBody(canonicalRole),
       bottomNavigationBar: (canonicalRole == CanonicalRole.sales && isSalesV2)
           ? null
           : _buildRoleNavigationBar(canonicalRole, roleColor),
@@ -791,18 +909,43 @@ class _RoleShellState extends State<RoleShell> {
   );
 }
 
-  /// Builds the active view depending on the selected role and active tab index.
-  Widget _buildRoleView(CanonicalRole role) {
+  int _tabCountForRole(CanonicalRole role) => switch (role) {
+        CanonicalRole.sales => isSalesV2 ? 1 : 5,
+        CanonicalRole.warehouse => 4,
+        CanonicalRole.delivery => 5,
+        CanonicalRole.admin => 6,
+        CanonicalRole.owner => 9,
+      };
+
+  /// Lazily builds and preserves tab widgets (including GoogleMap views)
+  /// so switching tabs is instantaneous with zero map reload lag.
+  Widget _buildCachedRoleBody(CanonicalRole role) {
+    if (role == CanonicalRole.sales && isSalesV2) {
+      return SalesShell(
+        api: widget.api,
+        authService: widget.authService,
+        syncWorker: widget.syncWorker,
+      );
+    }
+    final count = _tabCountForRole(role);
+    final safeIdx = _currentTabIndex.clamp(0, count - 1);
+    final activeKey = '${role.key}_$safeIdx';
+    _cachedTabs[activeKey] ??= _buildRoleViewForIndex(role, safeIdx);
+
+    return IndexedStack(
+      index: safeIdx,
+      children: List.generate(count, (i) {
+        final key = '${role.key}_$i';
+        return _cachedTabs[key] ?? const SizedBox.shrink();
+      }),
+    );
+  }
+
+  /// Builds the active view depending on the selected role and tab index.
+  Widget _buildRoleViewForIndex(CanonicalRole role, int tabIndex) {
     switch (role) {
       case CanonicalRole.sales:
-        if (isSalesV2) {
-          return SalesShell(
-            api: widget.api,
-            authService: widget.authService,
-            syncWorker: widget.syncWorker,
-          );
-        }
-        return switch (_currentTabIndex) {
+        return switch (tabIndex) {
           0 => SalesDashboard(
               api: widget.api,
               onNavigateTab: (t) => setState(() => _currentTabIndex = t),
@@ -824,7 +967,7 @@ class _RoleShellState extends State<RoleShell> {
         };
 
       case CanonicalRole.warehouse:
-        return switch (_currentTabIndex) {
+        return switch (tabIndex) {
           0 => WarehouseDashboard(
               api: widget.api,
               onNavigateTab: (t) => setState(() => _currentTabIndex = t),
@@ -839,7 +982,7 @@ class _RoleShellState extends State<RoleShell> {
         };
 
       case CanonicalRole.delivery:
-        return switch (_currentTabIndex) {
+        return switch (tabIndex) {
           0 => DeliveryDashboard(
               api: widget.api,
               onNavigateTab: (t) => setState(() => _currentTabIndex = t),
@@ -855,7 +998,7 @@ class _RoleShellState extends State<RoleShell> {
         };
 
       case CanonicalRole.admin:
-        return switch (_currentTabIndex) {
+        return switch (tabIndex) {
           0 => AdminDashboard(
               api: widget.api,
               onNavigateTab: (t) => setState(() => _currentTabIndex = t),
@@ -876,7 +1019,7 @@ class _RoleShellState extends State<RoleShell> {
         };
 
       case CanonicalRole.owner:
-        return switch (_currentTabIndex) {
+        return switch (tabIndex) {
           0 => AdminDashboard(
               api: widget.api,
               onNavigateTab: (t) => setState(() => _currentTabIndex = t),

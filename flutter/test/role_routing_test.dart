@@ -274,18 +274,17 @@ void main() {
 
       // Check Admin Dashboard Landing Content
       expect(find.byType(AdminDashboard), findsOneWidget);
-      expect(find.text('DISTRIBUTOR EXECUTIVE OVERVIEW'), findsOneWidget);
+      expect(find.textContaining('OPERATIONS & ROUTE DISPATCH DESK'), findsOneWidget);
       expect(find.textContaining('Delivered Sales Turnover'), findsOneWidget);
       expect(find.text('ESTIMATE ONLY'), findsOneWidget);
 
       // Check Admin Navigation Items
       expect(find.text('Overview'), findsOneWidget);
-      expect(find.text('Orders'), findsOneWidget);
-      expect(find.text('Products'), findsOneWidget);
-      expect(find.text('Retailers'), findsOneWidget);
-      expect(find.text('Staff'), findsOneWidget);
-      expect(find.text('Inventory'), findsOneWidget);
-      expect(find.text('Reports'), findsOneWidget);
+      expect(find.text('Route Control'), findsOneWidget);
+      expect(find.text('Orders'), findsWidgets);
+      expect(find.text('Stock'), findsOneWidget);
+      expect(find.text('Retailers'), findsWidgets);
+      expect(find.text('Team'), findsOneWidget);
 
       // Verify no other dashboard exists
       expect(find.byType(SalesDashboard), findsNothing);
@@ -311,17 +310,16 @@ void main() {
 
       // Check Dashboard Landing Content
       expect(find.byType(AdminDashboard), findsOneWidget);
-      expect(find.text('DISTRIBUTOR EXECUTIVE OVERVIEW'), findsOneWidget);
+      expect(find.textContaining('DISTRIBUTOR OWNER COMMAND CENTER'), findsOneWidget);
       expect(find.textContaining('Delivered Sales Turnover'), findsOneWidget);
 
       // Check Navigation Items
-      expect(find.text('Overview'), findsOneWidget);
-      expect(find.text('Orders'), findsOneWidget);
-      expect(find.text('Products'), findsOneWidget);
-      expect(find.text('Retailers'), findsOneWidget);
+      expect(find.text('Command'), findsOneWidget);
+      expect(find.text('Routes'), findsOneWidget);
+      expect(find.text('Orders'), findsWidgets);
+      expect(find.text('Retailers'), findsWidgets);
       expect(find.text('Staff'), findsOneWidget);
-      expect(find.text('Inventory'), findsOneWidget);
-      expect(find.text('Reports'), findsOneWidget);
+      expect(find.text('Reports'), findsWidgets);
 
       // Verify no other dashboard exists
       expect(find.byType(SalesDashboard), findsNothing);

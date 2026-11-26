@@ -1,5 +1,6 @@
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:lala_distributor/models/models.dart';
+import 'polyline_decoder.dart';
 import 'route_cache_repository.dart';
 import 'route_models.dart';
 import 'route_provider.dart';
@@ -85,8 +86,29 @@ class RouteEngineService {
       final targetShop = locatedShops[nextPendingIdx];
       final targetCoord = LatLng(targetShop.latitude!, targetShop.longitude!);
 
+      final distFromRep = PolylineDecoder.distanceMeters(
+        repPosition.latitude,
+        repPosition.longitude,
+        targetCoord.latitude,
+        targetCoord.longitude,
+      );
+      final LatLng effectiveOrigin;
+      if (distFromRep > 60000) {
+        // Rep is physically in a different city (> 60 km away).
+        // Anchor origin to a local point in the destination city to avoid cross-country 700km lines.
+        if (godown != null && godown.latitude != null && godown.longitude != null &&
+            PolylineDecoder.distanceMeters(godown.latitude!, godown.longitude!, targetCoord.latitude, targetCoord.longitude) < 60000) {
+          effectiveOrigin = LatLng(godown.latitude!, godown.longitude!);
+        } else {
+          effectiveOrigin = LatLng(targetCoord.latitude - 0.005, targetCoord.longitude - 0.005);
+        }
+      } else {
+        // Rep is in the same city: navigate directly from current GPS position
+        effectiveOrigin = repPosition;
+      }
+
       final activeLeg = await _calculateOrGetCachedLeg(
-        origin: repPosition,
+        origin: effectiveOrigin,
         destination: targetCoord,
         originId: 'rep_live_gps',
         destinationId: targetShop.id,
@@ -138,8 +160,18 @@ class RouteEngineService {
     if (_currentPlan == null) return null;
 
     final targetCoord = LatLng(nextShop.latitude!, nextShop.longitude!);
+    final dist = PolylineDecoder.distanceMeters(
+      newRepPosition.latitude,
+      newRepPosition.longitude,
+      targetCoord.latitude,
+      targetCoord.longitude,
+    );
+    final originToUse = dist > 60000
+        ? LatLng(targetCoord.latitude - 0.005, targetCoord.longitude - 0.005)
+        : newRepPosition;
+
     final newActiveLeg = await _provider.calculateLeg(
-      origin: newRepPosition,
+      origin: originToUse,
       destination: targetCoord,
       originId: 'rep_reroute_gps',
       destinationId: nextShop.id,

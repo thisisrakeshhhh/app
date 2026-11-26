@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../services/api_service.dart';
 import '../../services/sync_worker.dart';
 import '../../theme/airbnb_theme.dart';
+import '../views/admin_fleet_map_view.dart';
 import '../views/sync_status_view.dart';
 
 /// Distributor Admin Landing Dashboard.
@@ -259,7 +260,16 @@ class AdminDashboard extends StatelessWidget {
 
           const SizedBox(height: 16),
 
-          // 2. FINANCIAL OVERVIEW: DELIVERED TURNOVER & GST
+          // 2. LIVE FLEET & DISPATCH RADAR MAP (Interactive Google Maps for Admin & Owner)
+          AdminFleetMapView(
+            api: api,
+            isOwner: !isAdminOnly,
+            height: 320,
+          ),
+
+          const SizedBox(height: 16),
+
+          // 3. FINANCIAL OVERVIEW: DELIVERED TURNOVER & GST
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(

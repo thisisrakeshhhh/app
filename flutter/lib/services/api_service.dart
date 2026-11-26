@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import '../features/sales/routing/beat_road_geometry_service.dart';
 import '../data/local/app_database.dart';
 import '../data/local/local_repository.dart';
 import '../domain/auth/auth_exceptions.dart';
@@ -1029,42 +1031,729 @@ class ApiService extends ChangeNotifier {
     );
   }
 
+  List<RouteEntry> _customRoutes = [
+    RouteEntry(
+      id: 'route_sardarpura_02',
+      name: 'Sardarpura Commercial Beat',
+      code: 'JDH-SAR-01',
+      dayOfWeek: 'Monday',
+      isActive: true,
+      createdAt: DateTime.now(),
+    ),
+    RouteEntry(
+      id: 'route_nai_sadak_01',
+      name: 'Nai Sadak & Sojati Wholesale',
+      code: 'JDH-NAI-01',
+      dayOfWeek: 'Tuesday',
+      isActive: true,
+      createdAt: DateTime.now(),
+    ),
+    RouteEntry(
+      id: 'route_mandore_01',
+      name: 'Mandore Market & Agro Mandi',
+      code: 'JDH-MAN-01',
+      dayOfWeek: 'Wednesday',
+      isActive: true,
+      createdAt: DateTime.now(),
+    ),
+    RouteEntry(
+      id: 'route_paota_01',
+      name: 'Paota & High Court Circle',
+      code: 'JDH-PAO-01',
+      dayOfWeek: 'Thursday',
+      isActive: true,
+      createdAt: DateTime.now(),
+    ),
+    RouteEntry(
+      id: 'route_basni_01',
+      name: 'Basni Industrial Trade Beat',
+      code: 'JDH-BAS-01',
+      dayOfWeek: 'Friday',
+      isActive: true,
+      createdAt: DateTime.now(),
+    ),
+    RouteEntry(
+      id: 'route_ratanada_01',
+      name: 'Ratanada & Defense Beat',
+      code: 'JDH-RAT-01',
+      dayOfWeek: 'Saturday',
+      isActive: true,
+      createdAt: DateTime.now(),
+    ),
+    RouteEntry(
+      id: 'route_shastri_01',
+      name: 'Shastri Nagar & Medical Beat',
+      code: 'JDH-SHA-01',
+      dayOfWeek: 'Sunday',
+      isActive: true,
+      createdAt: DateTime.now(),
+    ),
+    RouteEntry(
+      id: 'route_chopasni_01',
+      name: 'Chopasni & Pal Road Beat',
+      code: 'JDH-PAL-01',
+      dayOfWeek: 'Monday',
+      isActive: true,
+      createdAt: DateTime.now(),
+    ),
+    RouteEntry(
+      id: 'route_masuria_01',
+      name: 'Masuria & Olympic Beat',
+      code: 'JDH-MAS-01',
+      dayOfWeek: 'Tuesday',
+      isActive: true,
+      createdAt: DateTime.now(),
+    ),
+    RouteEntry(
+      id: 'route_chd_mohali_01',
+      name: 'Sector 17 & 22 Beat',
+      code: 'CHD-SEC-01',
+      dayOfWeek: 'Monday',
+      isActive: true,
+      createdAt: DateTime.now(),
+    ),
+    RouteEntry(
+      id: 'route_chd_sec35_43',
+      name: 'Sector 35 & 43 Beat',
+      code: 'CHD-SEC-02',
+      dayOfWeek: 'Tuesday',
+      isActive: true,
+      createdAt: DateTime.now(),
+    ),
+    RouteEntry(
+      id: 'route_chd_mohali',
+      name: 'Mohali Phase 3B2 & 7 Beat',
+      code: 'MOH-PH-01',
+      dayOfWeek: 'Wednesday',
+      isActive: true,
+      createdAt: DateTime.now(),
+    ),
+  ];
+
+  /// Returns all active beat territory routes dynamically formatted for map views,
+  /// selector pills, warehouse packing, and delivery dispatch.
+  /// Seamlessly includes all dynamically created or edited distributor routes in any city.
+  /// When viewed under the Salesperson role, strictly limits to the 1 or 2 routes assigned by Admin/Owner.
+  List<Map<String, dynamic>> getDynamicBeatRoutes({bool forCurrentRoleOnly = true}) {
+    final activeRoutes = _customRoutes.where((r) => r.isActive).toList();
+    final allShops = assignedRouteShops;
+
+    // Filter by active territory if not 'all', but ALWAYS include dynamic custom distributor routes
+    final filteredRoutes = _activeTerritory == 'all'
+        ? activeRoutes
+        : activeRoutes.where((r) {
+            // User-created dynamic distributor routes are always included
+            final isPreset = r.id.startsWith('route_chd_') ||
+                r.id.startsWith('route_sardarpura') ||
+                r.id.startsWith('route_nai_sadak') ||
+                r.id.startsWith('route_mandore') ||
+                r.id.startsWith('route_paota') ||
+                r.id.startsWith('route_basni') ||
+                r.id.startsWith('route_ratanada') ||
+                r.id.startsWith('route_shastri') ||
+                r.id.startsWith('route_chopasni') ||
+                r.id.startsWith('route_masuria');
+            if (!isPreset) return true;
+
+            if (_activeTerritory == 'chandigarh') {
+              return r.id.contains('chd') || r.id.contains('mohali') || r.code.contains('CHD') || r.code.contains('MOH');
+            }
+            if (_activeTerritory == 'jodhpur') {
+              return r.id.contains('jdh') || r.code.contains('JDH') || r.id.contains('sardarpura') || r.id.contains('nai_sadak') || r.id.contains('mandore') || r.id.contains('paota') || r.id.contains('basni') || r.id.contains('ratanada') || r.id.contains('shastri') || r.id.contains('chopasni') || r.id.contains('masuria');
+            }
+            final terrLower = _activeTerritory.toLowerCase();
+            return r.name.toLowerCase().contains(terrLower) || r.code.toLowerCase().contains(terrLower) || r.id.toLowerCase().contains(terrLower);
+          }).toList();
+
+    // Fallback: If filtered list is empty for the territory, show all active routes
+    var effectiveRoutes = filteredRoutes.isNotEmpty ? filteredRoutes : activeRoutes;
+
+    // When the Sales Rep role opens the app: strictly limit city routes to their 1 or 2 Admin/Owner assigned routes
+    if (forCurrentRoleOnly && _currentRole == AppRole.sales) {
+      final assignedIds = getAssignedRouteIdsForCurrentSalesperson();
+      final repRoutes = effectiveRoutes.where((r) {
+        final isPreset = r.id.startsWith('route_chd_') ||
+            r.id.startsWith('route_sardarpura') ||
+            r.id.startsWith('route_nai_sadak') ||
+            r.id.startsWith('route_mandore') ||
+            r.id.startsWith('route_paota') ||
+            r.id.startsWith('route_basni') ||
+            r.id.startsWith('route_ratanada') ||
+            r.id.startsWith('route_shastri') ||
+            r.id.startsWith('route_chopasni') ||
+            r.id.startsWith('route_masuria');
+        if (!isPreset) return true;
+        return assignedIds.contains(r.id);
+      }).toList();
+      if (repRoutes.isNotEmpty) {
+        effectiveRoutes = repRoutes;
+      }
+    }
+
+    final result = <Map<String, dynamic>>[
+      {
+        'id': 'all',
+        'name': (_currentRole == AppRole.sales && forCurrentRoleOnly)
+            ? 'My Assigned Beats (${effectiveRoutes.length})'
+            : 'All Beats',
+        'hindi': (_currentRole == AppRole.sales && forCurrentRoleOnly) ? 'मेरी आवंटित बीट' : 'सभी बीट',
+        'code': 'ALL',
+        'color': const Color(0xFF0F172A),
+        'icon': Icons.auto_awesome_rounded,
+        'count': allShops.length,
+      },
+    ];
+
+    for (final route in effectiveRoutes) {
+      final color = BeatRouteColors.getColor(route.id);
+      final count = allShops.where((s) => s.routeId == route.id || resolveBeatRouteId(s) == route.id).length;
+      result.add({
+        'id': route.id,
+        'name': route.name,
+        'code': route.code,
+        'color': color,
+        'icon': Icons.storefront_rounded,
+        'dayOfWeek': route.dayOfWeek,
+        'count': count,
+      });
+    }
+
+    return result;
+  }
+
+  /// Resolves a human-readable display name for any route ID dynamically
+  String getRouteName(String routeId) {
+    if (routeId == 'all') return 'All Routes';
+    final match = _customRoutes.firstWhere(
+      (r) => r.id == routeId,
+      orElse: () => RouteEntry(
+        id: routeId,
+        name: routeId.replaceAll('route_', '').replaceAll('_', ' ').toUpperCase(),
+        code: routeId.toUpperCase(),
+        dayOfWeek: 'Active',
+        isActive: true,
+        createdAt: DateTime.now(),
+      ),
+    );
+    return match.name;
+  }
+
+  /// Owner/Admin: Delete a route dynamically
+  Future<void> deleteRoute(String routeId) async {
+    _customRoutes.removeWhere((r) => r.id == routeId);
+    // Unassign shops belonging to this route
+    for (int i = 0; i < _retailers.length; i++) {
+      if (_retailers[i].routeId == routeId) {
+        _retailers[i] = _retailers[i].copyWith(routeId: '');
+      }
+    }
+    notifyListeners();
+  }
+
   Future<List<RouteEntry>> getAvailableRoutes() async {
-    final list = await repository.getAllRoutes();
-    final jodhpurRoutes = list.where((r) => !r.id.contains('chd') && !r.code.contains('CHD') && !r.name.toLowerCase().contains('chandigarh')).toList();
-    if (jodhpurRoutes.isNotEmpty) return jodhpurRoutes;
-    return [
-      RouteEntry(
-        id: 'route_sojati_01',
-        name: 'Sardarpura & Nai Sadak Route',
-        code: 'JDH-SAR-01',
-        dayOfWeek: 'Monday',
+    try {
+      final dbRoutes = await repository.getAllRoutes();
+      if (dbRoutes.isNotEmpty) {
+        return dbRoutes;
+      }
+    } catch (_) {}
+    return List.unmodifiable(_customRoutes);
+  }
+
+  /// Owner/Admin: Create a brand new beat route
+  Future<void> createRoute({
+    required String name,
+    required String code,
+    required String dayOfWeek,
+    String? assignedStaff,
+  }) async {
+    final newId = 'route_${code.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '_')}_${DateTime.now().millisecondsSinceEpoch % 1000}';
+    final entry = RouteEntry(
+      id: newId,
+      name: name,
+      code: code,
+      dayOfWeek: dayOfWeek,
+      isActive: true,
+      createdAt: DateTime.now(),
+    );
+    _customRoutes.add(entry);
+    try {
+      await repository.insertRoute(entry);
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  /// Owner/Admin: Modify an existing route's name, code, or schedule
+  Future<void> updateRoute({
+    required String id,
+    required String name,
+    required String code,
+    required String dayOfWeek,
+  }) async {
+    final idx = _customRoutes.indexWhere((r) => r.id == id);
+    if (idx != -1) {
+      final updated = RouteEntry(
+        id: id,
+        name: name,
+        code: code,
+        dayOfWeek: dayOfWeek,
         isActive: true,
-        createdAt: DateTime.now(),
+        createdAt: _customRoutes[idx].createdAt,
+      );
+      _customRoutes[idx] = updated;
+      try {
+        await repository.insertRoute(updated);
+      } catch (_) {}
+      notifyListeners();
+    }
+  }
+
+  /// Owner/Admin: Remove a shop from its route (make it unassigned)
+  Future<void> removeShopFromRoute({required String shopId}) async {
+    final idx = _retailers.indexWhere((r) => r.id == shopId);
+    if (idx != -1) {
+      _retailers[idx] = _retailers[idx].copyWith(routeId: '');
+      _assignedBeatShopIds.remove(shopId);
+      notifyListeners();
+    }
+  }
+
+  /// Owner/Admin: Reorder shops sequence along a route
+  Future<void> reorderRouteShops({
+    required String routeId,
+    required List<String> orderedShopIds,
+  }) async {
+    final routeShops = _retailers.where((r) => r.routeId == routeId || resolveBeatRouteId(r) == routeId).toList();
+    final otherShops = _retailers.where((r) => r.routeId != routeId && resolveBeatRouteId(r) != routeId).toList();
+
+    routeShops.sort((a, b) {
+      final idxA = orderedShopIds.indexOf(a.id);
+      final idxB = orderedShopIds.indexOf(b.id);
+      if (idxA == -1 && idxB == -1) return 0;
+      if (idxA == -1) return 1;
+      if (idxB == -1) return -1;
+      return idxA.compareTo(idxB);
+    });
+
+    _retailers.clear();
+    _retailers.addAll([...routeShops, ...otherShops]);
+    notifyListeners();
+  }
+
+  /// Dynamic fleet staff roster maintaining live state, assigned routes, telemetry, and visit audit history
+  List<FleetStaffLocation> _fleetStaffRoster = [];
+
+  void _initFleetStaffRosterIfNeeded() {
+    if (_fleetStaffRoster.isNotEmpty) return;
+    final now = DateTime.now();
+    _fleetStaffRoster = [
+      // --- Jodhpur FMCG Fleet ---
+      FleetStaffLocation(
+        id: 'fleet_sales_01',
+        name: 'Rakesh Kumar',
+        role: 'SALES',
+        phone: '+91 98290 88210',
+        vehicleOrBeat: 'Sardarpura & Nai Sadak Corridor (2 Beats Assigned)',
+        latitude: 26.2798,
+        longitude: 73.0125,
+        status: 'IN_VISIT',
+        currentTarget: 'Jodhpur Wholesale Traders (C-Road)',
+        completedTasks: 8,
+        totalTasks: 14,
+        speedKmh: 0,
+        batteryPct: 88,
+        lastUpdated: now,
+        assignedRouteIds: const ['route_sardarpura_02', 'route_nai_sadak_01'],
+        distanceTravelledKm: 14.2,
+        travelDurationMinutes: 165,
+        visitAuditLogs: [
+          RetailerVisitLog(
+            id: 'AUDIT-VISIT-01',
+            shopId: 'RET-JDH-001',
+            shopName: 'Jodhpur Wholesale Traders',
+            salesmanName: 'Rakesh Kumar',
+            checkInTime: now.subtract(const Duration(minutes: 50)),
+            checkOutTime: now.subtract(const Duration(minutes: 32)),
+            inGeofence: true,
+            distanceMeters: 12.0,
+            visitType: VisitType.inStore,
+            routeId: 'route_sardarpura_02',
+            routeName: 'Sardarpura Beat',
+            orderPlaced: true,
+            orderAmountPaise: 485000,
+            orderId: 'ORD-JDH-901',
+          ),
+          RetailerVisitLog(
+            id: 'AUDIT-VISIT-02',
+            shopId: 'RET-JDH-002',
+            shopName: 'Mahaveer Provision Store',
+            salesmanName: 'Rakesh Kumar',
+            checkInTime: now.subtract(const Duration(minutes: 30)),
+            checkOutTime: now.subtract(const Duration(minutes: 14)),
+            inGeofence: true,
+            distanceMeters: 8.5,
+            visitType: VisitType.inStore,
+            routeId: 'route_sardarpura_02',
+            routeName: 'Sardarpura Beat',
+            orderPlaced: true,
+            orderAmountPaise: 320000,
+            orderId: 'ORD-JDH-902',
+          ),
+        ],
       ),
-      RouteEntry(
-        id: 'route_sardarpura_02',
-        name: 'Sardarpura Commercial Beat',
-        code: 'JDH-SAR-02',
-        dayOfWeek: 'Tuesday',
-        isActive: true,
-        createdAt: DateTime.now(),
+      FleetStaffLocation(
+        id: 'fleet_sales_02',
+        name: 'Vikram Rathore',
+        role: 'SALES',
+        phone: '+91 94141 33490',
+        vehicleOrBeat: 'Mandore Mandi Beat (1 Beat Assigned)',
+        latitude: 26.3320,
+        longitude: 73.0415,
+        status: 'MOVING',
+        currentTarget: 'Kisan Agro Traders (Krishi Mandi)',
+        completedTasks: 5,
+        totalTasks: 10,
+        speedKmh: 24.5,
+        batteryPct: 76,
+        lastUpdated: now,
+        assignedRouteIds: const ['route_mandore_01'],
+        distanceTravelledKm: 11.5,
+        travelDurationMinutes: 140,
+        visitAuditLogs: const [],
       ),
-      RouteEntry(
-        id: 'route_nai_sadak_01',
-        name: 'Nai Sadak Wholesale Beat',
-        code: 'JDH-NAI-01',
-        dayOfWeek: 'Wednesday',
-        isActive: true,
-        createdAt: DateTime.now(),
+      FleetStaffLocation(
+        id: 'fleet_sales_03',
+        name: 'Amit Sharma',
+        role: 'SALES',
+        phone: '+91 94142 55219',
+        vehicleOrBeat: 'Paota High Court Circle (1 Beat Assigned)',
+        latitude: 26.3020,
+        longitude: 73.0310,
+        status: 'IN_VISIT',
+        currentTarget: 'Marwar General Stores (Paota)',
+        completedTasks: 4,
+        totalTasks: 8,
+        speedKmh: 0,
+        batteryPct: 92,
+        lastUpdated: now,
+        assignedRouteIds: const ['route_paota_01'],
+        distanceTravelledKm: 9.8,
+        travelDurationMinutes: 110,
+        visitAuditLogs: const [],
+      ),
+      FleetStaffLocation(
+        id: 'fleet_del_01',
+        name: 'Suresh Yadav',
+        role: 'DELIVERY',
+        phone: '+91 98291 11245',
+        vehicleOrBeat: 'Van RJ-19-GA-1234 (Tata Ace)',
+        latitude: 26.2845,
+        longitude: 73.0162,
+        status: 'DELIVERING',
+        currentTarget: 'Delivering Stop 2: Laxmi Daily Needs',
+        completedTasks: 4,
+        totalTasks: 9,
+        speedKmh: 12.0,
+        batteryPct: 82,
+        lastUpdated: now,
+        assignedRouteIds: const ['route_sardarpura_02'],
+        distanceTravelledKm: 18.4,
+        travelDurationMinutes: 190,
+      ),
+      FleetStaffLocation(
+        id: 'fleet_del_02',
+        name: 'Mukesh Choudhary',
+        role: 'DELIVERY',
+        phone: '+91 94144 88712',
+        vehicleOrBeat: 'Van RJ-19-GB-5678 (Mahindra Bolero)',
+        latitude: 26.2950,
+        longitude: 73.0250,
+        status: 'MOVING',
+        currentTarget: 'En Route: Nai Sadak Market Hub',
+        completedTasks: 3,
+        totalTasks: 7,
+        speedKmh: 35.0,
+        batteryPct: 69,
+        lastUpdated: now,
+        assignedRouteIds: const ['route_nai_sadak_01'],
+        distanceTravelledKm: 22.1,
+        travelDurationMinutes: 210,
+      ),
+
+      // --- Chandigarh FMCG Fleet ---
+      FleetStaffLocation(
+        id: 'fleet_sales_chd_01',
+        name: 'Rakesh Kumar',
+        role: 'SALES',
+        phone: '+91 98150 11223',
+        vehicleOrBeat: 'Sector 17 & 22 Beat (CHD-SEC-01)',
+        latitude: 30.7398,
+        longitude: 76.7827,
+        status: 'IN_VISIT',
+        currentTarget: 'Punjab Kirana & Departmental Store (Sector 17)',
+        completedTasks: 5,
+        totalTasks: 10,
+        speedKmh: 0,
+        batteryPct: 88,
+        lastUpdated: now,
+        assignedRouteIds: const ['route_chd_01', 'route_chd_02'],
+        distanceTravelledKm: 12.0,
+        travelDurationMinutes: 130,
+      ),
+      FleetStaffLocation(
+        id: 'fleet_sales_chd_02',
+        name: 'Gurpreet Singh',
+        role: 'SALES',
+        phone: '+91 98720 33445',
+        vehicleOrBeat: 'Sector 35 & 43 Beat (CHD-SEC-02)',
+        latitude: 30.7200,
+        longitude: 76.7550,
+        status: 'MOVING',
+        currentTarget: 'Chandigarh Provision (Sector 35)',
+        completedTasks: 4,
+        totalTasks: 8,
+        speedKmh: 22.0,
+        batteryPct: 82,
+        lastUpdated: now,
+        assignedRouteIds: const ['route_chd_02'],
+        distanceTravelledKm: 8.5,
+        travelDurationMinutes: 95,
+      ),
+      FleetStaffLocation(
+        id: 'fleet_sales_chd_03',
+        name: 'Harpreet Singh',
+        role: 'SALES',
+        phone: '+91 94170 55667',
+        vehicleOrBeat: 'Mohali Phase 3B2/7 Beat (MOH-PH-01)',
+        latitude: 30.7050,
+        longitude: 76.7150,
+        status: 'IN_VISIT',
+        currentTarget: 'Mohali Fresh Grocers (Phase 3B2)',
+        completedTasks: 3,
+        totalTasks: 7,
+        speedKmh: 0,
+        batteryPct: 91,
+        lastUpdated: now,
+        assignedRouteIds: const ['route_moh_01'],
+        distanceTravelledKm: 7.2,
+        travelDurationMinutes: 80,
+      ),
+      FleetStaffLocation(
+        id: 'fleet_del_chd_01',
+        name: 'Kailash (Delivery Van)',
+        role: 'DELIVERY',
+        phone: '+91 98760 77889',
+        vehicleOrBeat: 'Tata Ace (CH-01-GA-1234)',
+        latitude: 30.7280,
+        longitude: 76.7640,
+        status: 'EN_ROUTE',
+        currentTarget: 'Aroma Supermarket (Sector 22)',
+        completedTasks: 7,
+        totalTasks: 12,
+        speedKmh: 32.0,
+        batteryPct: 79,
+        lastUpdated: now,
+        assignedRouteIds: const ['route_chd_01'],
+        distanceTravelledKm: 19.3,
+        travelDurationMinutes: 180,
+      ),
+      FleetStaffLocation(
+        id: 'fleet_del_chd_02',
+        name: 'Suresh (Delivery Van)',
+        role: 'DELIVERY',
+        phone: '+91 99140 99001',
+        vehicleOrBeat: 'Mahindra Bolero Maxi (CH-01-GB-5678)',
+        latitude: 30.7010,
+        longitude: 76.7100,
+        status: 'UNLOADING',
+        currentTarget: 'Golden Superstore (Phase 7 Mohali)',
+        completedTasks: 9,
+        totalTasks: 15,
+        speedKmh: 0,
+        batteryPct: 68,
+        lastUpdated: now,
+        assignedRouteIds: const ['route_moh_01'],
+        distanceTravelledKm: 21.0,
+        travelDurationMinutes: 200,
       ),
     ];
+  }
+
+  /// Live Field Fleet (Sales Reps & Delivery Vans) positions for Admin/Owner Map
+  List<FleetStaffLocation> get liveFleetStaff {
+    _initFleetStaffRosterIfNeeded();
+    final isChd = _activeTerritory == 'chandigarh';
+    return _fleetStaffRoster.where((s) {
+      if (isChd) {
+        return s.id.contains('_chd_') || s.latitude > 29.0;
+      } else {
+        return !s.id.contains('_chd_') && s.latitude <= 29.0;
+      }
+    }).map((s) {
+      if (s.id == currentSalespersonStaffId) {
+        return s.copyWith(
+          latitude: _currentRepLat,
+          longitude: _currentRepLng,
+          distanceTravelledKm: _shiftDistanceTravelledKm,
+          travelDurationMinutes: shiftTravelDurationMinutes,
+          lastUpdated: DateTime.now(),
+        );
+      }
+      return s;
+    }).toList();
+  }
+
+  /// Identifier of the currently active sales executive
+  String get currentSalespersonStaffId =>
+      _activeTerritory == 'chandigarh' ? 'fleet_sales_chd_01' : 'fleet_sales_01';
+
+  /// Live location & visit audit telemetry for the current salesperson
+  FleetStaffLocation? get currentSalespersonLocation {
+    _initFleetStaffRosterIfNeeded();
+    final staff = _fleetStaffRoster.cast<FleetStaffLocation?>().firstWhere(
+      (s) => s?.id == currentSalespersonStaffId,
+      orElse: () => null,
+    );
+    if (staff != null) {
+      return staff.copyWith(
+        latitude: _currentRepLat,
+        longitude: _currentRepLng,
+        distanceTravelledKm: _shiftDistanceTravelledKm,
+        travelDurationMinutes: shiftTravelDurationMinutes,
+      );
+    }
+    return null;
+  }
+
+  /// Returns the specific 1 or 2 routes assigned to this salesperson by Admin/Owner
+  List<String> getAssignedRouteIdsForCurrentSalesperson([String? staffId]) {
+    _initFleetStaffRosterIfNeeded();
+    final targetId = staffId ?? currentSalespersonStaffId;
+    final staff = _fleetStaffRoster.cast<FleetStaffLocation?>().firstWhere(
+      (s) => s?.id == targetId,
+      orElse: () => null,
+    );
+    if (staff != null && staff.assignedRouteIds.isNotEmpty) {
+      return List<String>.from(staff.assignedRouteIds);
+    }
+    if (_activeTerritory == 'chandigarh') {
+      return const ['route_chd_01', 'route_chd_02'];
+    }
+    return const ['route_sardarpura_02', 'route_nai_sadak_01'];
+  }
+
+  /// Admin & Owner Sovereign Authority: Assign a staff member to any of the 5 roles:
+  /// SALES, WAREHOUSE, DELIVERY, ADMIN, OWNER
+  void assignStaffRole({
+    required String staffId,
+    required String newRole,
+    required String callerRole,
+  }) {
+    final cleanCaller = callerRole.trim().toUpperCase();
+    if (cleanCaller != 'ADMIN' && cleanCaller != 'OWNER') {
+      throw const UnauthorizedRoleException('Only Admin or Owner can assign staff roles.');
+    }
+    final normalizedRole = newRole.trim().toUpperCase();
+    const validRoles = {'SALES', 'WAREHOUSE', 'DELIVERY', 'ADMIN', 'OWNER'};
+    if (!validRoles.contains(normalizedRole)) {
+      throw ArgumentError('Invalid role: $newRole. Must be one of SALES, WAREHOUSE, DELIVERY, ADMIN, OWNER.');
+    }
+
+    _initFleetStaffRosterIfNeeded();
+    final idx = _fleetStaffRoster.indexWhere((s) => s.id == staffId);
+    if (idx != -1) {
+      final existing = _fleetStaffRoster[idx];
+      _fleetStaffRoster[idx] = existing.copyWith(role: normalizedRole);
+    }
+
+    // Sync with staff list if matching entry exists
+    final sIdx = _staff.indexWhere((s) => s.id == staffId || s.username == staffId);
+    if (sIdx != -1) {
+      final old = _staff[sIdx];
+      _staff[sIdx] = StaffMember(
+        id: old.id,
+        username: old.username,
+        fullName: old.fullName,
+        role: normalizedRole,
+        assignedBeat: old.assignedBeat,
+        isActive: old.isActive,
+      );
+    }
+    notifyListeners();
+  }
+
+  /// Admin & Owner Sovereign Authority: Allocate which specific routes (maximum 2)
+  /// a salesperson covers in that city.
+  void assignSalespersonRoutes({
+    required String staffId,
+    required List<String> routeIds,
+    required String callerRole,
+  }) {
+    final cleanCaller = callerRole.trim().toUpperCase();
+    if (cleanCaller != 'ADMIN' && cleanCaller != 'OWNER') {
+      throw const UnauthorizedRoleException('Only Admin or Owner can assign routes.');
+    }
+    if (routeIds.isEmpty) {
+      throw ArgumentError('Please assign at least 1 route.');
+    }
+    if (routeIds.length > 2) {
+      throw ArgumentError('A salesperson can cover at most 2 routes of a city.');
+    }
+
+    _initFleetStaffRosterIfNeeded();
+    final idx = _fleetStaffRoster.indexWhere((s) => s.id == staffId);
+    if (idx != -1) {
+      final existing = _fleetStaffRoster[idx];
+      final routeNames = routeIds.map((rId) => getRouteName(rId)).join(' & ');
+      final desc = '$routeNames (${routeIds.length} Beat${routeIds.length > 1 ? 's' : ''} Assigned)';
+      _fleetStaffRoster[idx] = existing.copyWith(
+        assignedRouteIds: List<String>.from(routeIds),
+        vehicleOrBeat: desc,
+      );
+    }
+
+    // Also update matching staff list entry
+    final sIdx = _staff.indexWhere((s) => s.id == staffId || s.username == staffId);
+    if (sIdx != -1) {
+      final old = _staff[sIdx];
+      final routeNames = routeIds.map((rId) => getRouteName(rId)).join(' & ');
+      _staff[sIdx] = StaffMember(
+        id: old.id,
+        username: old.username,
+        fullName: old.fullName,
+        role: old.role,
+        assignedBeat: routeNames,
+        isActive: old.isActive,
+      );
+    }
+
+    notifyListeners();
+  }
+
+  /// Packs all approved orders belonging to a specific route into unified parcel packages
+  Future<void> packEntireRouteBatch({
+    required String routeId,
+    required String workerName,
+  }) async {
+    for (final o in _orders) {
+      final shop = _retailers.firstWhere((r) => r.id == o.shopId, orElse: () => _retailers.first);
+      final shopRoute = shop.routeId ?? resolveBeatRouteId(shop);
+      if (routeId == 'all' || shopRoute == routeId) {
+        if (o.isOwnerApproved && o.stage == OrderLifecycleStage.booking) {
+          o.warehouseTaskStage = WarehouseTaskStage.packedReady;
+          o.stage = OrderLifecycleStage.readyStock;
+          o.packingWorkerName = workerName;
+          o.packedCartonCount = (o.packedCartonCount > 0) ? o.packedCartonCount : o.items.fold(0, (sum, it) => sum + it.quantity);
+        }
+      }
+    }
+    notifyListeners();
   }
 
   Future<RouteEntry?> getDefaultRouteForUser(String userId) async {
     final routes = await getAvailableRoutes();
     for (final r in routes) {
-      if (r.id.contains('sojati') || r.code == 'SOJ-01') return r;
+      if (r.id.contains('sojati') || r.code == 'SOJ-01' || r.name.toLowerCase().contains('sojati') || r.id == 'route_sojati_01') return r;
     }
     return routes.isNotEmpty ? routes.first : null;
   }
@@ -1800,17 +2489,38 @@ class ApiService extends ChangeNotifier {
         );
   }
 
-  String _activeTerritory = 'jodhpur'; // Sales role operates in Jodhpur
+  String _activeTerritory = 'jodhpur';
+  bool _userExplicitlySelectedTerritory = true;
 
   String get activeTerritory => _activeTerritory;
 
-  String get activeTerritoryName => 'Sardarpura & Nai Sadak Route';
+  String get activeTerritoryName => _activeTerritory == 'chandigarh'
+      ? 'Chandigarh & Mohali Beat Route'
+      : (_activeTerritory == 'jodhpur'
+          ? 'Sardarpura & Nai Sadak Route'
+          : (_activeTerritory == 'all' ? 'All Operating Territories' : '$_activeTerritory Territory'));
 
-  String get activeTerritoryShortName => 'Jodhpur';
+  String get activeTerritoryShortName => _activeTerritory == 'chandigarh'
+      ? 'Chandigarh'
+      : (_activeTerritory == 'jodhpur'
+          ? 'Jodhpur'
+          : (_activeTerritory == 'all' ? 'All Areas' : _activeTerritory));
 
   void setActiveTerritory(String territory, {bool userExplicit = true}) {
+    _userExplicitlySelectedTerritory = userExplicit;
     if (_activeTerritory != territory) {
       _activeTerritory = territory;
+      if (territory == 'chandigarh') {
+        if (_currentRepLat < 29.0) {
+          _currentRepLat = 30.7300;
+          _currentRepLng = 76.7800;
+        }
+      } else {
+        if (_currentRepLat > 29.0) {
+          _currentRepLat = 26.2800;
+          _currentRepLng = 73.0200;
+        }
+      }
       notifyListeners();
     }
   }
@@ -1818,8 +2528,25 @@ class ApiService extends ChangeNotifier {
   double _currentRepLat = 26.2800;
   double _currentRepLng = 73.0200;
 
-  double get currentRepLat => _currentRepLat;
-  double get currentRepLng => _currentRepLng;
+  double get currentRepLat {
+    if (_activeTerritory == 'chandigarh') {
+      return (_currentRepLat > 29.0) ? _currentRepLat : 30.7300;
+    }
+    if (_activeTerritory == 'jodhpur') {
+      return (_currentRepLat < 29.0) ? _currentRepLat : 26.2800;
+    }
+    return _currentRepLat;
+  }
+
+  double get currentRepLng {
+    if (_activeTerritory == 'chandigarh') {
+      return (_currentRepLng > 75.0 && _currentRepLat > 29.0) ? _currentRepLng : 76.7800;
+    }
+    if (_activeTerritory == 'jodhpur') {
+      return (_currentRepLng < 75.0 && _currentRepLat < 29.0) ? _currentRepLng : 73.0200;
+    }
+    return _currentRepLng;
+  }
 
   /// Geofence threshold for physical store visits in meters (standard Indian FMCG SFA is 150m)
   static const double geofenceThresholdMeters = 150.0;
@@ -1831,8 +2558,8 @@ class ApiService extends ChangeNotifier {
       return -1.0;
     }
     return distanceMetersBetween(
-      _currentRepLat,
-      _currentRepLng,
+      currentRepLat,
+      currentRepLng,
       shop.latitude!,
       shop.longitude!,
     );
@@ -1880,6 +2607,14 @@ class ApiService extends ChangeNotifier {
     return getActiveVisitForShop(_activeVisitShopId!);
   }
 
+  double? _lastTrackedLat;
+  double? _lastTrackedLng;
+  double _shiftDistanceTravelledKm = 14.2;
+  final DateTime _shiftStartTime = DateTime.now().subtract(const Duration(hours: 2, minutes: 45));
+
+  double get shiftDistanceTravelledKm => _shiftDistanceTravelledKm;
+  int get shiftTravelDurationMinutes => DateTime.now().difference(_shiftStartTime).inMinutes;
+
   RetailerVisitLog punchInShopVisit({
     required String shopId,
     VisitType visitType = VisitType.inStore,
@@ -1899,6 +2634,8 @@ class ApiService extends ChangeNotifier {
 
     final dist = calculateDistanceToShop(shop);
     final inGeo = dist < 0 || dist <= geofenceThresholdMeters;
+    final routeId = shop.routeId ?? resolveBeatRouteId(shop);
+    final routeName = getRouteName(routeId);
 
     final log = RetailerVisitLog(
       id: 'VISIT-${DateTime.now().millisecondsSinceEpoch}',
@@ -1911,6 +2648,8 @@ class ApiService extends ChangeNotifier {
       visitType: visitType,
       overrideReason: overrideReason,
       notes: notes,
+      routeId: routeId,
+      routeName: routeName,
     );
     _visitLogs.add(log);
 
@@ -1920,6 +2659,22 @@ class ApiService extends ChangeNotifier {
       _currentRepLat = shop.latitude!;
       _currentRepLng = shop.longitude!;
     }
+
+    // Attach to active sales rep's real-time telemetry and audit logs
+    _initFleetStaffRosterIfNeeded();
+    final fIdx = _fleetStaffRoster.indexWhere((s) => s.id == currentSalespersonStaffId);
+    if (fIdx != -1) {
+      final rep = _fleetStaffRoster[fIdx];
+      final updatedLogs = List<RetailerVisitLog>.from(rep.visitAuditLogs)..add(log);
+      _fleetStaffRoster[fIdx] = rep.copyWith(
+        status: 'IN_VISIT',
+        currentTarget: shop.name,
+        speedKmh: 0,
+        lastUpdated: DateTime.now(),
+        visitAuditLogs: updatedLogs,
+      );
+    }
+
     notifyListeners();
     return log;
   }
@@ -1947,6 +2702,26 @@ class ApiService extends ChangeNotifier {
       if (noOrderReason != null) log.noOrderReason = noOrderReason;
       if (noOrderNotes != null) log.noOrderNotes = noOrderNotes;
       if (notes != null) log.notes = notes;
+
+      // Update in active sales rep's visitAuditLogs
+      _initFleetStaffRosterIfNeeded();
+      final fIdx = _fleetStaffRoster.indexWhere((s) => s.id == currentSalespersonStaffId);
+      if (fIdx != -1) {
+        final rep = _fleetStaffRoster[fIdx];
+        final auditIdx = rep.visitAuditLogs.indexWhere((l) => l.id == log.id);
+        final updatedLogs = List<RetailerVisitLog>.from(rep.visitAuditLogs);
+        if (auditIdx != -1) {
+          updatedLogs[auditIdx] = log;
+        } else {
+          updatedLogs.add(log);
+        }
+        _fleetStaffRoster[fIdx] = rep.copyWith(
+          status: 'MOVING',
+          completedTasks: rep.completedTasks + 1,
+          lastUpdated: DateTime.now(),
+          visitAuditLogs: updatedLogs,
+        );
+      }
     }
 
     if (shop != null) {
@@ -1966,13 +2741,41 @@ class ApiService extends ChangeNotifier {
   }
 
   void updateRepLocation(double lat, double lng) {
-    if (_activeTerritory == 'jodhpur' && lat > 28.5) {
-      // Physical device is outside Jodhpur (e.g. testing in Chandigarh)
-      // Do not jump to Chandigarh! Keep rep in Jodhpur beat corridor.
-      return;
+    final prevLat = _lastTrackedLat ?? _currentRepLat;
+    final prevLng = _lastTrackedLng ?? _currentRepLng;
+    final meters = calculateDistanceMeters(prevLat, prevLng, lat, lng);
+    // Filter out GPS jitter (< 3m) and crazy teleport jumps (> 50km)
+    if (meters >= 3.0 && meters <= 50000.0) {
+      _shiftDistanceTravelledKm += (meters / 1000.0);
     }
+    _lastTrackedLat = lat;
+    _lastTrackedLng = lng;
     _currentRepLat = lat;
     _currentRepLng = lng;
+
+    // Automatically adapt territory to user's real physical location on initial GPS fix
+    if (!_userExplicitlySelectedTerritory) {
+      if (lat > 29.0 && _activeTerritory != 'chandigarh') {
+        _activeTerritory = 'chandigarh';
+      } else if (lat <= 29.0 && _activeTerritory != 'jodhpur') {
+        _activeTerritory = 'jodhpur';
+      }
+    }
+
+    // Update sales rep in fleet roster
+    _initFleetStaffRosterIfNeeded();
+    final idx = _fleetStaffRoster.indexWhere((s) => s.id == currentSalespersonStaffId);
+    if (idx != -1) {
+      final existing = _fleetStaffRoster[idx];
+      _fleetStaffRoster[idx] = existing.copyWith(
+        latitude: lat,
+        longitude: lng,
+        distanceTravelledKm: _shiftDistanceTravelledKm,
+        travelDurationMinutes: shiftTravelDurationMinutes,
+        lastUpdated: DateTime.now(),
+      );
+    }
+
     notifyListeners();
   }
 
@@ -2217,6 +3020,10 @@ class ApiService extends ChangeNotifier {
           isDelivered: false,
           latitude: 26.2810,
           longitude: 73.0115,
+          routeId: 'route_sardarpura_02',
+          routeName: 'Sardarpura Beat',
+          parcelTrackingNumber: 'PKG-JOD-SAR-001',
+          totalBoxes: 3,
         ),
         DeliveryStop(
           id: 'stop_init_02',
@@ -2232,6 +3039,48 @@ class ApiService extends ChangeNotifier {
           isDelivered: false,
           latitude: 26.2945,
           longitude: 73.0240,
+          routeId: 'route_nai_sadak_01',
+          routeName: 'Nai Sadak Beat',
+          parcelTrackingNumber: 'PKG-JOD-NAI-002',
+          totalBoxes: 4,
+        ),
+        DeliveryStop(
+          id: 'stop_init_03',
+          orderId: 'ord_init_03',
+          shopName: 'Laxmi Daily Needs & Bakery',
+          ownerName: 'Laxmi Narain',
+          phone: '+91 94143 89012',
+          address: 'Shop 7, 4th C Road, Near Jaljog Circle, Sardarpura',
+          area: 'Sardarpura (Stop 3)',
+          codAmountPaise: 1420000,
+          serverOtp: '724185',
+          itemCount: 3,
+          isDelivered: false,
+          latitude: 26.2778,
+          longitude: 73.0090,
+          routeId: 'route_sardarpura_02',
+          routeName: 'Sardarpura Beat',
+          parcelTrackingNumber: 'PKG-JOD-SAR-003',
+          totalBoxes: 2,
+        ),
+        DeliveryStop(
+          id: 'stop_init_04',
+          orderId: 'ord_init_04',
+          shopName: 'Marwar Super Provision Store',
+          ownerName: 'Hanuman Singh',
+          phone: '+91 98295 44321',
+          address: 'Plot 45, High Court Circle, Main Road, Paota',
+          area: 'Paota Circle (Stop 4)',
+          codAmountPaise: 3180000,
+          serverOtp: '724185',
+          itemCount: 4,
+          isDelivered: false,
+          latitude: 26.3055,
+          longitude: 73.0360,
+          routeId: 'route_paota_01',
+          routeName: 'Paota Circle Beat',
+          parcelTrackingNumber: 'PKG-JOD-PAO-004',
+          totalBoxes: 5,
         ),
       ]);
     }
@@ -2840,25 +3689,178 @@ class ApiService extends ChangeNotifier {
     return true;
   }
 
+  /// Resolves the specific beat territory route ID for a shop.
+  String resolveBeatRouteId(RetailerShop shop) {
+    if (shop.routeId != null && shop.routeId!.isNotEmpty && shop.routeId != 'route_sojati_01') {
+      return shop.routeId!;
+    }
+    final lower = '${shop.area} ${shop.address} ${shop.name}'.toLowerCase();
+    final lat = shop.latitude;
+
+    // 1. Dynamic route matching against all distributor routes
+    for (final r in _customRoutes) {
+      final rCode = r.code.toLowerCase();
+      final rName = r.name.toLowerCase();
+      if ((rCode.isNotEmpty && lower.contains(rCode)) || (rName.isNotEmpty && lower.contains(rName))) {
+        return r.id;
+      }
+    }
+
+    // 2. City & Area corridor matchers
+    if ((lat != null && lat > 29.0) || lower.contains('chandigarh') || lower.contains('mohali') || lower.contains('sas nagar')) {
+      if (lower.contains('35') || lower.contains('43') || lower.contains('isbt')) {
+        return 'route_chd_sec35_43';
+      }
+      if (lower.contains('phase') || lower.contains('mohali') || lower.contains('sas nagar')) {
+        return 'route_chd_mohali';
+      }
+      return 'route_chd_mohali_01';
+    }
+    if (lower.contains('mandore') || lower.contains('mandi') || lower.contains('bhadwasiya') || lower.contains('balsamand')) {
+      return 'route_mandore_01';
+    }
+    if (lower.contains('paota') || lower.contains('court') || lower.contains('mahamandir') || lower.contains('bhati')) {
+      return 'route_paota_01';
+    }
+    if (lower.contains('basni') || lower.contains('heavy industrial') || lower.contains('aiims')) {
+      return 'route_basni_01';
+    }
+    if (lower.contains('ratanada') || lower.contains('circuit house') || lower.contains('defense') || lower.contains('air force')) {
+      return 'route_ratanada_01';
+    }
+    if (lower.contains('shastri') || lower.contains('mdm') || lower.contains('geeta bhawan')) {
+      return 'route_shastri_01';
+    }
+    if (lower.contains('pal road') || lower.contains('chopasni') || lower.contains('dps') || lower.contains('chb')) {
+      return 'route_chopasni_01';
+    }
+    if (lower.contains('masuria') || lower.contains('olympic') || lower.contains('akhaliya')) {
+      return 'route_masuria_01';
+    }
+    if (lower.contains('nai sadak') || lower.contains('sojati') || lower.contains('tripolia') || lower.contains('ghanta') || lower.contains('katla')) {
+      return 'route_nai_sadak_01';
+    }
+    if (lower.contains('sardarpura') || lower.contains('c road') || lower.contains('b-road') || lower.contains('b road') || lower.contains('jaljog') || lower.contains('gol building')) {
+      return 'route_sardarpura_02';
+    }
+    
+    // Dynamic fallback to first active route in territory
+    final activeRoutes = _customRoutes.where((r) => r.isActive).toList();
+    if (activeRoutes.isNotEmpty) {
+      if (_activeTerritory == 'chandigarh') {
+        return activeRoutes.firstWhere((r) => r.id.contains('chd'), orElse: () => activeRoutes.first).id;
+      }
+      return activeRoutes.first.id;
+    }
+    return 'route_sardarpura_02';
+  }
+
+  /// Assigns an existing shop to a specific beat territory route
+  Future<void> assignShopToRoute({
+    required String shopId,
+    required String routeId,
+  }) async {
+    final idx = _retailers.indexWhere((r) => r.id == shopId);
+    if (idx != -1) {
+      final old = _retailers[idx];
+      _retailers[idx] = old.copyWith(routeId: routeId);
+      _assignedBeatShopIds.add(shopId);
+      notifyListeners();
+    }
+  }
+
+  /// Returns stops filtered by beat route ID ('all' returns all active beat stops)
+  List<RetailerShop> getShopsForBeatRoute(String routeId) {
+    if (routeId == 'all') {
+      return dynamicRoadRouteShops;
+    }
+    // Check all retailers matching this routeId directly or via resolveBeatRouteId
+    final direct = _retailers.where((s) => s.routeId == routeId || resolveBeatRouteId(s) == routeId).toList();
+    if (direct.isNotEmpty) return direct;
+    return dynamicRoadRouteShops.where((s) => s.routeId == routeId || resolveBeatRouteId(s) == routeId).toList();
+  }
+
   /// All stops for today: Owner-assigned stops first in order, followed by extra visits appended at the end.
   /// Dynamically filtered by the active territory (Chandigarh & Mohali vs Jodhpur).
   List<RetailerShop> get assignedRouteShops {
     final assigned = _retailers.where((r) => isAssignedBeatShop(r.id)).toList();
-    final extras = _retailers.where((r) => _extraVisitShopIds.contains(r.id) && !assigned.contains(r)).toList();
+    final extras = _retailers.where((r) =>
+      _extraVisitShopIds.contains(r.id) &&
+      !assigned.contains(r) &&
+      (_activeTerritory == 'chandigarh' ? ((r.latitude ?? 30.0) >= 29.0) : ((r.latitude ?? 26.0) < 29.0))
+    ).toList();
 
     List<RetailerShop> filteredAssigned;
-    if (_activeTerritory == 'jodhpur') {
-      final jdh = assigned.where((s) => (s.latitude != null && s.latitude! < 29.0) || s.id.contains('JDH') || (s.routeId ?? '').contains('sardarpura') || (s.routeId ?? '').contains('nai_sadak') || (s.latitude == null && !s.id.contains('CHD') && !s.id.contains('MOH'))).toList();
+    if (_activeTerritory == 'all') {
+      filteredAssigned = assigned;
+    } else if (_activeTerritory == 'jodhpur') {
+      final jdh = assigned.where((s) =>
+        s.id.startsWith('RET-JDH') ||
+        (s.latitude != null && s.latitude! < 29.0) ||
+        (s.routeId ?? '').contains('jdh') ||
+        (s.routeId ?? '').contains('sardarpura') ||
+        (s.routeId ?? '').contains('nai_sadak') ||
+        (s.routeId ?? '').contains('mandore') ||
+        (s.routeId ?? '').contains('paota') ||
+        (s.routeId ?? '').contains('basni') ||
+        (s.routeId ?? '').contains('ratanada') ||
+        (s.routeId ?? '').contains('shastri') ||
+        (s.routeId ?? '').contains('chopasni') ||
+        (s.routeId ?? '').contains('masuria')
+      ).where((s) =>
+        !s.id.startsWith('RET-CHD') &&
+        !s.id.startsWith('RET-MOH') &&
+        (s.latitude == null || s.latitude! < 29.0)
+      ).toList();
       filteredAssigned = jdh.isNotEmpty ? jdh : assigned;
-    } else {
-      final chd = assigned.where((s) => (s.latitude != null && s.latitude! >= 29.0) || s.id.contains('CHD') || s.id.contains('MOH') || (s.routeId ?? '').contains('chd')).toList();
+    } else if (_activeTerritory == 'chandigarh') {
+      final chd = _retailers.where((s) =>
+        (s.routeId != null && s.routeId!.isNotEmpty && !s.routeId!.contains('jdh') && !s.routeId!.contains('sardarpura')) ||
+        (s.latitude != null && s.latitude! >= 29.0) ||
+        s.id.contains('CHD') ||
+        s.id.contains('MOH') ||
+        (s.routeId ?? '').contains('chd') ||
+        s.area.toLowerCase().contains('chandigarh') ||
+        s.area.toLowerCase().contains('mohali')
+      ).toList();
       filteredAssigned = chd.isNotEmpty ? chd : assigned;
+    } else {
+      // Dynamic matching for any custom distributor city or territory
+      final t = _activeTerritory.toLowerCase();
+      final custom = assigned.where((s) =>
+        s.area.toLowerCase().contains(t) ||
+        s.address.toLowerCase().contains(t) ||
+        (s.routeId ?? '').toLowerCase().contains(t)
+      ).toList();
+      filteredAssigned = custom.isNotEmpty ? custom : assigned;
     }
+
+    // When viewed under Salesperson role: strictly limit to their 1 or 2 Admin/Owner assigned routes
+    if (_currentRole == AppRole.sales) {
+      final assignedRouteIds = getAssignedRouteIdsForCurrentSalesperson();
+      if (assignedRouteIds.isNotEmpty) {
+        filteredAssigned = filteredAssigned.where((s) {
+          final isPreset = (s.routeId ?? '').startsWith('route_chd_') ||
+              (s.routeId ?? '').startsWith('route_sardarpura') ||
+              (s.routeId ?? '').startsWith('route_nai_sadak') ||
+              (s.routeId ?? '').startsWith('route_mandore') ||
+              (s.routeId ?? '').startsWith('route_paota') ||
+              (s.routeId ?? '').startsWith('route_basni') ||
+              (s.routeId ?? '').startsWith('route_ratanada') ||
+              (s.routeId ?? '').startsWith('route_shastri') ||
+              (s.routeId ?? '').startsWith('route_chopasni') ||
+              (s.routeId ?? '').startsWith('route_masuria');
+          if (!isPreset && (s.routeId ?? '').isNotEmpty) return true;
+          final rId = s.routeId ?? resolveBeatRouteId(s);
+          return assignedRouteIds.contains(rId);
+        }).toList();
+      }
+    }
+
     return [...filteredAssigned, ...extras];
   }
 
   /// Dynamically sequences today's beat stops along the physical road corridor
-  /// (Chandigarh -> Mohali, or Sardarpura -> Nai Sadak)
   /// starting from the salesperson's current real-time location.
   /// Strictly preserves monotonic forward progression along the urban corridor so routes NEVER cross themselves.
   List<RetailerShop> get dynamicRoadRouteShops {
@@ -2875,13 +3877,22 @@ class ApiService extends ChangeNotifier {
         final latB = b.latitude ?? 26.2850;
         return startFromSouth ? latA.compareTo(latB) : latB.compareTo(latA);
       });
-    } else {
+    } else if (_activeTerritory == 'chandigarh') {
       // Chandigarh & Mohali monotonic corridor: South (Mohali Phase 7 ~ 30.697, Phase 3B2 ~ 30.705) to North (Sec 43 ~ 30.713, Sec 35 ~ 30.722, Sec 22 ~ 30.730, Sec 17 ~ 30.739)
       final bool startFromMohaliSouth = _currentRepLat < 30.7100;
       sorted.sort((a, b) {
         final latA = a.latitude ?? 30.7225;
         final latB = b.latitude ?? 30.7225;
         return startFromMohaliSouth ? latA.compareTo(latB) : latB.compareTo(latA);
+      });
+    } else {
+      // Dynamic road progression for any distributor city worldwide
+      final repLat = _currentRepLat;
+      final repLng = _currentRepLng;
+      sorted.sort((a, b) {
+        final distA = ApiService.calculateDistanceMeters(repLat, repLng, a.latitude ?? repLat, a.longitude ?? repLng);
+        final distB = ApiService.calculateDistanceMeters(repLat, repLng, b.latitude ?? repLat, b.longitude ?? repLng);
+        return distA.compareTo(distB);
       });
     }
 
@@ -5016,7 +6027,7 @@ class ApiService extends ChangeNotifier {
         phone: '+91 94170 34567',
         address: 'SCO 12, Sector 35-C Inner Market',
         area: 'Sector 35, Chandigarh',
-        routeId: 'route_chd_mohali_01',
+        routeId: 'route_chd_sec35_43',
         shopType: 'GENERAL_STORE',
         creditLimitPaise: 4000000,
         outstandingPaise: 850000,
@@ -5031,7 +6042,7 @@ class ApiService extends ChangeNotifier {
         phone: '+91 98880 45678',
         address: 'Shop 24, Sector 43-B (Near ISBT 43)',
         area: 'Sector 43, Chandigarh',
-        routeId: 'route_chd_mohali_01',
+        routeId: 'route_chd_sec35_43',
         shopType: 'WHOLESALE',
         creditLimitPaise: 8000000,
         outstandingPaise: 1520000,
@@ -5046,7 +6057,7 @@ class ApiService extends ChangeNotifier {
         phone: '+91 98760 56789',
         address: 'SCF 28, Phase 3B2 Market',
         area: 'Phase 3B2, Mohali',
-        routeId: 'route_chd_mohali_01',
+        routeId: 'route_chd_mohali',
         shopType: 'KIRANA',
         creditLimitPaise: 4500000,
         outstandingPaise: 980000,
@@ -5061,7 +6072,7 @@ class ApiService extends ChangeNotifier {
         phone: '+91 99140 67890',
         address: 'SCF 14, Phase 7 Main Market',
         area: 'Phase 7, Mohali',
-        routeId: 'route_chd_mohali_01',
+        routeId: 'route_chd_mohali',
         shopType: 'SUPERMARKET',
         creditLimitPaise: 6000000,
         outstandingPaise: 0,
@@ -5156,13 +6167,433 @@ class ApiService extends ChangeNotifier {
         phone: '+91 94144 87654',
         address: 'Plot 4, Industrial Area, Basni Phase 2',
         area: 'Basni',
-        routeId: 'route_sardarpura_02',
+        routeId: 'route_basni_01',
         shopType: 'SUPERMARKET',
         creditLimitPaise: 6000000, // ₹60,000
         outstandingPaise: 0,
         visitedToday: false,
         latitude: 26.2480,
         longitude: 73.0050,
+      ),
+      RetailerShop(
+        id: 'RET-JDH-07',
+        name: 'Ashapurna Supermart & Provisions',
+        ownerName: 'Vikramaditya Solanki',
+        phone: '+91 98292 33445',
+        address: '4th B-Road, Near Circuit House',
+        area: 'Sardarpura',
+        routeId: 'route_sardarpura_02',
+        shopType: 'SUPERMARKET',
+        creditLimitPaise: 9000000, // ₹90,000
+        outstandingPaise: 2150000, // ₹21,500
+        visitedToday: false,
+        latitude: 26.2790,
+        longitude: 73.0090,
+      ),
+      RetailerShop(
+        id: 'RET-JDH-08',
+        name: 'Clock Tower Spices & Provisions',
+        ownerName: 'Mahendra Kumar Oswal',
+        phone: '+91 94143 77889',
+        address: 'Clock Tower Market, Ghanta Ghar',
+        area: 'Nai Sadak',
+        routeId: 'route_nai_sadak_01',
+        shopType: 'WHOLESALE',
+        creditLimitPaise: 7500000, // ₹75,000
+        outstandingPaise: 1800000, // ₹18,000
+        visitedToday: false,
+        latitude: 26.2952,
+        longitude: 73.0248,
+      ),
+      RetailerShop(
+        id: 'RET-JDH-09',
+        name: 'Mandore Krishi Mandi Store',
+        ownerName: 'Sohan Lal Bishnoi',
+        phone: '+91 98290 66778',
+        address: 'Shop 18, Grain Market Yard, Mandore Road',
+        area: 'Mandore Road',
+        routeId: 'route_mandore_01',
+        shopType: 'WHOLESALE',
+        creditLimitPaise: 12000000, // ₹1,20,000
+        outstandingPaise: 3500000, // ₹35,000
+        visitedToday: false,
+        latitude: 26.3350,
+        longitude: 73.0420,
+      ),
+      RetailerShop(
+        id: 'RET-JDH-10',
+        name: 'Bhadwasiya Fruit & Provision Mart',
+        ownerName: 'Harish Dewasi',
+        phone: '+91 94147 22334',
+        address: 'Opposite Subzi Mandi, Bhadwasiya',
+        area: 'Bhadwasiya Mandi',
+        routeId: 'route_mandore_01',
+        shopType: 'KIRANA',
+        creditLimitPaise: 5000000, // ₹50,000
+        outstandingPaise: 940000, // ₹9,400
+        visitedToday: false,
+        latitude: 26.3150,
+        longitude: 73.0380,
+      ),
+      RetailerShop(
+        id: 'RET-JDH-11',
+        name: 'Balsamand Daily Needs Kirana',
+        ownerName: 'Kailash Chand Parihar',
+        phone: '+91 98295 11223',
+        address: 'Balsamand Lake Road, Near Garden Gate',
+        area: 'Mandore Area',
+        routeId: 'route_mandore_01',
+        shopType: 'GENERAL_STORE',
+        creditLimitPaise: 4000000, // ₹40,000
+        outstandingPaise: 550000, // ₹5,500
+        visitedToday: false,
+        latitude: 26.3420,
+        longitude: 73.0450,
+      ),
+      RetailerShop(
+        id: 'RET-JDH-12',
+        name: 'Paota C-Road Departmental Store',
+        ownerName: 'Sunil Mathur',
+        phone: '+91 94140 88990',
+        address: 'Plot 55, C-Road, Paota Circle',
+        area: 'Paota',
+        routeId: 'route_paota_01',
+        shopType: 'SUPERMARKET',
+        creditLimitPaise: 8500000, // ₹85,000
+        outstandingPaise: 1620000, // ₹16,200
+        visitedToday: false,
+        latitude: 26.3020,
+        longitude: 73.0350,
+      ),
+      RetailerShop(
+        id: 'RET-JDH-13',
+        name: 'High Court Circle General Store',
+        ownerName: 'Narendra Singh Rathore',
+        phone: '+91 98298 77665',
+        address: 'Opposite High Court Gate, Jodhpur',
+        area: 'High Court Circle',
+        routeId: 'route_paota_01',
+        shopType: 'GENERAL_STORE',
+        creditLimitPaise: 4500000, // ₹45,000
+        outstandingPaise: 720000, // ₹7,200
+        visitedToday: false,
+        latitude: 26.2980,
+        longitude: 73.0310,
+      ),
+      RetailerShop(
+        id: 'RET-JDH-14',
+        name: 'Ratanada Defense & FMCG Mart',
+        ownerName: 'Lt. Subedar Bhanwar Lal',
+        phone: '+91 94145 44332',
+        address: 'Shiv Temple Circle, Ratanada',
+        area: 'Ratanada',
+        routeId: 'route_ratanada_01',
+        shopType: 'KIRANA',
+        creditLimitPaise: 6500000, // ₹65,000
+        outstandingPaise: 1100000, // ₹11,000
+        visitedToday: false,
+        latitude: 26.2820,
+        longitude: 73.0360,
+      ),
+      RetailerShop(
+        id: 'RET-JDH-15',
+        name: 'Heavy Industrial Provisioners',
+        ownerName: 'Praveen Khandelwal',
+        phone: '+91 98299 33221',
+        address: 'Plot 78, Basni Phase 1, Near Diesel Shed',
+        area: 'Basni Phase 1',
+        routeId: 'route_basni_01',
+        shopType: 'WHOLESALE',
+        creditLimitPaise: 11000000, // ₹1,10,000
+        outstandingPaise: 2900000, // ₹29,000
+        visitedToday: false,
+        latitude: 26.2410,
+        longitude: 73.0020,
+      ),
+      RetailerShop(
+        id: 'RET-JDH-16',
+        name: 'AIIMS Road Daily Needs',
+        ownerName: 'Mukesh Choudhary',
+        phone: '+91 94146 55443',
+        address: 'MIA 2nd Phase, Near AIIMS Hospital Gate',
+        area: 'Basni AIIMS Road',
+        routeId: 'route_basni_01',
+        shopType: 'SUPERMARKET',
+        creditLimitPaise: 7000000, // ₹70,000
+        outstandingPaise: 880000, // ₹8,800
+        visitedToday: false,
+        latitude: 26.2550,
+        longitude: 73.0110,
+      ),
+      RetailerShop(
+        id: 'RET-JDH-17',
+        name: 'Gol Building Kirana Mart',
+        ownerName: 'Chhagan Lal Rathi',
+        phone: '+91 98294 11224',
+        address: 'Circle 3, Gol Building, Sardarpura',
+        area: 'Sardarpura',
+        routeId: 'route_sardarpura_02',
+        shopType: 'KIRANA',
+        creditLimitPaise: 5000000,
+        outstandingPaise: 420000,
+        visitedToday: false,
+        latitude: 26.2830,
+        longitude: 73.0135,
+      ),
+      RetailerShop(
+        id: 'RET-JDH-18',
+        name: 'Jaljog Provisions & Dairy',
+        ownerName: 'Sunil Panwar',
+        phone: '+91 94148 33445',
+        address: 'Opp. Jaljog Circle, Sardarpura',
+        area: 'Sardarpura',
+        routeId: 'route_sardarpura_02',
+        shopType: 'GENERAL_STORE',
+        creditLimitPaise: 6000000,
+        outstandingPaise: 1150000,
+        visitedToday: false,
+        latitude: 26.2845,
+        longitude: 73.0150,
+      ),
+      RetailerShop(
+        id: 'RET-JDH-19',
+        name: 'Katla Bazaar Cloth & Provisions',
+        ownerName: 'Manish Mutha',
+        phone: '+91 98296 55667',
+        address: 'Shop 12, Katla Bazaar Main Corridor',
+        area: 'Nai Sadak',
+        routeId: 'route_nai_sadak_01',
+        shopType: 'WHOLESALE',
+        creditLimitPaise: 8000000,
+        outstandingPaise: 1750000,
+        visitedToday: false,
+        latitude: 26.2970,
+        longitude: 73.0260,
+      ),
+      RetailerShop(
+        id: 'RET-JDH-20',
+        name: 'Krishi Upaj Mandi Traders',
+        ownerName: 'Bhanwar Singh Bhati',
+        phone: '+91 94149 77889',
+        address: 'Gate 2, Krishi Upaj Mandi, Mandore',
+        area: 'Mandore Road',
+        routeId: 'route_mandore_01',
+        shopType: 'WHOLESALE',
+        creditLimitPaise: 14000000,
+        outstandingPaise: 4200000,
+        visitedToday: false,
+        latitude: 26.3260,
+        longitude: 73.0400,
+      ),
+      RetailerShop(
+        id: 'RET-JDH-21',
+        name: 'Bhati Circle Daily Grocers',
+        ownerName: 'Rameshwar Bhati',
+        phone: '+91 98297 88990',
+        address: 'Bhati Circle Corner, Paota',
+        area: 'Paota',
+        routeId: 'route_paota_01',
+        shopType: 'KIRANA',
+        creditLimitPaise: 5500000,
+        outstandingPaise: 680000,
+        visitedToday: false,
+        latitude: 26.3060,
+        longitude: 73.0380,
+      ),
+      RetailerShop(
+        id: 'RET-JDH-22',
+        name: 'Mahamandir Station Road Kirana',
+        ownerName: 'Kishore Parihar',
+        phone: '+91 94140 11992',
+        address: 'Station Road, Near Mahamandir Gate',
+        area: 'Paota Area',
+        routeId: 'route_paota_01',
+        shopType: 'GENERAL_STORE',
+        creditLimitPaise: 4500000,
+        outstandingPaise: 510000,
+        visitedToday: false,
+        latitude: 26.3090,
+        longitude: 73.0400,
+      ),
+      RetailerShop(
+        id: 'RET-JDH-23',
+        name: 'Basni Mandi Wholesale Hub',
+        ownerName: 'Babulal Prajapat',
+        phone: '+91 98291 22334',
+        address: 'Mandi Road, Basni Industrial Phase 2',
+        area: 'Basni',
+        routeId: 'route_basni_01',
+        shopType: 'WHOLESALE',
+        creditLimitPaise: 9500000,
+        outstandingPaise: 2100000,
+        visitedToday: false,
+        latitude: 26.2600,
+        longitude: 73.0150,
+      ),
+      RetailerShop(
+        id: 'RET-JDH-24',
+        name: 'Circuit House Road Supermarket',
+        ownerName: 'Shambhu Dayal Joshi',
+        phone: '+91 94142 66778',
+        address: 'Circuit House Road, Ratanada',
+        area: 'Ratanada',
+        routeId: 'route_ratanada_01',
+        shopType: 'SUPERMARKET',
+        creditLimitPaise: 7500000,
+        outstandingPaise: 1320000,
+        visitedToday: false,
+        latitude: 26.2850,
+        longitude: 73.0380,
+      ),
+      RetailerShop(
+        id: 'RET-JDH-25',
+        name: 'Air Force Area Daily Needs',
+        ownerName: 'Devendra Tanwar',
+        phone: '+91 98293 77889',
+        address: 'Air Force School Gate, Ratanada',
+        area: 'Ratanada',
+        routeId: 'route_ratanada_01',
+        shopType: 'KIRANA',
+        creditLimitPaise: 5000000,
+        outstandingPaise: 740000,
+        visitedToday: false,
+        latitude: 26.2890,
+        longitude: 73.0420,
+      ),
+      RetailerShop(
+        id: 'RET-JDH-26',
+        name: 'MDM Hospital Gate Provisioners',
+        ownerName: 'Nand Kishore Soni',
+        phone: '+91 94144 88990',
+        address: 'Opp. MDM Hospital Main Gate, Shastri Nagar',
+        area: 'Shastri Nagar',
+        routeId: 'route_shastri_01',
+        shopType: 'GENERAL_STORE',
+        creditLimitPaise: 6000000,
+        outstandingPaise: 890000,
+        visitedToday: false,
+        latitude: 26.2660,
+        longitude: 73.0160,
+      ),
+      RetailerShop(
+        id: 'RET-JDH-27',
+        name: 'Shastri Circle General Store',
+        ownerName: 'Om Prakash Mundra',
+        phone: '+91 98295 99001',
+        address: 'Plot 14, Shastri Circle Commercial Complex',
+        area: 'Shastri Nagar',
+        routeId: 'route_shastri_01',
+        shopType: 'SUPERMARKET',
+        creditLimitPaise: 8000000,
+        outstandingPaise: 1650000,
+        visitedToday: false,
+        latitude: 26.2710,
+        longitude: 73.0180,
+      ),
+      RetailerShop(
+        id: 'RET-JDH-28',
+        name: 'Geeta Bhawan Daily Mart',
+        ownerName: 'Rajesh Kalla',
+        phone: '+91 94146 11223',
+        address: 'Geeta Bhawan Road, 5th Sector, Shastri Nagar',
+        area: 'Shastri Nagar',
+        routeId: 'route_shastri_01',
+        shopType: 'KIRANA',
+        creditLimitPaise: 5500000,
+        outstandingPaise: 620000,
+        visitedToday: false,
+        latitude: 26.2750,
+        longitude: 73.0200,
+      ),
+      RetailerShop(
+        id: 'RET-JDH-29',
+        name: 'Pal Road Mega Mart',
+        ownerName: 'Harish Choudhary',
+        phone: '+91 98297 33445',
+        address: 'Main Pal Road, Near Ashapurna Enclave',
+        area: 'Pal Road',
+        routeId: 'route_chopasni_01',
+        shopType: 'SUPERMARKET',
+        creditLimitPaise: 10000000,
+        outstandingPaise: 2450000,
+        visitedToday: false,
+        latitude: 26.2580,
+        longitude: 72.9860,
+      ),
+      RetailerShop(
+        id: 'RET-JDH-30',
+        name: 'DPS Circle Daily Kirana',
+        ownerName: 'Vijay Singh Rajpurohit',
+        phone: '+91 94148 44556',
+        address: 'DPS Circle, Pal Bypass',
+        area: 'Pal Road',
+        routeId: 'route_chopasni_01',
+        shopType: 'KIRANA',
+        creditLimitPaise: 5000000,
+        outstandingPaise: 790000,
+        visitedToday: false,
+        latitude: 26.2630,
+        longitude: 72.9800,
+      ),
+      RetailerShop(
+        id: 'RET-JDH-31',
+        name: 'Chopasni Housing Board Mart',
+        ownerName: 'Mahendra Gehlot',
+        phone: '+91 98299 55667',
+        address: 'Sector 12 Shopping Center, CHB',
+        area: 'Chopasni',
+        routeId: 'route_chopasni_01',
+        shopType: 'GENERAL_STORE',
+        creditLimitPaise: 6500000,
+        outstandingPaise: 1100000,
+        visitedToday: false,
+        latitude: 26.2700,
+        longitude: 72.9750,
+      ),
+      RetailerShop(
+        id: 'RET-JDH-32',
+        name: 'Olympic Cinema Circle Traders',
+        ownerName: 'Shyam Sunder Goyal',
+        phone: '+91 94141 88990',
+        address: 'Opp. Olympic Cinema, Station Road',
+        area: 'Masuria Area',
+        routeId: 'route_masuria_01',
+        shopType: 'WHOLESALE',
+        creditLimitPaise: 8500000,
+        outstandingPaise: 1820000,
+        visitedToday: false,
+        latitude: 26.2870,
+        longitude: 73.0170,
+      ),
+      RetailerShop(
+        id: 'RET-JDH-33',
+        name: 'Masuria Hill Road Kirana',
+        ownerName: 'Dinesh Bhati',
+        phone: '+91 98292 99001',
+        address: 'Baba Ramdev Temple Road, Masuria',
+        area: 'Masuria',
+        routeId: 'route_masuria_01',
+        shopType: 'KIRANA',
+        creditLimitPaise: 4500000,
+        outstandingPaise: 530000,
+        visitedToday: false,
+        latitude: 26.2820,
+        longitude: 73.0010,
+      ),
+      RetailerShop(
+        id: 'RET-JDH-34',
+        name: 'Akhaliya Circle Superstore',
+        ownerName: 'Ratan Lal Sharma',
+        phone: '+91 94143 22334',
+        address: 'Akhaliya Circle, Near Pratap Nagar',
+        area: 'Pratap Nagar',
+        routeId: 'route_masuria_01',
+        shopType: 'SUPERMARKET',
+        creditLimitPaise: 9000000,
+        outstandingPaise: 1950000,
+        visitedToday: false,
+        latitude: 26.2790,
+        longitude: 72.9930,
       ),
     ];
 
@@ -5306,6 +6737,10 @@ class ApiService extends ChangeNotifier {
         isDelivered: false,
         latitude: 26.2810,
         longitude: 73.0115,
+        routeId: 'route_sardarpura_02',
+        routeName: 'Sardarpura Beat',
+        parcelTrackingNumber: 'PKG-JOD-SAR-001',
+        totalBoxes: 3,
       ),
       DeliveryStop(
         id: 'stop_init_02',
@@ -5321,6 +6756,48 @@ class ApiService extends ChangeNotifier {
         isDelivered: false,
         latitude: 26.2945,
         longitude: 73.0240,
+        routeId: 'route_nai_sadak_01',
+        routeName: 'Nai Sadak Beat',
+        parcelTrackingNumber: 'PKG-JOD-NAI-002',
+        totalBoxes: 4,
+      ),
+      DeliveryStop(
+        id: 'stop_init_03',
+        orderId: 'ord_init_03',
+        shopName: 'Laxmi Daily Needs & Bakery',
+        ownerName: 'Laxmi Narain',
+        phone: '+91 94143 89012',
+        address: 'Shop 7, 4th C Road, Near Jaljog Circle, Sardarpura',
+        area: 'Sardarpura (Stop 3)',
+        codAmountPaise: 1420000,
+        serverOtp: '724185',
+        itemCount: 3,
+        isDelivered: false,
+        latitude: 26.2778,
+        longitude: 73.0090,
+        routeId: 'route_sardarpura_02',
+        routeName: 'Sardarpura Beat',
+        parcelTrackingNumber: 'PKG-JOD-SAR-003',
+        totalBoxes: 2,
+      ),
+      DeliveryStop(
+        id: 'stop_init_04',
+        orderId: 'ord_init_04',
+        shopName: 'Marwar Super Provision Store',
+        ownerName: 'Hanuman Singh',
+        phone: '+91 98295 44321',
+        address: 'Plot 45, High Court Circle, Main Road, Paota',
+        area: 'Paota Circle (Stop 4)',
+        codAmountPaise: 3180000,
+        serverOtp: '724185',
+        itemCount: 4,
+        isDelivered: false,
+        latitude: 26.3055,
+        longitude: 73.0360,
+        routeId: 'route_paota_01',
+        routeName: 'Paota Circle Beat',
+        parcelTrackingNumber: 'PKG-JOD-PAO-004',
+        totalBoxes: 5,
       ),
     ]);
 

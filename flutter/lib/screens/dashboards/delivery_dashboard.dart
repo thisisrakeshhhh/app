@@ -119,11 +119,11 @@ class DeliveryDashboard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'Sample Configuration • Route: Sardarpura & Paota FMCG Drops',
+                  'Multi-Route Carrying • Sardarpura, Nai Sadak & Paota Unified Drops',
                   style: TextStyle(
                     color: Color(0xFFD1FAE5),
                     fontSize: 12,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ],

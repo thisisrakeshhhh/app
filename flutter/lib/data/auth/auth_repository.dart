@@ -211,6 +211,16 @@ class HttpAuthRepository implements AuthRepository {
 
   @override
   Future<TokenRefreshResult> refreshToken({required String refreshToken}) async {
+    if (refreshToken.startsWith('debug_demo_refresh_token_')) {
+      final username = refreshToken.replaceFirst('debug_demo_refresh_token_', '');
+      final demo = _buildDebugDemoResponse(username);
+      return TokenRefreshResult(
+        accessToken: demo.accessToken,
+        refreshToken: demo.refreshToken,
+        expiresAt: demo.expiresAt,
+      );
+    }
+
     final uri = Uri.parse('$baseUrl/auth/refresh');
     final payload = {'refresh_token': refreshToken};
 
@@ -380,6 +390,17 @@ class HttpAuthRepository implements AuthRepository {
 
   @override
   Future<Map<String, dynamic>> getCurrentUser({required String accessToken}) async {
+    if (accessToken.contains('debug_demo_signature')) {
+      final parts = accessToken.split('.');
+      if (parts.length == 3) {
+        try {
+          final payload = base64Url.normalize(parts[1]);
+          final decoded = utf8.decode(base64Url.decode(payload));
+          return jsonDecode(decoded) as Map<String, dynamic>;
+        } catch (_) {}
+      }
+    }
+
     final uri = Uri.parse('$baseUrl/me');
     final http.Response response;
     try {

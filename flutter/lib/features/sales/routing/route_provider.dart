@@ -92,13 +92,20 @@ class OsrmRouteProvider implements RouteProvider {
     final roadEstimateM = straightDist * 1.28;
     final durationEstimateS = (roadEstimateM / (22 * 1000 / 3600));
 
+    final gridGeometry = <LatLng>[
+      origin,
+      LatLng(origin.latitude + (destination.latitude - origin.latitude) * 0.5, origin.longitude),
+      LatLng(origin.latitude + (destination.latitude - origin.latitude) * 0.5, destination.longitude),
+      destination,
+    ];
+
     return RouteLeg(
       origin: origin,
       destination: destination,
       originId: originId,
       destinationId: destinationId,
       destinationName: destinationName,
-      geometry: [origin, destination],
+      geometry: gridGeometry,
       distanceMeters: roadEstimateM,
       durationSeconds: durationEstimateS,
       status: RouteLegStatus.approximateFallback,

@@ -1082,11 +1082,11 @@ class _SalesRetailersViewState extends State<SalesRetailersView> {
   }
 
   List<RetailerShop> _getFilteredAndSortedShops() {
-    var list = List<RetailerShop>.from(widget.api.retailers);
+    var list = List<RetailerShop>.from(widget.api.assignedRouteShops);
 
     // 1. Filter by Beat Route
     if (_selectedRouteFilter != 'ALL') {
-      list = list.where((s) => s.routeId == _selectedRouteFilter).toList();
+      list = list.where((s) => (s.routeId ?? widget.api.resolveBeatRouteId(s)) == _selectedRouteFilter).toList();
     }
 
     // 2. Filter by search query
@@ -1116,7 +1116,7 @@ class _SalesRetailersViewState extends State<SalesRetailersView> {
 
   @override
   Widget build(BuildContext context) {
-    final allShops = widget.api.retailers;
+    final allShops = widget.api.assignedRouteShops;
     final displayShops = _getFilteredAndSortedShops();
     final activeShop = widget.api.activeVisitShop;
 
@@ -1282,22 +1282,26 @@ class _SalesRetailersViewState extends State<SalesRetailersView> {
   }
 
   Widget _buildBeatFilterChips() {
+    final assignedShops = widget.api.assignedRouteShops;
+    final dynamicBeats = widget.api.getDynamicBeatRoutes().where((b) => b['id'] != 'all').toList();
+
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
       child: Row(
         children: [
-          _buildFilterChip('ALL', 'All Shops (${widget.api.retailers.length})'),
-          const SizedBox(width: 8),
-          _buildFilterChip(
-            'route_sardarpura_02',
-            'Sardarpura Beat (${widget.api.retailers.where((s) => s.routeId == 'route_sardarpura_02').length})',
-          ),
-          const SizedBox(width: 8),
-          _buildFilterChip(
-            'route_nai_sadak_01',
-            'Nai Sadak Beat (${widget.api.retailers.where((s) => s.routeId == 'route_nai_sadak_01').length})',
-          ),
+          _buildFilterChip('ALL', 'Assigned Shops (${assignedShops.length})'),
+          ...dynamicBeats.map((beat) {
+            final beatId = beat['id'] as String;
+            final beatName = beat['name'] as String;
+            final count = assignedShops
+                .where((s) => (s.routeId ?? widget.api.resolveBeatRouteId(s)) == beatId)
+                .length;
+            return Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: _buildFilterChip(beatId, '$beatName ($count)'),
+            );
+          }),
         ],
       ),
     );

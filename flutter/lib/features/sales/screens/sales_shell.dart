@@ -35,6 +35,7 @@ class SalesShell extends StatefulWidget {
 
 class _SalesShellState extends State<SalesShell> {
   late int _currentIndex;
+  final Map<int, Widget> _cachedTabs = {};
 
   @override
   void initState() {
@@ -110,7 +111,16 @@ class _SalesShellState extends State<SalesShell> {
   }
 
   Widget _buildBody() {
-    switch (_currentIndex) {
+    final safeIdx = _currentIndex.clamp(0, 3);
+    _cachedTabs[safeIdx] ??= _buildTab(safeIdx);
+    return IndexedStack(
+      index: safeIdx,
+      children: List.generate(4, (i) => _cachedTabs[i] ?? const SizedBox.shrink()),
+    );
+  }
+
+  Widget _buildTab(int index) {
+    switch (index) {
       case 0:
         return SalesDashboard(
           api: widget.api,

@@ -17,8 +17,10 @@ class SalesMapMarkerCache {
     int? nextPendingIndex,
     Set<int> visitedIndices = const {},
     Set<int> checkedInIndices = const {},
+    Color? baseRouteColor,
   }) async {
     bool anyNew = false;
+    final primaryColor = baseRouteColor ?? const Color(0xFFE11D48);
     for (int i = 0; i < count; i++) {
       final stopNum = i + 1;
       final isVisited = visitedIndices.contains(i);
@@ -29,16 +31,13 @@ class SalesMapMarkerCache {
         isVisited: isVisited,
         isCheckedIn: isCheckedIn,
         isNext: isNext,
+        colorHex: primaryColor.value.toRadixString(16),
       );
       if (_cache.containsKey(key) || _inFlight.contains(key)) continue;
       _inFlight.add(key);
       final icon = await _renderNumberedPin(
-        label: '$stopNum',
-        fillColor: isVisited
-            ? const Color(0xFF059669) // Emerald Green
-            : (isCheckedIn
-                ? const Color(0xFF7C3AED) // Deep Violet
-                : (isNext ? const Color(0xFFF59E0B) : const Color(0xFFDC2626))), // Amber / Rose Red
+        label: isVisited ? '✓' : '$stopNum',
+        fillColor: primaryColor,
         hasHighlightRing: isCheckedIn || isNext,
       );
       _cache[key] = icon;
@@ -72,6 +71,66 @@ class SalesMapMarkerCache {
     );
     _cache[key] = icon;
     return icon;
+  }
+
+  Future<BitmapDescriptor> getDeliveryVanMarker(Color routeColor) async {
+    final hex = routeColor.value.toRadixString(16);
+    final key = 'van_$hex';
+    if (_cache.containsKey(key)) return _cache[key]!;
+    final icon = await _renderBadgeIcon(
+      fillColor: routeColor,
+      ringColor: Colors.white,
+      glyph: 'VAN',
+      size: 40,
+    );
+    _cache[key] = icon;
+    return icon;
+  }
+
+  /// Minimalist subtle route-colored circular stop dot for clean overview map
+  Future<BitmapDescriptor> getSubtleDotMarker(Color color) async {
+    final hex = color.value.toRadixString(16);
+    final key = 'subtle_dot_$hex';
+    if (_cache.containsKey(key)) return _cache[key]!;
+
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    const double size = 24.0;
+    const center = Offset(size / 2, size / 2);
+
+    // Subtle dark shadow
+    canvas.drawCircle(
+      center.translate(0, 1),
+      7.0,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.25)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
+    );
+
+    // Clean white outer ring
+    canvas.drawCircle(
+      center,
+      6.5,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.fill,
+    );
+
+    // Inner route-colored core
+    canvas.drawCircle(
+      center,
+      4.5,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.fill,
+    );
+
+    final picture = recorder.endRecording();
+    final img = await picture.toImage(size.toInt(), size.toInt());
+    final byteData = await img.toByteData(format: ui.ImageByteFormat.png);
+    final desc = BitmapDescriptor.bytes(byteData!.buffer.asUint8List());
+    _cache[key] = desc;
+    return desc;
   }
 
   Future<BitmapDescriptor> getRepBlueDot({required bool withHeadingCone}) async {
@@ -125,12 +184,14 @@ class SalesMapMarkerCache {
     required bool isVisited,
     bool isCheckedIn = false,
     required bool isNext,
+    String? colorHex,
   }) =>
       _shopKey(
         stopNumber,
         isVisited: isVisited,
         isCheckedIn: isCheckedIn,
         isNext: isNext,
+        colorHex: colorHex,
       );
 
   static String _shopKey(
@@ -138,9 +199,11 @@ class SalesMapMarkerCache {
     required bool isVisited,
     bool isCheckedIn = false,
     required bool isNext,
+    String? colorHex,
   }) {
     final state = isVisited ? 'v' : (isCheckedIn ? 'c' : (isNext ? 'n' : 'p'));
-    return 'shop_${stopNumber}_$state';
+    final col = colorHex != null ? '_$colorHex' : '';
+    return 'shop_${stopNumber}_${state}$col';
   }
 
   Future<BitmapDescriptor> _renderNumberedPin({

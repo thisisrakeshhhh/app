@@ -1,4 +1,8 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../../features/sales/routing/beat_road_geometry_service.dart';
 import '../../l10n/language_controller.dart';
 import '../../l10n/warehouse_delivery_strings.dart';
 import '../../models/models.dart';
@@ -20,6 +24,18 @@ class WarehousePickingView extends StatefulWidget {
 class _WarehousePickingViewState extends State<WarehousePickingView> {
   // Status filter: 'to_pick', 'picking', 'to_pack', 'ready', 'waiting_approval'
   String _activeFilter = 'to_pick';
+  String _selectedRouteId = 'all'; // Route-wise packaging filter
+  bool _showRouteMap = false;
+  GoogleMapController? _mapController;
+
+  List<Map<String, dynamic>> get _routeOptions {
+    final dynamicRoutes = widget.api.getDynamicBeatRoutes();
+    return dynamicRoutes.map((r) => {
+      'id': r['id'],
+      'label': r['id'] == 'all' ? 'All Routes (सभी बीट)' : (r['name'] as String),
+      'code': r['code'] ?? 'ROUTE',
+    }).toList();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -50,7 +66,7 @@ class _WarehousePickingViewState extends State<WarehousePickingView> {
             .where((o) => o.effectiveWarehouseStage == WarehouseTaskStage.waitingApproval)
             .toList();
 
-        final List<DistributorOrder> visibleOrders = switch (_activeFilter) {
+        final List<DistributorOrder> statusOrders = switch (_activeFilter) {
           'to_pick' => toPickOrders,
           'picking' => pickingOrders,
           'to_pack' => toPackOrders,
@@ -59,11 +75,21 @@ class _WarehousePickingViewState extends State<WarehousePickingView> {
           _ => toPickOrders,
         };
 
+        // Group & Filter strictly by Route for batch packing
+        final List<DistributorOrder> visibleOrders = statusOrders.where((o) {
+          if (_selectedRouteId == 'all') return true;
+          final shop = widget.api.retailers.firstWhere((r) => r.id == o.shopId, orElse: () => widget.api.retailers.first);
+          final route = shop.routeId ?? widget.api.resolveBeatRouteId(shop);
+          return route == _selectedRouteId;
+        }).toList();
+
+        final activeRouteName = _routeOptions.firstWhere((r) => r['id'] == _selectedRouteId, orElse: () => _routeOptions.first)['label'] as String;
+
         return Container(
           color: WarehouseDesign.bg,
           child: Column(
             children: [
-              // Top Header & Status Filter Chips
+              // Top Header & Route Grouping Filter Chips
               Container(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
                 decoration: const BoxDecoration(
@@ -77,24 +103,99 @@ class _WarehousePickingViewState extends State<WarehousePickingView> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Expanded(
-                          child: Text(
-                            s.pickPackTitle,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w900,
-                              color: WarehouseDesign.textPrimary,
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                s.pickPackTitle,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w900,
+                                  color: WarehouseDesign.textPrimary,
+                                ),
+                              ),
+                              const Text(
+                                'Route-Wise Packing & Unified Shipment Staging',
+                                style: TextStyle(fontSize: 11, color: WarehouseDesign.textMuted, fontWeight: FontWeight.w600),
+                              ),
+                            ],
                           ),
                         ),
-                        WarehouseStatusPill(
-                          label: '${toPickOrders.length + pickingOrders.length + toPackOrders.length} Active',
-                          fg: WarehouseDesign.blue,
-                          bg: WarehouseDesign.blueSoft,
-                          borderColor: WarehouseDesign.blueBorder,
+                        // Toggle Map Preview
+                        InkWell(
+                          onTap: () => setState(() => _showRouteMap = !_showRouteMap),
+                          borderRadius: BorderRadius.circular(8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: _showRouteMap ? const Color(0xFF6C5CE7) : const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: _showRouteMap ? const Color(0xFF6C5CE7) : const Color(0xFFCBD5E1)),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.map_outlined, size: 13, color: _showRouteMap ? Colors.white : const Color(0xFF475569)),
+                                const SizedBox(width: 4),
+                                Text(
+                                  _showRouteMap ? 'Hide Map' : 'Route Map',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: _showRouteMap ? Colors.white : const Color(0xFF475569),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 10),
+
+                    // 1. ROUTE SELECTOR ROW (Group packing by 1 Route)
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: _routeOptions.map((opt) {
+                          final rId = opt['id'] as String;
+                          final label = opt['label'] as String;
+                          final isSel = _selectedRouteId == rId;
+
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: ChoiceChip(
+                              label: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    rId == 'all' ? Icons.all_inbox : Icons.alt_route,
+                                    size: 13,
+                                    color: isSel ? Colors.white : const Color(0xFF6C5CE7),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(label),
+                                ],
+                              ),
+                              selected: isSel,
+                              selectedColor: const Color(0xFF6C5CE7),
+                              backgroundColor: const Color(0xFFF8FAFC),
+                              side: BorderSide(color: isSel ? const Color(0xFF6C5CE7) : const Color(0xFFE2E8F0)),
+                              labelStyle: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: isSel ? Colors.white : const Color(0xFF334155),
+                              ),
+                              onSelected: (_) => setState(() => _selectedRouteId = rId),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+
+                    const SizedBox(height: 6),
+
+                    // 2. STAGE FILTER CHIPS
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: Row(
@@ -134,6 +235,64 @@ class _WarehousePickingViewState extends State<WarehousePickingView> {
                   ],
                 ),
               ),
+
+              // Interactive Route Territory Map Preview in Inventory
+              if (_showRouteMap)
+                _buildWarehouseRouteMapPreview(_selectedRouteId),
+
+              // Route Batch Packing Banner (Pack Entire Route Batch together)
+              if (_selectedRouteId != 'all' && visibleOrders.isNotEmpty && (_activeFilter == 'to_pick' || _activeFilter == 'to_pack'))
+                Container(
+                  margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEFF6FF),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFBFDBFE)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Pack Route Batch: $activeRouteName',
+                              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: Color(0xFF1E40AF)),
+                            ),
+                            Text(
+                              '${visibleOrders.length} Orders • Packs together into unified parcels (No Split)',
+                              style: const TextStyle(fontSize: 10.5, color: Color(0xFF1E3A8A)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      ElevatedButton.icon(
+                        icon: const Icon(Icons.check_circle_outline, size: 15),
+                        label: const Text('Pack All Orders', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF1E40AF),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        ),
+                        onPressed: () async {
+                          await widget.api.packEntireRouteBatch(
+                            routeId: _selectedRouteId,
+                            workerName: 'Mukesh Godown',
+                          );
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('All orders for "$activeRouteName" packed into unified parcels! Ready for van handover.'),
+                              backgroundColor: const Color(0xFF10B981),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
 
               // Informational Notice when viewing Waiting for Owner Approval
               if (_activeFilter == 'waiting_approval')
@@ -176,7 +335,9 @@ class _WarehousePickingViewState extends State<WarehousePickingView> {
                               const Icon(Icons.inventory_2_outlined, size: 46, color: WarehouseDesign.textMuted),
                               const SizedBox(height: 10),
                               Text(
-                                s.noApprovedOrdersEmpty,
+                                _selectedRouteId != 'all'
+                                    ? 'No orders pending for $activeRouteName in this stage.'
+                                    : s.noApprovedOrdersEmpty,
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(
                                   fontSize: 14,
@@ -201,6 +362,188 @@ class _WarehousePickingViewState extends State<WarehousePickingView> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildWarehouseRouteMapPreview(String routeId) {
+    final isChd = widget.api.activeTerritory == 'chandigarh';
+    final dynamicRoutes = widget.api.getDynamicBeatRoutes().where((b) => b['id'] != 'all').toList();
+    final targetShops = routeId != 'all' ? widget.api.getShopsForBeatRoute(routeId) : <RetailerShop>[];
+
+    final polylines = <Polyline>{};
+
+    for (final beat in dynamicRoutes) {
+      final beatId = beat['id'] as String;
+      final isSel = routeId == beatId;
+      if (routeId != 'all' && !isSel) continue;
+
+      final bShops = widget.api.getShopsForBeatRoute(beatId);
+      final roadPts = BeatRoadGeometryService.getRoadPoints(beatId, bShops);
+      final color = beat['color'] as Color;
+
+      if (roadPts.isNotEmpty) {
+        // Wide touch target polyline (38px)
+        polylines.add(
+          Polyline(
+            polylineId: PolylineId('tap_wh_road_$beatId'),
+            points: roadPts,
+            color: color.withValues(alpha: 0.01),
+            width: 38,
+            consumeTapEvents: true,
+            onTap: () {
+              setState(() => _selectedRouteId = beatId);
+              _fitWarehouseMapToShops(bShops);
+            },
+          ),
+        );
+
+        // Visible road polyline
+        polylines.add(
+          Polyline(
+            polylineId: PolylineId('wh_road_$beatId'),
+            points: roadPts,
+            color: color,
+            width: isSel ? 7 : 4,
+            consumeTapEvents: true,
+            onTap: () {
+              setState(() => _selectedRouteId = beatId);
+              _fitWarehouseMapToShops(bShops);
+            },
+            jointType: JointType.round,
+            startCap: Cap.roundCap,
+            endCap: Cap.roundCap,
+          ),
+        );
+      }
+    }
+
+    return Container(
+      height: 190,
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFF6C5CE7).withValues(alpha: 0.4), width: 1.5),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Stack(
+          children: [
+            GoogleMap(
+              initialCameraPosition: CameraPosition(
+                target: isChd ? const LatLng(30.7250, 76.7650) : const LatLng(26.2810, 73.0150),
+                zoom: 13.0,
+              ),
+              gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+                Factory<OneSequenceGestureRecognizer>(() => EagerGestureRecognizer()),
+              },
+              myLocationEnabled: false,
+              myLocationButtonEnabled: false,
+              markers: {
+                // Central Godown marker
+                Marker(
+                  markerId: const MarkerId('godown_origin'),
+                  position: isChd ? const LatLng(30.7050, 76.7900) : const LatLng(26.2485, 73.0180),
+                  icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange),
+                  infoWindow: InfoWindow(
+                    title: isChd ? 'Chandigarh Industrial Area Depot' : 'Central FMCG Godown',
+                    snippet: 'Dispatch Origin',
+                  ),
+                  zIndexInt: 90,
+                ),
+                // Shop pins: ONLY show when a specific route is selected!
+                if (routeId != 'all')
+                  ...targetShops.where((s) => s.latitude != null && s.longitude != null).map((s) {
+                    final hue = BeatRouteColors.getHue(routeId);
+                    return Marker(
+                      markerId: MarkerId('pack_${s.id}'),
+                      position: LatLng(s.latitude!, s.longitude!),
+                      icon: BitmapDescriptor.defaultMarkerWithHue(hue),
+                      infoWindow: InfoWindow(title: s.name, snippet: 'Packing Destination'),
+                    );
+                  }),
+              },
+              polylines: polylines,
+              onMapCreated: (c) => _mapController = c,
+            ),
+            Positioned(
+              top: 6,
+              left: 6,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.95),
+                      borderRadius: BorderRadius.circular(6),
+                      boxShadow: [
+                        BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 4),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.pin_drop, size: 12, color: Color(0xFF6C5CE7)),
+                        const SizedBox(width: 4),
+                        Text(
+                          routeId == 'all'
+                              ? 'Tap road to focus packing route'
+                              : 'Route: ${widget.api.getRouteName(routeId)} (${targetShops.length} stops)',
+                          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (routeId != 'all') ...[
+                    const SizedBox(width: 6),
+                    InkWell(
+                      onTap: () => setState(() => _selectedRouteId = 'all'),
+                      borderRadius: BorderRadius.circular(6),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF6C5CE7),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text('All Routes', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white)),
+                            SizedBox(width: 3),
+                            Icon(Icons.close, size: 11, color: Colors.white),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _fitWarehouseMapToShops(List<RetailerShop> shops) {
+    if (_mapController == null || shops.isEmpty) return;
+    final located = shops.where((s) => s.latitude != null && s.longitude != null).toList();
+    if (located.isEmpty) return;
+    double minLat = located.first.latitude!;
+    double maxLat = located.first.latitude!;
+    double minLng = located.first.longitude!;
+    double maxLng = located.first.longitude!;
+    for (final s in located) {
+      if (s.latitude! < minLat) minLat = s.latitude!;
+      if (s.latitude! > maxLat) maxLat = s.latitude!;
+      if (s.longitude! < minLng) minLng = s.longitude!;
+      if (s.longitude! > maxLng) maxLng = s.longitude!;
+    }
+    _mapController!.animateCamera(
+      CameraUpdate.newLatLngBounds(
+        LatLngBounds(southwest: LatLng(minLat, minLng), northeast: LatLng(maxLat, maxLng)),
+        40.0,
+      ),
     );
   }
 
@@ -316,6 +659,61 @@ class _WarehousePickingViewState extends State<WarehousePickingView> {
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 11.5, color: WarehouseDesign.textMuted),
             ),
+          const SizedBox(height: 6),
+
+          // Unified Parcel Protection Banner & Route Tag (Guarantees orders are never split)
+          Builder(
+            builder: (ctx) {
+              final shop = widget.api.retailers.firstWhere((r) => r.id == ord.shopId, orElse: () => widget.api.retailers.first);
+              final beatId = shop.routeId ?? widget.api.resolveBeatRouteId(shop);
+              final routeDisplay = widget.api.getRouteName(beatId);
+
+              return Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF0FDF4),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: const Color(0xFFBBF7D0)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.all_inbox, size: 12, color: Color(0xFF16A34A)),
+                        const SizedBox(width: 4),
+                        Text(
+                          'UNIFIED PARCEL (अखंडित पार्सल - NO SPLIT) • PKG-${ord.orderNumber}',
+                          style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: Color(0xFF15803D)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: const Color(0xFFCBD5E1)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.alt_route, size: 12, color: Color(0xFF475569)),
+                        const SizedBox(width: 4),
+                        Text(
+                          routeDisplay,
+                          style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
 
           const SizedBox(height: 10),
 

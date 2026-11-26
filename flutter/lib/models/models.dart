@@ -1053,6 +1053,10 @@ class DeliveryStop {
   DateTime? deliveredAt;
   final double? latitude;
   final double? longitude;
+  final String? routeId;
+  final String? routeName;
+  final String? parcelTrackingNumber;
+  final int totalBoxes;
 
   DeliveryStop({
     required this.id,
@@ -1070,9 +1074,99 @@ class DeliveryStop {
     this.deliveredAt,
     this.latitude,
     this.longitude,
+    this.routeId,
+    this.routeName,
+    this.parcelTrackingNumber,
+    this.totalBoxes = 1,
   });
 
   double get codAmountRupees => codAmountPaise / 100.0;
+  String get displayParcelId => parcelTrackingNumber ?? 'PKG-${orderId.replaceAll("ord_", "").toUpperCase()}';
+}
+
+/// Real-time live fleet tracking model for Admin & Owner Command Map.
+class FleetStaffLocation {
+  final String id;
+  final String name;
+  final String role; // 'SALES', 'DELIVERY', 'WAREHOUSE', 'ADMIN', 'OWNER'
+  final String phone;
+  final String vehicleOrBeat;
+  final double latitude;
+  final double longitude;
+  final String status; // 'IN_VISIT', 'MOVING', 'IDLE', 'DELIVERING'
+  final String currentTarget; // Shop name or area
+  final int completedTasks;
+  final int totalTasks;
+  final double speedKmh;
+  final int batteryPct;
+  final DateTime lastUpdated;
+  final List<String> assignedRouteIds; // 1 or 2 routes assigned by Admin/Owner
+  final double distanceTravelledKm; // Cumulative distance travelled on shift
+  final int travelDurationMinutes; // Active shift duration in minutes
+  final List<RetailerVisitLog> visitAuditLogs; // Full chronological visit timeline
+
+  const FleetStaffLocation({
+    required this.id,
+    required this.name,
+    required this.role,
+    required this.phone,
+    required this.vehicleOrBeat,
+    required this.latitude,
+    required this.longitude,
+    required this.status,
+    required this.currentTarget,
+    required this.completedTasks,
+    required this.totalTasks,
+    this.speedKmh = 0.0,
+    this.batteryPct = 85,
+    required this.lastUpdated,
+    this.assignedRouteIds = const [],
+    this.distanceTravelledKm = 0.0,
+    this.travelDurationMinutes = 0,
+    this.visitAuditLogs = const [],
+  });
+
+  FleetStaffLocation copyWith({
+    String? id,
+    String? name,
+    String? role,
+    String? phone,
+    String? vehicleOrBeat,
+    double? latitude,
+    double? longitude,
+    String? status,
+    String? currentTarget,
+    int? completedTasks,
+    int? totalTasks,
+    double? speedKmh,
+    int? batteryPct,
+    DateTime? lastUpdated,
+    List<String>? assignedRouteIds,
+    double? distanceTravelledKm,
+    int? travelDurationMinutes,
+    List<RetailerVisitLog>? visitAuditLogs,
+  }) {
+    return FleetStaffLocation(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      role: role ?? this.role,
+      phone: phone ?? this.phone,
+      vehicleOrBeat: vehicleOrBeat ?? this.vehicleOrBeat,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
+      status: status ?? this.status,
+      currentTarget: currentTarget ?? this.currentTarget,
+      completedTasks: completedTasks ?? this.completedTasks,
+      totalTasks: totalTasks ?? this.totalTasks,
+      speedKmh: speedKmh ?? this.speedKmh,
+      batteryPct: batteryPct ?? this.batteryPct,
+      lastUpdated: lastUpdated ?? this.lastUpdated,
+      assignedRouteIds: assignedRouteIds ?? this.assignedRouteIds,
+      distanceTravelledKm: distanceTravelledKm ?? this.distanceTravelledKm,
+      travelDurationMinutes: travelDurationMinutes ?? this.travelDurationMinutes,
+      visitAuditLogs: visitAuditLogs ?? this.visitAuditLogs,
+    );
+  }
 }
 
 /// Physical Warehouse / Godown Depot hub model.
@@ -1729,6 +1823,8 @@ class RetailerVisitLog {
   final double distanceMeters;
   final VisitType visitType;
   final String? overrideReason;
+  String? routeId;
+  String? routeName;
   bool orderPlaced;
   int orderAmountPaise;
   String? orderId;
@@ -1747,6 +1843,8 @@ class RetailerVisitLog {
     required this.distanceMeters,
     required this.visitType,
     this.overrideReason,
+    this.routeId,
+    this.routeName,
     this.orderPlaced = false,
     this.orderAmountPaise = 0,
     this.orderId,

@@ -1,33 +1,174 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../../features/sales/routing/beat_road_geometry_service.dart';
 import '../../l10n/warehouse_delivery_strings.dart';
 import '../../models/models.dart';
 import '../../services/api_service.dart';
 import '../../theme/airbnb_theme.dart';
 import 'van_settlement_dialog.dart';
 
-/// 1. Delivery Trips View: Route manifest and stop sequence.
-class DeliveryTripsView extends StatelessWidget {
+/// 1. Delivery Trips View: Multi-Route Manifest, Live Driving Map, and Unique Parcel Tracking.
+class DeliveryTripsView extends StatefulWidget {
   final ApiService api;
   const DeliveryTripsView({super.key, required this.api});
 
   @override
+  State<DeliveryTripsView> createState() => _DeliveryTripsViewState();
+}
+
+class _DeliveryTripsViewState extends State<DeliveryTripsView> {
+  String _selectedRouteFilter = 'all';
+  bool _showMap = true;
+  GoogleMapController? _mapController;
+  final TextEditingController _otpCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _otpCtrl.dispose();
+    super.dispose();
+  }
+
+  void _showOtpDialog(DeliveryStop stop) {
+    _otpCtrl.clear();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: const [
+            Icon(Icons.verified_user, color: Color(0xFF10B981)),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Delivery OTP Verification',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Shop: ${stop.shopName}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+            const SizedBox(height: 2),
+            Text('Tracking: ${stop.displayParcelId}', style: const TextStyle(fontSize: 11, color: Color(0xFF6C5CE7), fontWeight: FontWeight.bold)),
+            const SizedBox(height: 4),
+            Text('COD to Collect: ₹${stop.codAmountRupees.toStringAsFixed(0)}',
+                style: const TextStyle(fontSize: 12, color: AirbnbTheme.coral, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF8E1),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFFFECB3)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.info_outline, size: 16, color: Color(0xFFF57F17)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text('Enter OTP provided by retailer:\n(Demo Code: ${stop.serverOtp})',
+                        style: const TextStyle(fontSize: 11, color: Color(0xFFF57F17), fontWeight: FontWeight.w600)),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _otpCtrl,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              autofocus: true,
+              style: const TextStyle(fontSize: 22, letterSpacing: 8, fontWeight: FontWeight.w800),
+              textAlign: TextAlign.center,
+              decoration: InputDecoration(
+                hintText: '• • • • • •',
+                counterText: '',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () {
+              final entered = _otpCtrl.text.trim();
+              final ok = widget.api.confirmDeliveryWithOtp(stop.id, entered);
+              if (ok) {
+                Navigator.pop(ctx);
+                setState(() {});
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Delivery confirmed & ₹${stop.codAmountRupees.toStringAsFixed(0)} cash recorded for ${stop.shopName}!'),
+                    backgroundColor: const Color(0xFF10B981),
+                  ),
+                );
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Invalid OTP! Please enter correct 6-digit code.'), backgroundColor: Colors.red),
+                );
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF10B981),
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            child: const Text('Confirm Delivery'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final stops = api.deliveryStops;
+    final allStops = widget.api.deliveryStops;
+    final filteredStops = allStops.where((s) {
+      if (_selectedRouteFilter == 'all') return true;
+      return s.routeId == _selectedRouteFilter;
+    }).toList();
+
+    // Extract distinct routes carried on this van
+    final distinctRoutes = <String, String>{};
+    for (final s in allStops) {
+      if (s.routeId != null) {
+        distinctRoutes[s.routeId!] = s.routeName ?? 'Route Beat';
+      }
+    }
+
+    final totalStops = allStops.length;
+    final deliveredStops = allStops.where((s) => s.isDelivered).length;
+    final totalCodPaise = allStops.fold(0, (sum, s) => sum + s.codAmountPaise);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // 1. ACTIVE MULTI-ROUTE VEHICLE DISPATCH BANNER
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
+                colors: [Color(0xFF064E3B), Color(0xFF047857)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
               borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.12),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -35,62 +176,577 @@ class DeliveryTripsView extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('TRIP #TRIP-JOD-04 [Sample Trip]', style: TextStyle(color: Color(0xFF60A5FA), fontWeight: FontWeight.w800, fontSize: 11)),
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(6),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Icon(Icons.local_shipping, color: Colors.white, size: 16),
+                          ),
+                          const SizedBox(width: 8),
+                          const Flexible(
+                            child: Text(
+                              'MULTI-ROUTE CONSOLIDATED DISPATCH',
+                              overflow: TextOverflow.ellipsis,
+                              maxLines: 1,
+                              style: TextStyle(
+                                color: Color(0xFFA7F3D0),
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.8,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(color: AirbnbTheme.success.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(6)),
-                      child: const Text('EN ROUTE', style: TextStyle(color: AirbnbTheme.success, fontSize: 9.5, fontWeight: FontWeight.w800)),
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '$deliveredStops / $totalStops Delivered',
+                        style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                      ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
-                Text('Vehicle: ${api.carNumber}', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+                Text('Vehicle: ${widget.api.carNumber}', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 2),
-                const Text('Route: Sardarpura, Nai Sadak & Paota FMCG Hub', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
+                Text(
+                  'Carrying ${distinctRoutes.length} Routes Simultaneously • ₹${(totalCodPaise / 100).toStringAsFixed(0)} Total COD',
+                  style: const TextStyle(color: Color(0xFFD1FAE5), fontSize: 11.5),
+                ),
               ],
             ),
           ),
-          const SizedBox(height: 18),
-          const Text('Trip Manifest & Stop Sequence', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+
+          const SizedBox(height: 12),
+
+          // 2. MULTI-ROUTE FILTER CHIPS
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _buildRouteFilterChip('all', 'All Routes on Van ($totalStops)'),
+                      ...distinctRoutes.entries.map((entry) {
+                        final rId = entry.key;
+                        final rName = entry.value;
+                        final count = allStops.where((s) => s.routeId == rId).length;
+                        return Padding(
+                          padding: const EdgeInsets.only(left: 6),
+                          child: _buildRouteFilterChip(rId, '$rName ($count)'),
+                        );
+                      }),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              // Map toggle
+              IconButton(
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                icon: Icon(_showMap ? Icons.map : Icons.map_outlined, color: const Color(0xFF047857), size: 22),
+                tooltip: 'Toggle Driving Map',
+                onPressed: () => setState(() => _showMap = !_showMap),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 12),
+
+          // 3. INTERACTIVE MULTI-ROUTE DELIVERY MAP
+          if (_showMap) ...[
+            _buildDeliveryRoadMap(filteredStops),
+            const SizedBox(height: 14),
+          ],
+
+          // 4. STOP-BY-STOP MANIFEST WITH UNIQUE TRACKING & UNIFIED SHIPMENT ASSURANCE
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Expanded(
+                child: Text(
+                  'Trip Delivery Stops & Parcels',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Showing ${filteredStops.length} stops',
+                style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey, fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
           const SizedBox(height: 10),
-          ...stops.asMap().entries.map((entry) {
+
+          ...filteredStops.asMap().entries.map((entry) {
             final idx = entry.key;
             final s = entry.value;
 
             return Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(12),
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: s.isDelivered ? AirbnbTheme.success.withValues(alpha: 0.3) : AirbnbTheme.border),
-              ),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 14,
-                    backgroundColor: s.isDelivered ? AirbnbTheme.success : AirbnbTheme.dark,
-                    child: Text('${idx + 1}', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: s.isDelivered ? const Color(0xFF10B981) : const Color(0xFFE2E8F0),
+                  width: s.isDelivered ? 1.5 : 1.0,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.03),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Row 1: Stop #, Shop Name, Status Pill
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      CircleAvatar(
+                        radius: 13,
+                        backgroundColor: s.isDelivered ? const Color(0xFF10B981) : const Color(0xFF047857),
+                        child: Text('${idx + 1}', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(s.shopName, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+                            Text('${s.ownerName} • ${s.phone}', style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey)),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: s.isDelivered ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          s.isDelivered ? 'DELIVERED' : 'PENDING',
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                            color: s.isDelivered ? const Color(0xFF15803D) : const Color(0xFFB45309),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+
+                  // Row 2: Unique Tracking & Route Origin Badges
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEFF6FF),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: const Color(0xFFBFDBFE)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.qr_code, size: 12, color: Color(0xFF1D4ED8)),
+                            const SizedBox(width: 3),
+                            Text(
+                              'PARCEL: ${s.displayParcelId}',
+                              style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: Color(0xFF1D4ED8)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (s.routeName != null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF5F3FF),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: const Color(0xFFDDD6FE)),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.alt_route, size: 12, color: Color(0xFF6D28D9)),
+                              const SizedBox(width: 3),
+                              Text(
+                                s.routeName!,
+                                style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Color(0xFF6D28D9)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF0FDF4),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: const Color(0xFFBBF7D0)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.all_inbox, size: 12, color: Color(0xFF16A34A)),
+                            const SizedBox(width: 3),
+                            Text(
+                              'UNIFIED (NO SPLIT) • ${s.totalBoxes} Petis',
+                              style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: Color(0xFF15803D)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 8),
+
+                  // Row 3: Address & Landmark
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(s.shopName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                        Text('${s.itemCount} items • COD: ₹${s.codAmountRupees.toStringAsFixed(0)}', style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey)),
+                        const Icon(Icons.place, size: 14, color: AirbnbTheme.coral),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            s.address,
+                            style: const TextStyle(fontSize: 11, color: Color(0xFF334155), fontWeight: FontWeight.w600),
+                          ),
+                        ),
                       ],
                     ),
                   ),
-                  if (s.isDelivered)
-                    const Icon(Icons.check_circle, color: AirbnbTheme.success, size: 20)
-                  else
-                    const Icon(Icons.pending_actions, color: AirbnbTheme.grey, size: 20),
+
+                  const SizedBox(height: 10),
+
+                  // Row 4: COD Amount & Action
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Cash on Delivery (COD)', style: TextStyle(fontSize: 10, color: AirbnbTheme.grey, fontWeight: FontWeight.w600)),
+                          Text(
+                            '₹${s.codAmountRupees.toStringAsFixed(0)}',
+                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AirbnbTheme.coral),
+                          ),
+                        ],
+                      ),
+                      if (!s.isDelivered)
+                        ElevatedButton.icon(
+                          icon: const Icon(Icons.check, size: 15),
+                          label: const Text('Deliver & Verify OTP', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF047857),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          ),
+                          onPressed: () => _showOtpDialog(s),
+                        )
+                      else
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFDCFCE7),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.check_circle, size: 14, color: Color(0xFF16A34A)),
+                              SizedBox(width: 4),
+                              Text('Cash Collected', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF15803D))),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
                 ],
               ),
             );
           }),
         ],
+      ),
+    );
+  }
+
+  Widget _buildRouteFilterChip(String key, String label) {
+    final isSel = _selectedRouteFilter == key;
+    return InkWell(
+      onTap: () => setState(() => _selectedRouteFilter = key),
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: isSel ? const Color(0xFF047857) : const Color(0xFFF1F5F9),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: isSel ? const Color(0xFF047857) : const Color(0xFFCBD5E1)),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            color: isSel ? Colors.white : const Color(0xFF334155),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDeliveryRoadMap(List<DeliveryStop> stops) {
+    final isChd = widget.api.activeTerritory == 'chandigarh';
+    final vanLatLng = isChd ? const LatLng(30.7280, 76.7640) : const LatLng(26.2845, 73.0162);
+    final godownLatLng = isChd ? const LatLng(30.7050, 76.7900) : const LatLng(26.2485, 73.0180);
+
+    final markers = <Marker>{
+      // Delivery Van Pin
+      Marker(
+        markerId: const MarkerId('delivery_van_current'),
+        position: vanLatLng,
+        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
+        infoWindow: InfoWindow(
+          title: isChd ? 'My Delivery Van (CH-01-GA-1234)' : 'My Delivery Van (RJ-19-GA-1234)',
+          snippet: 'En Route to Next Drop',
+        ),
+        zIndexInt: 100,
+      ),
+      // Central Godown Depot
+      Marker(
+        markerId: const MarkerId('godown_depot_origin'),
+        position: godownLatLng,
+        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange),
+        infoWindow: InfoWindow(
+          title: isChd ? 'Chandigarh Industrial Area Depot' : 'Central FMCG Godown',
+          snippet: 'Dispatch Origin Yard',
+        ),
+        zIndexInt: 90,
+      ),
+    };
+
+    final routeIds = stops.map((s) => s.routeId).whereType<String>().toSet();
+    final polylines = <Polyline>{};
+
+    // Stop Destination Markers: ONLY visible when a specific route is selected!
+    // In overview mode, map is clean with road lines only (no location pin icons: purple, blue, red etc.).
+    if (_selectedRouteFilter != 'all') {
+      final activeStops = stops.where((s) => s.routeId == _selectedRouteFilter).toList();
+      for (int i = 0; i < activeStops.length; i++) {
+        final s = activeStops[i];
+        if (s.latitude != null && s.longitude != null) {
+          final hue = BeatRouteColors.getHue(_selectedRouteFilter);
+
+          markers.add(
+            Marker(
+              markerId: MarkerId(s.id),
+              position: LatLng(s.latitude!, s.longitude!),
+              icon: BitmapDescriptor.defaultMarkerWithHue(hue),
+              alpha: s.isDelivered ? 0.6 : 1.0,
+              infoWindow: InfoWindow(
+                title: 'Stop ${i + 1}: ${s.shopName}',
+                snippet: '${s.displayParcelId} • COD: ₹${s.codAmountRupees.toStringAsFixed(0)}',
+              ),
+            ),
+          );
+        }
+      }
+    }
+
+    for (final rId in routeIds) {
+      final isSel = _selectedRouteFilter == rId;
+      if (_selectedRouteFilter != 'all' && !isSel) continue;
+
+      final routeStops = stops.where((s) => s.routeId == rId && s.latitude != null && s.longitude != null).toList();
+      final color = BeatRouteColors.getColor(rId);
+      final roadPts = BeatRoadGeometryService.getRoadPoints(
+        rId,
+        routeStops.map((s) => RetailerShop(
+          id: s.id,
+          name: s.shopName,
+          ownerName: '',
+          phone: '',
+          address: '',
+          area: '',
+          creditLimitPaise: 0,
+          outstandingPaise: 0,
+          latitude: s.latitude,
+          longitude: s.longitude,
+        )).toList(),
+      );
+      if (roadPts.isNotEmpty) {
+        // Wide touch target polyline (38px)
+        polylines.add(
+          Polyline(
+            polylineId: PolylineId('tap_del_road_$rId'),
+            points: roadPts,
+            color: color.withValues(alpha: 0.01),
+            width: 38,
+            consumeTapEvents: true,
+            onTap: () {
+              setState(() => _selectedRouteFilter = rId);
+              _fitDeliveryMapToStops(routeStops);
+            },
+          ),
+        );
+
+        // Visible road polyline
+        polylines.add(
+          Polyline(
+            polylineId: PolylineId('del_multi_road_$rId'),
+            points: roadPts,
+            color: color.withValues(alpha: 0.95),
+            width: isSel ? 7 : 4,
+            consumeTapEvents: true,
+            onTap: () {
+              setState(() => _selectedRouteFilter = rId);
+              _fitDeliveryMapToStops(routeStops);
+            },
+            jointType: JointType.round,
+            startCap: Cap.roundCap,
+            endCap: Cap.roundCap,
+          ),
+        );
+      }
+    }
+
+    return Container(
+      height: 220,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFF047857).withValues(alpha: 0.4), width: 1.5),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: Stack(
+          children: [
+            GoogleMap(
+              initialCameraPosition: CameraPosition(
+                target: isChd ? const LatLng(30.7250, 76.7650) : const LatLng(26.2880, 73.0200),
+                zoom: 12.8,
+              ),
+              gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+                Factory<OneSequenceGestureRecognizer>(() => EagerGestureRecognizer()),
+              },
+              myLocationEnabled: false,
+              myLocationButtonEnabled: false,
+              markers: markers,
+              polylines: polylines,
+              onMapCreated: (c) => _mapController = c,
+            ),
+            Positioned(
+              top: 6,
+              left: 6,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.95),
+                      borderRadius: BorderRadius.circular(6),
+                      boxShadow: [
+                        BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 4),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.directions_car, size: 12, color: Color(0xFF047857)),
+                        const SizedBox(width: 4),
+                        Text(
+                          _selectedRouteFilter == 'all'
+                              ? 'Tap road to focus delivery stops'
+                              : 'Route: ${widget.api.getRouteName(_selectedRouteFilter)}',
+                          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_selectedRouteFilter != 'all') ...[
+                    const SizedBox(width: 6),
+                    InkWell(
+                      onTap: () => setState(() => _selectedRouteFilter = 'all'),
+                      borderRadius: BorderRadius.circular(6),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF047857),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text('All Routes', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white)),
+                            SizedBox(width: 3),
+                            Icon(Icons.close, size: 11, color: Colors.white),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _fitDeliveryMapToStops(List<DeliveryStop> routeStops) {
+    if (_mapController == null || routeStops.isEmpty) return;
+    final located = routeStops.where((s) => s.latitude != null && s.longitude != null).toList();
+    if (located.isEmpty) return;
+    double minLat = located.first.latitude!;
+    double maxLat = located.first.latitude!;
+    double minLng = located.first.longitude!;
+    double maxLng = located.first.longitude!;
+    for (final s in located) {
+      if (s.latitude! < minLat) minLat = s.latitude!;
+      if (s.latitude! > maxLat) maxLat = s.latitude!;
+      if (s.longitude! < minLng) minLng = s.longitude!;
+      if (s.longitude! > maxLng) maxLng = s.longitude!;
+    }
+    _mapController!.animateCamera(
+      CameraUpdate.newLatLngBounds(
+        LatLngBounds(southwest: LatLng(minLat, minLng), northeast: LatLng(maxLat, maxLng)),
+        40.0,
       ),
     );
   }
@@ -124,7 +780,13 @@ class _DeliveryStopsViewState extends State<DeliveryStopsView> {
           children: const [
             Icon(Icons.science_outlined, color: Color(0xFFF57F17)),
             SizedBox(width: 8),
-            Text('[DEMO ONLY] OTP Simulation', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            Expanded(
+              child: Text(
+                'OTP Verification (Demo)',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
+              ),
+            ),
           ],
         ),
         content: Column(
@@ -275,7 +937,75 @@ class _DeliveryStopsViewState extends State<DeliveryStopsView> {
                 ],
               ),
 
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
+
+              // Unique Parcel ID & Route Origin & Unified Package (No Split)
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEFF6FF),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: const Color(0xFFBFDBFE)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.qr_code, size: 12, color: Color(0xFF1D4ED8)),
+                        const SizedBox(width: 3),
+                        Text(
+                          'PARCEL: ${stop.displayParcelId}',
+                          style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: Color(0xFF1D4ED8)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (stop.routeName != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF5F3FF),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: const Color(0xFFDDD6FE)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.alt_route, size: 12, color: Color(0xFF6D28D9)),
+                          const SizedBox(width: 3),
+                          Text(
+                            stop.routeName!,
+                            style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Color(0xFF6D28D9)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF0FDF4),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: const Color(0xFFBBF7D0)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.all_inbox, size: 12, color: Color(0xFF16A34A)),
+                        const SizedBox(width: 3),
+                        Text(
+                          'UNIFIED (NO SPLIT) • ${stop.totalBoxes} Petis',
+                          style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: Color(0xFF15803D)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 10),
 
               // 2. FULL ADDRESS BOX (High Visibility for delivery person)
               Container(

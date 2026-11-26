@@ -57,6 +57,19 @@ class AuthService extends ChangeNotifier {
       return;
     }
 
+    // Optimistically restore persisted session immediately so the user stays logged in
+    // across app restarts without a login-screen flash, until explicit logout or server revocation.
+    if (storedSession != null) {
+      final initialBoundary = await tenantBoundaryGate.assessBoundary();
+      if (capturedGen != _sessionGeneration) return;
+      if (initialBoundary.isBlocked) {
+        _state = AuthState.tenantBoundaryBlocked(storedSession, initialBoundary.message);
+      } else {
+        _state = AuthState.authenticated(storedSession);
+      }
+      notifyListeners();
+    }
+
     try {
       // 1. Refresh tokens to verify active validity and obtain fresh access token
       final refreshResult = await repository.refreshToken(refreshToken: storedRefreshToken);
@@ -151,7 +164,11 @@ class AuthService extends ChangeNotifier {
         if (kDebugMode) {
           debugPrint('Auth initialization error: $e');
         }
-        _state = const AuthState.unauthenticated('Failed to initialize session');
+        if (storedSession != null && e is! MalformedTokenException) {
+          _state = AuthState.authenticated(storedSession);
+        } else {
+          _state = const AuthState.unauthenticated('Failed to initialize session');
+        }
         notifyListeners();
       }
     }
