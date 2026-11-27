@@ -509,22 +509,11 @@ class _SalesRouteMapViewState extends State<SalesRouteMapView> {
                       zoom: 14.5,
                     ),
                     mapType: _currentMapType,
-                    myLocationEnabled: false,
-                    myLocationButtonEnabled: false,
+                    myLocationEnabled: true,
+                    myLocationButtonEnabled: true,
                     zoomControlsEnabled: false,
                     markers: {
-                      // 1. Live Sales Representative GPS Marker
-                      Marker(
-                        markerId: const MarkerId('sales_rep_live_location'),
-                        position: LatLng(widget.api.currentRepLat, widget.api.currentRepLng),
-                        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
-                        infoWindow: InfoWindow(
-                          title: '🚶 You (Rajesh Bhati - Sales Rep)',
-                          snippet: 'Live GPS • Territory: ${_selectedRouteId == 'all' ? 'All Territories' : activeBeat['name']}',
-                        ),
-                        zIndexInt: 100,
-                      ),
-                      // 2. Central Godown Depot Marker
+                      // 1. Central Godown Depot Marker
                       Marker(
                         markerId: const MarkerId('godown_central_depot'),
                         position: const LatLng(26.2485, 73.0180),

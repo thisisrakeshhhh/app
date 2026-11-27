@@ -218,7 +218,7 @@ void main() {
       await tester.tap(find.text('Earn'));
       await tester.pumpAndSettle();
       expect(find.byType(SalesEarnView), findsOneWidget);
-      expect(find.text('My Earnings & Performance'), findsOneWidget);
+      expect(find.text('Target & Kamai (दैनिक कमाई)'), findsOneWidget);
 
       // Tap More
       await tester.tap(find.text('More'));

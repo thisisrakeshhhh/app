@@ -436,8 +436,8 @@ class _WarehousePickingViewState extends State<WarehousePickingView> {
               gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
                 Factory<OneSequenceGestureRecognizer>(() => EagerGestureRecognizer()),
               },
-              myLocationEnabled: false,
-              myLocationButtonEnabled: false,
+              myLocationEnabled: true,
+              myLocationButtonEnabled: true,
               markers: {
                 // Central Godown marker
                 Marker(

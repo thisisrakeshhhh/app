@@ -673,8 +673,8 @@ class _RoleShellState extends State<RoleShell> {
       child: Scaffold(
         backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        titleSpacing: 8,
-        toolbarHeight: 60,
+        titleSpacing: 12,
+        toolbarHeight: 56,
         elevation: 0,
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
@@ -685,125 +685,32 @@ class _RoleShellState extends State<RoleShell> {
         title: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: _showRoleSwitchSheet,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                      'ROUTIDROW',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -0.4,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: roleColor.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(5),
-                        border: Border.all(color: roleColor.withValues(alpha: 0.3)),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            canonicalRole.badgeLabel,
-                            style: TextStyle(
-                              fontSize: 8.5,
-                              fontWeight: FontWeight.w800,
-                              color: roleColor,
-                            ),
-                          ),
-                          const SizedBox(width: 2),
-                          Icon(Icons.expand_more, size: 11, color: roleColor),
-                        ],
-                      ),
-                    ),
-                  ],
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: AirbnbTheme.coral.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                const SizedBox(height: 1),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      userName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 10,
-                        color: Color(0xFF64748B),
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE0F2FE),
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                      child: Text(
-                        '📍 ${widget.api.activeTerritoryShortName}',
-                        style: const TextStyle(
-                          fontSize: 9,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF0369A1),
-                        ),
-                      ),
-                    ),
-                  ],
+                child: const Icon(Icons.local_shipping_rounded, size: 18, color: AirbnbTheme.coral),
+              ),
+              const SizedBox(width: 8),
+              const Text(
+                'ROUTIDROW',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -0.4,
+                  color: Color(0xFF0F172A),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
         actions: [
-          // Active Organization Selector Chip
-          if (widget.authService != null && widget.authService!.session != null) ...[
-            GestureDetector(
-              onTap: () => OrganizationSelectSheet.show(context, widget.authService!),
-              child: Container(
-                margin: const EdgeInsets.symmetric(vertical: 16),
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF1F5F9),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.business, size: 12, color: AirbnbTheme.dark),
-                    const SizedBox(width: 3),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 54),
-                      child: Text(
-                        widget.authService!.session?.activeMembership?.name ??
-                            widget.authService!.session?.activeOrganizationId ??
-                            'Depot',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: AirbnbTheme.dark),
-                      ),
-                    ),
-                    const Icon(Icons.arrow_drop_down, size: 12, color: AirbnbTheme.grey),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(width: 2),
-          ],
-
-          // Dynamic honest sync status indicator derived from real SyncWorker state
+          // 1. Connection / Sync status
           Builder(
             builder: (ctx) {
               final worker = widget.syncWorker;
@@ -839,19 +746,19 @@ class _RoleShellState extends State<RoleShell> {
               return GestureDetector(
                 onTap: _showCloudflareInfo,
                 child: Container(
-                  margin: const EdgeInsets.symmetric(vertical: 17),
-                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                  margin: const EdgeInsets.symmetric(vertical: 14),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
                     color: bgColor,
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: borderColor, width: 0.6),
+                    border: Border.all(color: borderColor, width: 0.8),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(icon, size: 9, color: textColor),
-                      const SizedBox(width: 2),
-                      Text(label, style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w700, color: textColor)),
+                      Icon(icon, size: 12, color: textColor),
+                      const SizedBox(width: 4),
+                      Text(label, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: textColor)),
                     ],
                   ),
                 ),
@@ -859,26 +766,18 @@ class _RoleShellState extends State<RoleShell> {
             },
           ),
 
-          // Universal language switcher (English, Hinglish, Hindi, Gujarati) across all roles
+          const SizedBox(width: 4),
+
+          // 2. Language switcher
           const SalesLanguageSwitchAction(),
 
-          // Accountant / GST button (available for owner, admin, warehouse, delivery; hidden for sales)
-          if (canonicalRole != CanonicalRole.sales)
-            IconButton(
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-              icon: const Icon(Icons.receipt_long_outlined, size: 18),
-              tooltip: 'Accountant GST Summary',
-              onPressed: _showAccountantSheet,
-            ),
-
-          // Modern Polished Logout Button with tooltip 'Sign Out'
+          // 3. Logout button
           IconButton(
             tooltip: 'Sign Out',
-            padding: const EdgeInsets.only(left: 2, right: 8),
-            constraints: const BoxConstraints(minWidth: 40, minHeight: 36),
+            padding: const EdgeInsets.only(left: 2, right: 10),
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 36),
             icon: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
               decoration: BoxDecoration(
                 color: AirbnbTheme.coral.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(8),
@@ -888,8 +787,8 @@ class _RoleShellState extends State<RoleShell> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(Icons.logout, size: 14, color: AirbnbTheme.coral),
-                  SizedBox(width: 3),
-                  Text('Exit', style: TextStyle(color: AirbnbTheme.coral, fontSize: 10, fontWeight: FontWeight.w800)),
+                  SizedBox(width: 4),
+                  Text('Exit', style: TextStyle(color: AirbnbTheme.coral, fontSize: 11, fontWeight: FontWeight.w800)),
                 ],
               ),
             ),

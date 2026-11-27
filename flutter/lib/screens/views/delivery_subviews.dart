@@ -663,8 +663,8 @@ class _DeliveryTripsViewState extends State<DeliveryTripsView> {
               gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
                 Factory<OneSequenceGestureRecognizer>(() => EagerGestureRecognizer()),
               },
-              myLocationEnabled: false,
-              myLocationButtonEnabled: false,
+              myLocationEnabled: true,
+              myLocationButtonEnabled: true,
               markers: markers,
               polylines: polylines,
               onMapCreated: (c) => _mapController = c,

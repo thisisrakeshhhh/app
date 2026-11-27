@@ -286,7 +286,8 @@ class _AdminFleetMapViewState extends State<AdminFleetMapView> {
                       zoom: 12.8,
                     ),
                     mapType: _mapType,
-                    myLocationButtonEnabled: false,
+                    myLocationEnabled: true,
+                    myLocationButtonEnabled: true,
                     zoomControlsEnabled: false,
                     compassEnabled: true,
                     gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{

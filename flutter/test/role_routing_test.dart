@@ -166,9 +166,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Check App Bar Role Badge & Name
-      expect(find.text('SALES'), findsWidgets);
-      expect(find.text('Vikram Rathore'), findsOneWidget);
+      // Check clean App Bar (Logo, Connection, Language, Logout)
+      expect(find.text('ROUTIDROW'), findsOneWidget);
+      expect(find.text('Exit'), findsOneWidget);
 
       // Check Sales Dashboard Landing Content
       expect(find.byType(SalesDashboard), findsOneWidget);
@@ -200,9 +200,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Check App Bar Role Badge & Name
-      expect(find.text('WAREHOUSE'), findsWidgets);
-      expect(find.text('Mukesh Godown'), findsOneWidget);
+      // Check clean App Bar (Logo, Connection, Language, Logout)
+      expect(find.text('ROUTIDROW'), findsOneWidget);
+      expect(find.text('Exit'), findsOneWidget);
 
       // Check Warehouse Dashboard Landing Content
       expect(find.byType(WarehouseDashboard), findsOneWidget);
@@ -234,9 +234,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Check App Bar Role Badge & Name
-      expect(find.text('DELIVERY'), findsWidgets);
-      expect(find.text('Suresh Yadav'), findsOneWidget);
+      // Check clean App Bar (Logo, Connection, Language, Logout)
+      expect(find.text('ROUTIDROW'), findsOneWidget);
+      expect(find.text('Exit'), findsOneWidget);
 
       // Check Delivery Dashboard Landing Content
       expect(find.byType(DeliveryDashboard), findsOneWidget);
@@ -268,9 +268,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Check App Bar Role Badge & Name
-      expect(find.text('ADMIN'), findsWidgets);
-      expect(find.text('Rajesh Sharma'), findsOneWidget);
+      // Check clean App Bar (Logo, Connection, Language, Logout)
+      expect(find.text('ROUTIDROW'), findsOneWidget);
+      expect(find.text('Exit'), findsOneWidget);
 
       // Check Admin Dashboard Landing Content
       expect(find.byType(AdminDashboard), findsOneWidget);
@@ -304,9 +304,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Check App Bar Role Badge & Name
-      expect(find.text('OWNER'), findsWidgets);
-      expect(find.text('Rakesh Agarwal'), findsOneWidget);
+      // Check clean App Bar (Logo, Connection, Language, Logout)
+      expect(find.text('ROUTIDROW'), findsOneWidget);
+      expect(find.text('Exit'), findsOneWidget);
 
       // Check Dashboard Landing Content
       expect(find.byType(AdminDashboard), findsOneWidget);

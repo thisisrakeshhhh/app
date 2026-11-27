@@ -2081,22 +2081,7 @@ class _SalesDashboardState extends State<SalesDashboard> {
 
     final markers = <Marker>{};
 
-    // 1. Live Sales Representative GPS Location Marker (Always Visible)
-    markers.add(
-      Marker(
-        markerId: const MarkerId('sales_rep_live_location'),
-        position: LatLng(widget.api.currentRepLat, widget.api.currentRepLng),
-        icon: _repMarkerIcon ?? BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
-        anchor: const Offset(0.5, 0.5),
-        infoWindow: InfoWindow(
-          title: '🚶 You (Rajesh Bhati - Sales Rep)',
-          snippet: 'Live GPS • Active Territory: ${_selectedRouteId == 'all' ? 'All Territories' : _currentBeatRoutes.firstWhere((b) => b['id'] == _selectedRouteId, orElse: () => _currentBeatRoutes.first)['name']}',
-        ),
-        zIndexInt: 100, // Top priority above all shop pins
-      ),
-    );
-
-    // 2. Live Delivery Fleet Personnel Markers (Unified to Route Signature Color)
+    // 1. Live Delivery Fleet Personnel Markers (Unified to Route Signature Color)
     for (final staff in widget.api.liveFleetStaff.where((s) => s.role == 'DELIVERY')) {
       final staffBeatId = _resolveStaffRouteId(staff);
       // When a specific beat route is selected, only show delivery staff delivering on this route
@@ -2261,8 +2246,8 @@ class _SalesDashboardState extends State<SalesDashboard> {
                 zoom: 15.0,
               ),
               mapType: _mapType,
-              myLocationEnabled: false,
-              myLocationButtonEnabled: false,
+              myLocationEnabled: true,
+              myLocationButtonEnabled: true,
               zoomControlsEnabled: false,
               onCameraMove: (camPos) {
                 _currentZoom = camPos.zoom;

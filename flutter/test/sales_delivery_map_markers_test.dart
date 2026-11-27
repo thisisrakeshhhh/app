@@ -85,12 +85,11 @@ void main() {
 
       final GoogleMap mapWidget = tester.widget(mapFinder);
 
-      // 1. Verify Sales Representative live location marker is present
+      // 1. Verify genuine Google Maps locator is enabled & fake sales rep marker is removed
+      expect(mapWidget.myLocationEnabled, isTrue, reason: 'Genuine Google Maps blue GPS dot must be enabled');
+      expect(mapWidget.myLocationButtonEnabled, isTrue, reason: 'Genuine Google Maps locator button must be enabled');
       final hasSalesRepMarker = mapWidget.markers.any((m) => m.markerId.value == 'sales_rep_live_location');
-      expect(hasSalesRepMarker, isTrue, reason: 'Live sales rep pin must be drawn on Sales Dashboard map');
-
-      final repMarker = mapWidget.markers.firstWhere((m) => m.markerId.value == 'sales_rep_live_location');
-      expect(repMarker.infoWindow.title, contains('Rajesh Bhati - Sales Rep'));
+      expect(hasSalesRepMarker, isFalse, reason: 'Fake hardcoded sales rep pin must be removed');
 
       // 2. Verify Delivery Fleet personnel markers are present
       final deliveryMarkers = mapWidget.markers.where((m) => m.markerId.value.startsWith('delivery_staff_')).toList();
@@ -124,9 +123,11 @@ void main() {
 
       final GoogleMap mapWidget = tester.widget(mapFinder);
 
-      // Verify Sales Rep marker
+      // Verify genuine Google Maps locator is enabled & fake sales rep pin is removed
+      expect(mapWidget.myLocationEnabled, isTrue);
+      expect(mapWidget.myLocationButtonEnabled, isTrue);
       final hasSalesRep = mapWidget.markers.any((m) => m.markerId.value == 'sales_rep_live_location');
-      expect(hasSalesRep, isTrue);
+      expect(hasSalesRep, isFalse);
 
       // Verify Godown marker
       final hasGodown = mapWidget.markers.any((m) => m.markerId.value == 'godown_central_depot');
