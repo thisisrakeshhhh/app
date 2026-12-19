@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import bcrypt from 'bcryptjs';
-import { sha256, validPassword, rateLimit, requestIp } from './security';
+import { sha256, validPassword, rateLimit, requestIp, normalizeRole } from './security';
 import { sign } from '@tsndr/cloudflare-worker-jwt';
 
 export function onboardingRouter(authMiddleware: any) {
@@ -49,9 +49,14 @@ export function onboardingRouter(authMiddleware: any) {
   const statements = [
     db.prepare('INSERT INTO companies (id, name, created_at) VALUES (?, ?, ?)')
       .bind(companyId, businessName, now),
+    db.prepare('INSERT INTO organizations (id, name, is_active, created_at, updated_at) VALUES (?, ?, 1, ?, ?)')
+      .bind(companyId, businessName, now, now),
     db.prepare(`INSERT INTO users (id, company_id, username, password_hash, full_name, role, is_active, status, phone_number, created_at)
       VALUES (?, ?, ?, ?, ?, 'OWNER', 1, 'ACTIVE', ?, ?)`
     ).bind(userId, companyId, username, passwordHash, fullName, contactNumber || null, now),
+    db.prepare(`INSERT INTO organization_memberships (id, organization_id, user_id, role, is_active, membership_version, created_at)
+      VALUES (?, ?, ?, 'OWNER', 1, 1, ?)`
+    ).bind(`mem_${userId}`, companyId, userId, now),
     db.prepare('INSERT INTO security_events (id, company_id, user_id, event_type, details, ip_address, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .bind(crypto.randomUUID(), companyId, userId, 'BUSINESS_REGISTERED', `Registered business "${businessName}" with initial owner`, requestIp(c), now),
     db.prepare('INSERT INTO audit_logs (id, company_id, user_id, action, entity_id, details, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -85,6 +90,9 @@ export function onboardingRouter(authMiddleware: any) {
     username,
     role: 'OWNER',
     company_id: companyId,
+    tv: 1,
+    mv: 1,
+    ver: 2,
     exp: nowSec + accessExpirySeconds,
     iat: nowSec
   }, c.env.JWT_SECRET);
@@ -112,7 +120,8 @@ export function onboardingRouter(authMiddleware: any) {
 // ── 2. Create Single-Use Expiring Employee Invitation (Owner / Admin) ───────
   router.post('/employees/invite', authMiddleware, async (c) => {
     const user = c.get('user');
-    if (!user || (user.role !== 'OWNER' && user.role !== 'ADMIN')) {
+    const actorRole = normalizeRole(user?.role || '');
+    if (!user || (actorRole !== 'OWNER' && actorRole !== 'ADMIN')) {
       return c.json({ error: 'Permission denied: Owner or Admin role required' }, 403);
     }
 
@@ -138,6 +147,11 @@ export function onboardingRouter(authMiddleware: any) {
   const existingUser = await db.prepare('SELECT id FROM users WHERE username = ?').bind(username).first();
   if (existingUser) {
     return c.json({ error: 'Username is already taken' }, 409);
+  }
+
+  if (beatId) {
+    const beat = await db.prepare('SELECT id FROM beats WHERE id = ? AND company_id = ?').bind(beatId, user.company_id).first();
+    if (!beat) return c.json({ error: 'Beat not found in organization' }, 404);
   }
 
   const existingInvite = await db.prepare(
@@ -216,17 +230,21 @@ export function onboardingRouter(authMiddleware: any) {
   const passwordHash = bcrypt.hashSync(password, salt);
   const userId = `user_${crypto.randomUUID().replace(/-/g, '').slice(0, 8)}`;
 
+  const normalizedInviteRole = normalizeRole(invite.role);
   const statements = [
     db.prepare("UPDATE employee_invitations SET status = 'ACCEPTED', accepted_at = ? WHERE id = ? AND status = 'INVITED'")
       .bind(now, invite.id),
     db.prepare(`INSERT INTO users (id, company_id, username, password_hash, full_name, role, is_active, status, created_at)
       VALUES (?, ?, ?, ?, ?, ?, 1, 'ACTIVE', ?)`
-    ).bind(userId, invite.company_id, invite.username, passwordHash, invite.full_name, invite.role, now),
+    ).bind(userId, invite.company_id, invite.username, passwordHash, invite.full_name, normalizedInviteRole, now),
+    db.prepare(`INSERT INTO organization_memberships (id, organization_id, user_id, role, is_active, membership_version, created_at)
+      VALUES (?, ?, ?, ?, 1, 1, ?)`
+    ).bind(`mem_${userId}`, invite.company_id, userId, normalizedInviteRole, now),
     db.prepare('INSERT INTO security_events (id, company_id, user_id, event_type, details, ip_address, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .bind(crypto.randomUUID(), invite.company_id, userId, 'INVITE_ACCEPTED', `Accepted invitation and initialized account password for ${invite.username}`, requestIp(c), now)
   ];
 
-  if (invite.role === 'SALESPERSON' && invite.beat_id) {
+  if (normalizedInviteRole === 'SALES' && invite.beat_id) {
     statements.push(
       db.prepare('INSERT OR REPLACE INTO user_beat_assignments (user_id, beat_id, company_id, created_at) VALUES (?, ?, ?, ?)')
         .bind(userId, invite.beat_id, invite.company_id, now)
@@ -261,7 +279,7 @@ export function onboardingRouter(authMiddleware: any) {
        FROM sessions s JOIN users u ON u.id = s.user_id
        WHERE s.company_id = ? AND (? = 'OWNER' OR s.user_id = ?) AND s.is_revoked = 0 AND s.expires_at > ?
        ORDER BY s.last_active_at DESC`
-    ).bind(user.company_id, user.role, user.sub, Math.floor(Date.now() / 1000)).all();
+    ).bind(user.company_id, normalizeRole(user.role), user.sub, Math.floor(Date.now() / 1000)).all();
 
     return c.json({ sessions: results });
   });
@@ -277,7 +295,7 @@ export function onboardingRouter(authMiddleware: any) {
     ).bind(sessionId, user.company_id).first<any>();
 
     if (!session) return c.json({ error: 'Session not found' }, 404);
-    if (user.role !== 'OWNER' && session.user_id !== user.sub) {
+    if (normalizeRole(user.role) !== 'OWNER' && session.user_id !== user.sub) {
       return c.json({ error: 'Permission denied: cannot revoke sessions of other users' }, 403);
     }
 
@@ -285,9 +303,9 @@ export function onboardingRouter(authMiddleware: any) {
     const nowSec = Math.floor(now / 1000);
 
     await db.batch([
-      db.prepare('UPDATE sessions SET is_revoked = 1 WHERE id = ?').bind(sessionId),
-      db.prepare('INSERT OR REPLACE INTO revoked_refresh_tokens (token_hash, session_id, user_id, revoked_at) VALUES (?, ?, ?, ?)')
+      db.prepare('INSERT OR IGNORE INTO revoked_refresh_tokens (token_hash, session_id, user_id, revoked_at) VALUES (?, ?, ?, ?)')
         .bind(session.refresh_token_hash, session.id, session.user_id, nowSec),
+      db.prepare('UPDATE sessions SET is_revoked = 1 WHERE id = ? AND company_id = ?').bind(sessionId, user.company_id),
       db.prepare('INSERT INTO security_events (id, company_id, user_id, event_type, details, ip_address, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
         .bind(crypto.randomUUID(), user.company_id, user.sub, 'SESSION_REVOKED', `Revoked session ${sessionId} for user ${session.user_id}`, requestIp(c), now)
     ]);
@@ -331,9 +349,9 @@ export function onboardingRouter(authMiddleware: any) {
         .bind(newPasswordHash, user.sub, user.company_id),
       db.prepare('INSERT INTO security_events (id, company_id, user_id, event_type, details, ip_address, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
         .bind(crypto.randomUUID(), user.company_id, user.sub, 'PASSWORD_CHANGE', 'Password changed by user; other sessions revoked', requestIp(c), now),
-      // Revoke all OTHER sessions for this user to enforce fresh login on all other devices
-      db.prepare('UPDATE sessions SET is_revoked = 1 WHERE user_id = ? AND id != ?')
-        .bind(user.sub, user.sid || '')
+      // Revoke all OTHER sessions for this user in this organization
+      db.prepare('UPDATE sessions SET is_revoked = 1 WHERE user_id = ? AND company_id = ? AND id != ?')
+        .bind(user.sub, user.company_id, user.sid || '')
     ]);
 
     return c.json({ success: true, message: 'Password updated. Other active sessions revoked.' });
@@ -374,11 +392,17 @@ export function onboardingRouter(authMiddleware: any) {
   router.get('/teams', authMiddleware, async (c) => {
     const user = c.get('user');
     if (!user) return c.json({ error: 'Authentication required' }, 401);
+    const actorRole = normalizeRole(user.role);
+    if (!['OWNER', 'ADMIN', 'SALES_MANAGER'].includes(actorRole)) {
+      return c.json({ error: 'Permission denied' }, 403);
+    }
 
     const db = c.env.DB as D1Database;
     const { results: teams } = await db.prepare(
       `SELECT t.id, t.name, t.leader_user_id AS leaderUserId, u.full_name AS leaderName, t.created_at AS createdAt
-       FROM teams t LEFT JOIN users u ON u.id = t.leader_user_id
+       FROM teams t
+       LEFT JOIN organization_memberships om ON om.user_id = t.leader_user_id AND om.organization_id = t.company_id AND om.is_active = 1
+       LEFT JOIN users u ON u.id = om.user_id
        WHERE t.company_id = ? ORDER BY t.name ASC`
     ).bind(user.company_id).all();
 
@@ -387,7 +411,7 @@ export function onboardingRouter(authMiddleware: any) {
 
   router.post('/teams', authMiddleware, async (c) => {
     const user = c.get('user');
-    if (!user || user.role !== 'OWNER') {
+    if (!user || normalizeRole(user.role) !== 'OWNER') {
       return c.json({ error: 'Permission denied: owner role required to create teams' }, 403);
     }
 
@@ -397,6 +421,14 @@ export function onboardingRouter(authMiddleware: any) {
     }
 
     const db = c.env.DB as D1Database;
+    if (leaderUserId) {
+      const member = await db.prepare(
+        'SELECT user_id FROM organization_memberships WHERE organization_id = ? AND user_id = ? AND is_active = 1'
+      ).bind(user.company_id, leaderUserId).first();
+      if (!member) {
+        return c.json({ error: 'Team leader must be an active member of this organization' }, 403);
+      }
+    }
     const teamId = `team_${crypto.randomUUID().replace(/-/g, '').slice(0, 10)}`;
     const now = Date.now();
 

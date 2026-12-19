@@ -234,7 +234,7 @@ class _DayCloseReportDialogState extends State<DayCloseReportDialog>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Daily FMCG Core KPI Achievement',
+                  'Daily Core KPI Achievement',
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                 ),
                 const SizedBox(height: 10),

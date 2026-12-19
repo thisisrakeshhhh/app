@@ -1,5 +1,6 @@
 import { Hono, type MiddlewareHandler } from 'hono';
-import { requestIp } from './security';
+import { requestIp, canPerform, normalizeRole } from './security';
+import { retailerAllowed } from './daily-cycle';
 
 type OpEnv = {
   Bindings: {
@@ -39,6 +40,9 @@ export function operatingRouter(auth: MiddlewareHandler<OpEnv>) {
   router.get('/control-room/pulse', auth, async (c) => {
     const user = c.get('user');
     if (!user) return c.json({ error: 'Auth required' }, 401);
+    if (!canPerform(user.role, 'analytics:read')) {
+      return c.json({ error: 'Forbidden: analytics:read permission required' }, 403);
+    }
 
     const db = c.env.DB as D1Database;
     const companyId = user.company_id;
@@ -184,6 +188,9 @@ export function operatingRouter(auth: MiddlewareHandler<OpEnv>) {
   router.get('/day-book/today', auth, async (c) => {
     const user = c.get('user');
     if (!user) return c.json({ error: 'Auth required' }, 401);
+    if (!['OWNER', 'ADMIN', 'ACCOUNTANT', 'SALES_MANAGER'].includes(normalizeRole(user.role))) {
+      return c.json({ error: 'Forbidden: management or accounting role required' }, 403);
+    }
 
     const db = c.env.DB as D1Database;
     const todayStr = new Date().toISOString().split('T')[0];
@@ -275,6 +282,9 @@ export function operatingRouter(auth: MiddlewareHandler<OpEnv>) {
   router.get('/exceptions/feed', auth, async (c) => {
     const user = c.get('user');
     if (!user) return c.json({ error: 'Auth required' }, 401);
+    if (!canPerform(user.role, 'analytics:read')) {
+      return c.json({ error: 'Forbidden: analytics:read permission required' }, 403);
+    }
 
     const db = c.env.DB as D1Database;
     const companyId = user.company_id;
@@ -398,6 +408,9 @@ export function operatingRouter(auth: MiddlewareHandler<OpEnv>) {
     const retailerId = c.req.param('id');
     const db = c.env.DB as D1Database;
     const companyId = user.company_id;
+    if (!await retailerAllowed(db, user, retailerId)) {
+      return c.json({ error: 'Forbidden: retailer access denied' }, 403);
+    }
 
     // 4.1 Shop master details
     const retailer = await db.prepare(`
@@ -474,6 +487,9 @@ export function operatingRouter(auth: MiddlewareHandler<OpEnv>) {
   router.get('/godown/movement-ledger', auth, async (c) => {
     const user = c.get('user');
     if (!user) return c.json({ error: 'Auth required' }, 401);
+    if (!['OWNER', 'ADMIN', 'WAREHOUSE', 'ACCOUNTANT'].includes(normalizeRole(user.role))) {
+      return c.json({ error: 'Forbidden: warehouse, accounting, or admin role required' }, 403);
+    }
 
     const db = c.env.DB as D1Database;
     const companyId = user.company_id;
@@ -529,6 +545,9 @@ export function operatingRouter(auth: MiddlewareHandler<OpEnv>) {
   router.get('/cash-control/daily-book', auth, async (c) => {
     const user = c.get('user');
     if (!user) return c.json({ error: 'Auth required' }, 401);
+    if (!['OWNER', 'ADMIN', 'ACCOUNTANT'].includes(normalizeRole(user.role))) {
+      return c.json({ error: 'Forbidden: owner, admin, or accountant role required' }, 403);
+    }
 
     const db = c.env.DB as D1Database;
     const companyId = user.company_id;
@@ -588,6 +607,9 @@ export function operatingRouter(auth: MiddlewareHandler<OpEnv>) {
   router.post('/cash-control/expenses', auth, async (c) => {
     const user = c.get('user');
     if (!user) return c.json({ error: 'Auth required' }, 401);
+    if (!['OWNER', 'ADMIN', 'ACCOUNTANT'].includes(normalizeRole(user.role))) {
+      return c.json({ error: 'Forbidden: owner, admin, or accountant role required' }, 403);
+    }
 
     const body = await c.req.json().catch(() => ({}));
     const { category, amountRupees, paymentMode, description, vehicleNumber } = body;
@@ -624,6 +646,9 @@ export function operatingRouter(auth: MiddlewareHandler<OpEnv>) {
   router.get('/purchase-planning/suggestions', auth, async (c) => {
     const user = c.get('user');
     if (!user) return c.json({ error: 'Auth required' }, 401);
+    if (!['OWNER', 'ADMIN', 'WAREHOUSE'].includes(normalizeRole(user.role))) {
+      return c.json({ error: 'Forbidden: owner, admin, or warehouse role required' }, 403);
+    }
 
     const db = c.env.DB as D1Database;
     const companyId = user.company_id;
@@ -716,6 +741,14 @@ export function operatingRouter(auth: MiddlewareHandler<OpEnv>) {
     const id = c.req.query('id');
     const db = c.env.DB as D1Database;
     const companyId = user.company_id;
+    const normRole = normalizeRole(user.role);
+    if (docType === 'retailer-ledger') {
+      if (!id || !await retailerAllowed(db, user, id)) {
+        return c.json({ error: 'Forbidden: retailer access denied' }, 403);
+      }
+    } else if (!['OWNER', 'ADMIN', 'ACCOUNTANT'].includes(normRole)) {
+      return c.json({ error: 'Forbidden: owner, admin, or accountant role required' }, 403);
+    }
 
     if (docType === 'daily-closing') {
       const todayStr = new Date().toISOString().split('T')[0];

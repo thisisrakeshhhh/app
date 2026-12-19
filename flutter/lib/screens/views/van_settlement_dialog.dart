@@ -69,7 +69,7 @@ class _VanSettlementClearanceDialogState extends State<VanSettlementClearanceDia
 
     return '''
 ================================
-  ROUTIDROW FMCG DISTRIBUTORS   
+    ROUTIDROW DISTRIBUTORS      
    CENTRAL JODHPUR DEPOT        
   GSTIN: 08AAACR8821B1ZM        
 --------------------------------
@@ -261,7 +261,7 @@ Cashier Signature: _____________
             child: Column(
               children: [
                 const Text(
-                  'ROUTIDROW FMCG DISTRIBUTOR',
+                  'ROUTIDROW DISTRIBUTORS',
                   style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 0.8),
                 ),
                 const SizedBox(height: 2),

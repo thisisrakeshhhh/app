@@ -102,7 +102,7 @@ class _OrganizationSelectSheetState extends State<OrganizationSelectSheet> {
           ),
           const SizedBox(height: 4),
           const Text(
-            'Select an authorized FMCG distributor tenant for your session',
+            'Select an authorized distributor organization for your session',
             style: TextStyle(fontSize: 12, color: AirbnbTheme.grey),
           ),
           const SizedBox(height: 16),

@@ -227,8 +227,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 
-      // Owner MUST see Accountant & GST Summary button
-      expect(find.byTooltip('Accountant GST Summary'), findsOneWidget);
+      // Owner MUST see GST Reports action in Owner dashboard
+      expect(find.text('GST Reports'), findsOneWidget);
 
       // 2. Pump role shell for SALES
       final salesAuth = createAuthWithRole('SALES', 'Vikram Rathore');
@@ -242,8 +242,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 
-      // Sales rep MUST NOT see Accountant & GST Summary button
-      expect(find.byTooltip('Accountant GST Summary'), findsNothing);
+      // Sales rep MUST NOT see GST Reports action
+      expect(find.text('GST Reports'), findsNothing);
     });
 
     testWidgets('6. Route map view: Handles 0 shops and renders pins from coordinates honestly', (tester) async {
@@ -331,14 +331,10 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 
-      // All Phase 2 map controls must be present
-      expect(find.byTooltip('My Location'), findsOneWidget);
-      expect(find.byTooltip('Focus Next Shop'), findsOneWidget);
-      expect(find.byTooltip('Recenter Route'), findsOneWidget);
-      expect(find.byTooltip('Show All Shops'), findsOneWidget);
+      // Simplified compact map controls must be present (without redundant overlays)
       expect(find.byTooltip('Fullscreen Map'), findsOneWidget);
-      expect(find.byTooltip('Zoom In'), findsOneWidget);
-      expect(find.byTooltip('Zoom Out'), findsOneWidget);
+      expect(find.byTooltip('Switch Map Type'), findsOneWidget);
+      expect(find.byTooltip('Full Beat Map'), findsOneWidget);
 
       // Existing workflow buttons preserved
       expect(find.text('+ Add Shop'), findsWidgets);

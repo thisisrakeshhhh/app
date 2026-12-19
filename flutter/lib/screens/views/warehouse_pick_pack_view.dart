@@ -445,7 +445,7 @@ class _WarehousePickingViewState extends State<WarehousePickingView> {
                   position: isChd ? const LatLng(30.7050, 76.7900) : const LatLng(26.2485, 73.0180),
                   icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange),
                   infoWindow: InfoWindow(
-                    title: isChd ? 'Chandigarh Industrial Area Depot' : 'Central FMCG Godown',
+                    title: isChd ? 'Chandigarh Industrial Area Depot' : 'Central Warehouse Depot',
                     snippet: 'Dispatch Origin',
                   ),
                   zIndexInt: 90,
@@ -729,7 +729,7 @@ class _WarehousePickingViewState extends State<WarehousePickingView> {
               children: [
                 Expanded(
                   child: Text(
-                    '${ord.items.length} Items • ₹${ord.totalRupees.toStringAsFixed(0)}',
+                    '${ord.items.length} Items • ${ord.items.fold<int>(0, (s, i) => s + i.quantity)} Units',
                     style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: WarehouseDesign.textPrimary),
                   ),
                 ),
@@ -1654,7 +1654,10 @@ class _DetailedFefoPickingSheetState extends State<_DetailedFefoPickingSheet> {
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      Row(
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 4,
+                                        crossAxisAlignment: WrapCrossAlignment.center,
                                         children: [
                                           Container(
                                             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
@@ -1667,7 +1670,6 @@ class _DetailedFefoPickingSheetState extends State<_DetailedFefoPickingSheet> {
                                               style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.white),
                                             ),
                                           ),
-                                          const SizedBox(width: 6),
                                           Container(
                                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                             decoration: BoxDecoration(
@@ -1683,7 +1685,6 @@ class _DetailedFefoPickingSheetState extends State<_DetailedFefoPickingSheet> {
                                               ),
                                             ),
                                           ),
-                                          const Spacer(),
                                           Container(
                                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                             decoration: BoxDecoration(

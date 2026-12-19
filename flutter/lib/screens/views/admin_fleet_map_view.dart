@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../features/sales/routing/beat_road_geometry_service.dart';
+import '../../features/sales/widgets/sales_map_markers.dart';
 import '../../models/models.dart';
 import '../../services/api_service.dart';
 import '../../theme/airbnb_theme.dart';
@@ -32,6 +34,58 @@ class _AdminFleetMapViewState extends State<AdminFleetMapView> {
   bool _showRoutePaths = true;
   FleetStaffLocation? _selectedStaff;
   String _selectedRouteId = 'all';
+
+  final SalesMapMarkerCache _markerCache = SalesMapMarkerCache();
+  BitmapDescriptor? _depotMarker;
+  BitmapDescriptor? _salesLiveMarker;
+  BitmapDescriptor? _salesOverMarker;
+  BitmapDescriptor? _vanLiveMarker;
+  BitmapDescriptor? _vanOverMarker;
+  Timer? _liveTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _initFancyMarkers();
+    widget.api.addListener(_onApiChanged);
+    _liveTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _liveTimer?.cancel();
+    widget.api.removeListener(_onApiChanged);
+    _mapController?.dispose();
+    super.dispose();
+  }
+
+  void _onApiChanged() {
+    if (!mounted) return;
+    setState(() {
+      if (_selectedStaff != null) {
+        final match = widget.api.liveFleetStaff.where((s) => s.id == _selectedStaff!.id);
+        if (match.isNotEmpty) _selectedStaff = match.first;
+      }
+    });
+  }
+
+  Future<void> _initFancyMarkers() async {
+    final depot = await _markerCache.getFancyDepotMarker();
+    final salesLive = await _markerCache.getFancySalesMarker(isRouteOver: false);
+    final salesOver = await _markerCache.getFancySalesMarker(isRouteOver: true);
+    final vanLive = await _markerCache.getFancyVanMarker(isDropsOver: false);
+    final vanOver = await _markerCache.getFancyVanMarker(isDropsOver: true);
+    if (!mounted) return;
+    setState(() {
+      _depotMarker = depot;
+      _salesLiveMarker = salesLive;
+      _salesOverMarker = salesOver;
+      _vanLiveMarker = vanLive;
+      _vanOverMarker = vanOver;
+    });
+  }
 
   void _selectRoute(String routeId) {
     setState(() {
@@ -123,9 +177,7 @@ class _AdminFleetMapViewState extends State<AdminFleetMapView> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  widget.isOwner
-                                      ? 'LIVE FLEET RADAR (मालिक कंट्रोल)'
-                                      : 'LIVE OPERATIONS FLEET TRACKING',
+                                  widget.isOwner ? 'LIVE TEAM MAP' : 'LIVE TEAM TRACKING',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
@@ -136,12 +188,12 @@ class _AdminFleetMapViewState extends State<AdminFleetMapView> {
                                   ),
                                 ),
                                 const Text(
-                                  'Sales Reps & Delivery Tracking',
+                                  'Tap any person to view visits & assign routes',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w900,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w800,
                                     color: Color(0xFF0F172A),
                                   ),
                                 ),
@@ -427,33 +479,48 @@ class _AdminFleetMapViewState extends State<AdminFleetMapView> {
   Set<Marker> _buildMapMarkers(List<FleetStaffLocation> staff) {
     final markers = <Marker>{};
 
-    // 1. Central Godown Depot Marker
+    // 1. Central Godown Depot Marker (Fancy Custom Logo)
     markers.add(
       Marker(
         markerId: const MarkerId('depot_central'),
         position: _centralGodownLatLng,
-        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange),
+        icon: _depotMarker ?? BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange),
+        anchor: const Offset(0.5, 0.7),
         infoWindow: const InfoWindow(
-          title: 'Central FMCG Godown & Depot',
+          title: 'Central Warehouse & Depot',
           snippet: 'Basni Phase II • Main Dispatch Yard',
         ),
         zIndexInt: 95,
       ),
     );
 
-    // 2. Staff Pins (Sales Reps in Azure, Delivery Vans in Green)
+    // 2. Staff Pins (Fancy Sales & Van Logos) with Time Taken & Route Over status
     for (final s in staff) {
       final isSales = s.role == 'SALES';
-      final markerHue = isSales ? BitmapDescriptor.hueAzure : BitmapDescriptor.hueGreen;
+      final isRouteOver = s.totalTasks > 0 && s.completedTasks >= s.totalTasks;
+      final dur = s.travelDurationMinutes >= 60
+          ? '${s.travelDurationMinutes ~/ 60}h ${s.travelDurationMinutes % 60}m'
+          : '${s.travelDurationMinutes}m';
+      final customIcon = isSales
+          ? (isRouteOver ? _salesOverMarker : _salesLiveMarker)
+          : (isRouteOver ? _vanOverMarker : _vanLiveMarker);
 
       markers.add(
         Marker(
           markerId: MarkerId(s.id),
           position: LatLng(s.latitude, s.longitude),
-          icon: BitmapDescriptor.defaultMarkerWithHue(markerHue),
+          icon: customIcon ??
+              BitmapDescriptor.defaultMarkerWithHue(
+                isSales ? BitmapDescriptor.hueAzure : BitmapDescriptor.hueGreen,
+              ),
+          anchor: const Offset(0.5, 0.7),
           infoWindow: InfoWindow(
-            title: isSales ? '🚶 ${s.name} (Sales Rep)' : '🚚 ${s.name} (Delivery Van)',
-            snippet: '${s.vehicleOrBeat} • ${s.status}',
+            title: isSales
+                ? '🚶 ${s.name} • ${isRouteOver ? "Route Over ✅" : "In Route"}'
+                : '🚚 ${s.name} (Van) • ${isRouteOver ? "Drops Over ✅" : "Live"}',
+            snippet: isSales
+                ? '${s.completedTasks}/${s.totalTasks} Shops • Time: $dur • ${s.vehicleOrBeat}'
+                : '${s.vehicleOrBeat} • Time Taken: $dur • ${s.completedTasks}/${s.totalTasks} Drops',
           ),
           zIndexInt: 100,
           onTap: () {
@@ -679,7 +746,7 @@ class _AdminFleetMapViewState extends State<AdminFleetMapView> {
                 const SizedBox(width: 4),
                 Expanded(
                   child: Text(
-                    '${staff.status}: ${staff.currentTarget}',
+                    '${staff.status}: ${staff.currentTarget} • ${staff.totalTasks > 0 && staff.completedTasks >= staff.totalTasks ? "Route Over ✅" : "Active"}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: statusFg),
@@ -1043,141 +1110,261 @@ class _AdminFleetMapViewState extends State<AdminFleetMapView> {
     );
   }
 
+  String _formatDurationSeconds(int totalSeconds) {
+    final secs = totalSeconds < 0 ? 0 : totalSeconds;
+    final h = secs ~/ 3600;
+    final m = (secs % 3600) ~/ 60;
+    final s = secs % 60;
+    if (h > 0) return '${h}h ${m}m';
+    if (m > 0) return '${m}m ${s}s';
+    return '${s}s';
+  }
+
   void _openVisitAuditSheet(FleetStaffLocation staff) {
+    Timer? sheetTicker;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) {
-        final logs = staff.visitAuditLogs;
-        return DraggableScrollableSheet(
-          initialChildSize: 0.6,
-          maxChildSize: 0.85,
-          minChildSize: 0.4,
-          expand: false,
-          builder: (context, scrollController) {
-            return Container(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2)),
-                    ),
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            sheetTicker ??= Timer.periodic(const Duration(seconds: 1), (_) {
+              if (context.mounted) setSheetState(() {});
+            });
+            return ListenableBuilder(
+              listenable: widget.api,
+              builder: (context, _) {
+                final liveStaff = widget.api.liveFleetStaff.firstWhere(
+                  (s) => s.id == staff.id,
+                  orElse: () => staff,
+                );
+                final logs = <RetailerVisitLog>[
+                  ...liveStaff.visitAuditLogs,
+                  ...widget.api.visitLogs.where(
+                    (v) =>
+                        v.salesmanName.toLowerCase() == liveStaff.name.toLowerCase() &&
+                        !liveStaff.visitAuditLogs.any((e) => e.id == v.id),
                   ),
-                  const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Column(
+                ];
+                final now = DateTime.now();
+                final totalShopSecs = logs.fold<int>(0, (sum, l) {
+                  final end = l.checkOutTime ?? now;
+                  return sum + end.difference(l.checkInTime).inSeconds.clamp(0, 86400);
+                });
+                final routeOver = liveStaff.totalTasks > 0 && liveStaff.completedTasks >= liveStaff.totalTasks;
+                final routeDur = liveStaff.travelDurationMinutes >= 60
+                    ? '${liveStaff.travelDurationMinutes ~/ 60}h ${liveStaff.travelDurationMinutes % 60}m'
+                    : '${liveStaff.travelDurationMinutes}m';
+
+                return DraggableScrollableSheet(
+                  initialChildSize: 0.65,
+                  maxChildSize: 0.88,
+                  minChildSize: 0.4,
+                  expand: false,
+                  builder: (context, scrollController) {
+                    return Container(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('${staff.name} • Visit Audit Log', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                          Text(
-                            'Shift Distance: ${staff.distanceTravelledKm.toStringAsFixed(1)} km • Shift Duration: ${staff.travelDurationMinutes ~/ 60}h ${staff.travelDurationMinutes % 60}m',
-                            style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                          Center(
+                            child: Container(
+                              width: 40,
+                              height: 4,
+                              decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2)),
+                            ),
                           ),
-                        ],
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEFF6FF),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: const Color(0xFFBFDBFE)),
-                        ),
-                        child: Text('${logs.length} Visits', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF1D4ED8))),
-                      ),
-                    ],
-                  ),
-                  const Divider(height: 24),
-                  if (logs.isEmpty)
-                    const Expanded(
-                      child: Center(
-                        child: Text('No store visits recorded for this shift yet.', style: TextStyle(color: Color(0xFF94A3B8))),
-                      ),
-                    )
-                  else
-                    Expanded(
-                      child: ListView.builder(
-                        controller: scrollController,
-                        itemCount: logs.length,
-                        itemBuilder: (ctx, idx) {
-                          final log = logs[idx];
-                          final timeStr = '${log.checkInTime.hour.toString().padLeft(2, '0')}:${log.checkInTime.minute.toString().padLeft(2, '0')}';
-                          final checkOutStr = log.checkOutTime != null
-                              ? '${log.checkOutTime!.hour.toString().padLeft(2, '0')}:${log.checkOutTime!.minute.toString().padLeft(2, '0')}'
-                              : 'Active';
-
-                          return Container(
-                            margin: const EdgeInsets.only(bottom: 10),
-                            padding: const EdgeInsets.all(12),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${liveStaff.name} • Live Shop & Route History',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
+                                    ),
+                                    Text(
+                                      '${liveStaff.vehicleOrBeat} • ${liveStaff.distanceTravelledKm.toStringAsFixed(1)} km',
+                                      style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: routeOver ? const Color(0xFFDCFCE7) : const Color(0xFFEFF6FF),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(color: routeOver ? const Color(0xFF86EFAC) : const Color(0xFFBFDBFE)),
+                                ),
+                                child: Text(
+                                  routeOver ? 'Route Over ✅' : 'Live • ${logs.length} Shops',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: routeOver ? const Color(0xFF15803D) : const Color(0xFF1D4ED8),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                             decoration: BoxDecoration(
                               color: const Color(0xFFF8FAFC),
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(color: const Color(0xFFE2E8F0)),
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                            child: Row(
                               children: [
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Expanded(
-                                      child: Text(log.shopName, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: log.orderPlaced ? const Color(0xFFDCFCE7) : const Color(0xFFF1F5F9),
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
-                                      child: Text(
-                                        log.orderPlaced ? '₹${(log.orderAmountPaise / 100).toStringAsFixed(0)} Booked' : 'No Order',
-                                        style: TextStyle(
-                                          fontSize: 10.5,
-                                          fontWeight: FontWeight.w800,
-                                          color: log.orderPlaced ? const Color(0xFF15803D) : const Color(0xFF64748B),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
+                                Expanded(
+                                  child: Column(
+                                    children: [
+                                      const Text('In Route Time', style: TextStyle(fontSize: 10, color: Color(0xFF64748B), fontWeight: FontWeight.w600)),
+                                      const SizedBox(height: 2),
+                                      Text(routeDur, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: Color(0xFF0F172A))),
+                                    ],
+                                  ),
                                 ),
-                                const SizedBox(height: 4),
-                                Row(
-                                  children: [
-                                    const Icon(Icons.access_time_rounded, size: 12, color: Color(0xFF64748B)),
-                                    const SizedBox(width: 4),
-                                    Text('In: $timeStr • Out: $checkOutStr', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
-                                    const SizedBox(width: 8),
-                                    Text('• ${log.routeName ?? "Route"}', style: const TextStyle(fontSize: 11, color: Color(0xFF2563EB), fontWeight: FontWeight.w600)),
-                                    const Spacer(),
-                                    if (log.inGeofence)
-                                      const Row(
-                                        children: [
-                                          Icon(Icons.verified, size: 12, color: Color(0xFF16A34A)),
-                                          SizedBox(width: 2),
-                                          Text('Geofenced', style: TextStyle(fontSize: 10, color: Color(0xFF16A34A), fontWeight: FontWeight.bold)),
-                                        ],
-                                      ),
-                                  ],
+                                Container(height: 24, width: 1, color: const Color(0xFFCBD5E1)),
+                                Expanded(
+                                  child: Column(
+                                    children: [
+                                      const Text('Total Shop Time', style: TextStyle(fontSize: 10, color: Color(0xFF64748B), fontWeight: FontWeight.w600)),
+                                      const SizedBox(height: 2),
+                                      Text(_formatDurationSeconds(totalShopSecs), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: Color(0xFF2563EB))),
+                                    ],
+                                  ),
+                                ),
+                                Container(height: 24, width: 1, color: const Color(0xFFCBD5E1)),
+                                Expanded(
+                                  child: Column(
+                                    children: [
+                                      const Text('Stops Done', style: TextStyle(fontSize: 10, color: Color(0xFF64748B), fontWeight: FontWeight.w600)),
+                                      const SizedBox(height: 2),
+                                      Text('${liveStaff.completedTasks}/${liveStaff.totalTasks}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: Color(0xFF059669))),
+                                    ],
+                                  ),
                                 ),
                               ],
                             ),
-                          );
-                        },
+                          ),
+                          const Divider(height: 20),
+                          if (logs.isEmpty)
+                            const Expanded(
+                              child: Center(
+                                child: Text('No store visits recorded for this shift yet.', style: TextStyle(color: Color(0xFF94A3B8))),
+                              ),
+                            )
+                          else
+                            Expanded(
+                              child: ListView.builder(
+                                controller: scrollController,
+                                itemCount: logs.length,
+                                itemBuilder: (ctx, idx) {
+                                  final log = logs[idx];
+                                  final timeStr = '${log.checkInTime.hour.toString().padLeft(2, '0')}:${log.checkInTime.minute.toString().padLeft(2, '0')}';
+                                  final checkOutStr = log.checkOutTime != null
+                                      ? '${log.checkOutTime!.hour.toString().padLeft(2, '0')}:${log.checkOutTime!.minute.toString().padLeft(2, '0')}'
+                                      : 'Active Now';
+                                  final spentSecs = (log.checkOutTime ?? now).difference(log.checkInTime).inSeconds.clamp(0, 86400);
+                                  final spentLabel = _formatDurationSeconds(spentSecs);
+
+                                  return Container(
+                                    margin: const EdgeInsets.only(bottom: 10),
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFF8FAFC),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(color: log.checkOutTime == null ? const Color(0xFF93C5FD) : const Color(0xFFE2E8F0)),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(log.shopName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: log.checkOutTime == null ? const Color(0xFFDBEAFE) : const Color(0xFFEDE9FE),
+                                                borderRadius: BorderRadius.circular(5),
+                                              ),
+                                              child: Text(
+                                                '⏱️ $spentLabel',
+                                                style: TextStyle(
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.w900,
+                                                  color: log.checkOutTime == null ? const Color(0xFF1D4ED8) : const Color(0xFF6D28D9),
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: log.orderPlaced ? const Color(0xFFDCFCE7) : const Color(0xFFF1F5F9),
+                                                borderRadius: BorderRadius.circular(4),
+                                              ),
+                                              child: Text(
+                                                log.orderPlaced ? '₹${(log.orderAmountPaise / 100).toStringAsFixed(0)}' : 'No Order',
+                                                style: TextStyle(
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: log.orderPlaced ? const Color(0xFF15803D) : const Color(0xFF64748B),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 5),
+                                        Row(
+                                          children: [
+                                            const Icon(Icons.access_time_rounded, size: 12, color: Color(0xFF64748B)),
+                                            const SizedBox(width: 4),
+                                            Expanded(
+                                              child: Text(
+                                                'In: $timeStr • Out: $checkOutStr • ${log.routeName ?? "Route"}',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
+                                              ),
+                                            ),
+                                            if (log.inGeofence) ...[
+                                              const SizedBox(width: 6),
+                                              const Icon(Icons.verified, size: 12, color: Color(0xFF16A34A)),
+                                              const SizedBox(width: 2),
+                                              const Text('Geofenced', style: TextStyle(fontSize: 10, color: Color(0xFF16A34A), fontWeight: FontWeight.bold)),
+                                            ],
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                        ],
                       ),
-                    ),
-                ],
-              ),
+                    );
+                  },
+                );
+              },
             );
           },
         );
       },
-    );
+    ).whenComplete(() => sheetTicker?.cancel());
   }
 }
 

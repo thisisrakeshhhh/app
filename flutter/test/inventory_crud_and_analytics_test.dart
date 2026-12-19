@@ -308,8 +308,8 @@ void main() {
         await tester.tap(find.text('START PICKING').first);
         await tester.pumpAndSettle();
 
-        expect(find.text('Complete Picking -> Move to Packing'), findsOneWidget);
-        await tester.tap(find.text('Complete Picking -> Move to Packing'));
+        expect(find.textContaining('Complete Picking'), findsOneWidget);
+        await tester.tap(find.textContaining('Complete Picking'));
         await tester.pumpAndSettle();
 
         expect(firstBooking.effectiveWarehouseStage, equals(WarehouseTaskStage.waitingPacking));

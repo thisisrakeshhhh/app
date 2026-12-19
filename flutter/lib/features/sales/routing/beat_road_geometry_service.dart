@@ -9,6 +9,26 @@ import 'polyline_decoder.dart';
 /// Ensures route lines on Google Maps follow actual roads and streets instead of straight lines.
 class BeatRoadGeometryService {
   static final Map<String, List<LatLng>> _memoryCache = {};
+  static final Map<String, List<LatLng>> _latestByRoute = {};
+  static final Set<String> _inFlightKeys = {};
+
+  /// Bumped whenever an async OSRM road geometry refresh succeeds, so maps rebuild cleanly.
+  static final ValueNotifier<int> geometryRevision = ValueNotifier<int>(0);
+
+  static String _signatureFor(String routeId, List<RetailerShop> shops) {
+    final coords = shops
+        .where((s) => s.latitude != null && s.longitude != null)
+        .map((s) => '${s.latitude!.toStringAsFixed(4)},${s.longitude!.toStringAsFixed(4)}')
+        .join(';');
+    return '$routeId::$coords';
+  }
+
+  /// Clears cached geometry for a route so edited stops trigger a fresh OSRM lookup.
+  static void invalidateRoute(String routeId) {
+    _memoryCache.removeWhere((k, _) => k.startsWith('$routeId::'));
+    _latestByRoute.remove(routeId);
+    _inFlightKeys.removeWhere((k) => k.startsWith('$routeId::'));
+  }
 
   // High-resolution verified OSRM driving polylines matching exact physical roads
   static const Map<String, String> _verifiedBaselines = {
@@ -40,28 +60,36 @@ class BeatRoadGeometryService {
   };
 
   /// Returns synchronous road-following points for a route.
-  /// If memory cache has updated OSRM geometry, it returns that.
-  /// Otherwise, it instantly decodes the verified road baseline.
+  /// Automatically deduplicates and triggers a background OSRM refresh when stops change.
   static List<LatLng> getRoadPoints(String routeId, [List<RetailerShop> shops = const []]) {
-    if (_memoryCache.containsKey(routeId) && _memoryCache[routeId]!.isNotEmpty) {
-      return _memoryCache[routeId]!;
+    final validShops = shops.where((s) => s.latitude != null && s.longitude != null).toList();
+    final cacheKey = _signatureFor(routeId, validShops);
+
+    final exactCached = _memoryCache[cacheKey];
+    if (exactCached != null && exactCached.isNotEmpty) {
+      return exactCached;
+    }
+
+    // Trigger at most one background OSRM refresh for this exact stop sequence
+    if (validShops.length >= 2 && !_inFlightKeys.contains(cacheKey)) {
+      refreshRoadGeometry(routeId, validShops);
+    }
+
+    // Return latest dynamic polyline for this route while refreshing, if available
+    final latest = _latestByRoute[routeId];
+    if (latest != null && latest.isNotEmpty) {
+      return latest;
     }
 
     final baseline = _verifiedBaselines[routeId];
     if (baseline != null) {
       final decoded = PolylineDecoder.decode(baseline);
       if (decoded.isNotEmpty) {
-        _memoryCache[routeId] = decoded;
+        _latestByRoute[routeId] = decoded;
         return decoded;
       }
     }
 
-    // Dynamic Road Geometry for any route in any city worldwide:
-    final validShops = shops.where((s) => s.latitude != null && s.longitude != null).toList();
-    if (validShops.length >= 2) {
-      refreshRoadGeometry(routeId, validShops);
-      return validShops.map((s) => LatLng(s.latitude!, s.longitude!)).toList();
-    }
     return validShops.map((s) => LatLng(s.latitude!, s.longitude!)).toList();
   }
 
@@ -70,27 +98,47 @@ class BeatRoadGeometryService {
     final located = shops.where((s) => s.latitude != null && s.longitude != null).toList();
     if (located.length < 2) return null;
 
-    final coords = located.map((s) => '${s.longitude},${s.latitude}').join(';');
+    final cacheKey = _signatureFor(routeId, located);
+    final exactCached = _memoryCache[cacheKey];
+    if (exactCached != null && exactCached.isNotEmpty) {
+      return exactCached;
+    }
+    if (_inFlightKeys.contains(cacheKey)) {
+      return null;
+    }
+    _inFlightKeys.add(cacheKey);
+
+    // OSRM public demo server supports up to ~100 coords; keep first..last evenly if huge
+    final sampled = located.length <= 25 ? located : [
+      located.first,
+      ...located.skip(1).take(located.length - 2).where((_) => true).take(23),
+      located.last,
+    ];
+    final coords = sampled.map((s) => '${s.longitude},${s.latitude}').join(';');
     final url = Uri.parse('https://router.project-osrm.org/route/v1/driving/$coords?overview=full&geometries=polyline');
 
+    final client = http.Client();
     try {
-      final client = http.Client();
-      final res = await client.get(url).timeout(const Duration(seconds: 6));
-      client.close();
-
+      final res = await client.get(url).timeout(const Duration(seconds: 7));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body) as Map<String, dynamic>;
-        if (data['code'] == 'Ok' && (data['routes'] as List).isNotEmpty) {
-          final geom = data['routes'][0]['geometry'] as String;
+        final routes = data['routes'];
+        if (data['code'] == 'Ok' && routes is List && routes.isNotEmpty) {
+          final geom = routes[0]['geometry'] as String;
           final decoded = PolylineDecoder.decode(geom);
           if (decoded.isNotEmpty) {
-            _memoryCache[routeId] = decoded;
+            _memoryCache[cacheKey] = decoded;
+            _latestByRoute[routeId] = decoded;
+            geometryRevision.value++;
             return decoded;
           }
         }
       }
     } catch (e) {
       debugPrint('OSRM road refresh fallback for $routeId: $e');
+    } finally {
+      client.close();
+      _inFlightKeys.remove(cacheKey);
     }
     return null;
   }

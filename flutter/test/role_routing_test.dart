@@ -175,12 +175,18 @@ void main() {
       expect(find.text("TODAY'S ASSIGNED BEAT"), findsOneWidget);
       expect(find.text('Booked Orders'), findsOneWidget);
 
-      // Check 5 Sales Navigation Items & Quick Actions
-      expect(find.text('Home'), findsOneWidget);
+      // Check 5+ Sales Hamburger Menu Items (no bottom navbar duplication)
+      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.pumpAndSettle();
+      expect(find.text('Today & Route Map'), findsOneWidget);
       expect(find.text('New Order'), findsWidgets);
-      expect(find.text('Retailers'), findsWidgets);
-      expect(find.text('Products'), findsOneWidget);
+      expect(find.text('My Shops'), findsOneWidget);
+      expect(find.text('Products & Prices'), findsOneWidget);
       expect(find.text('My Visits'), findsWidgets);
+      expect(find.text('Earn & Target'), findsOneWidget);
+      await tester.drag(find.byType(Drawer).last, const Offset(0, -250));
+      await tester.pumpAndSettle();
+      expect(find.text('More & History'), findsOneWidget);
 
       // Verify no other dashboard or manual role picker exists
       expect(find.byType(WarehouseDashboard), findsNothing);
@@ -210,11 +216,13 @@ void main() {
       expect(find.textContaining('Manoj Kumar'), findsOneWidget);
       expect(find.text('Godown Stock'), findsWidgets);
 
-      // Check 4 Warehouse Navigation Items (Streamlined: Home, Godown Stock, Pick & Pack, Handover to Driver)
-      expect(find.text('Home'), findsOneWidget);
+      // Check 4 Warehouse Hamburger Menu Items
+      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.pumpAndSettle();
+      expect(find.text('Godown Home'), findsOneWidget);
       expect(find.text('Godown Stock'), findsWidgets);
       expect(find.text('Pick & Pack'), findsWidgets);
-      expect(find.text('Handover to Driver'), findsWidgets);
+      expect(find.text('Load Van (Handover)'), findsOneWidget);
 
       // Verify no other dashboard or manual role switcher exists
       expect(find.byType(SalesDashboard), findsNothing);
@@ -243,12 +251,14 @@ void main() {
       expect(find.text('ASSIGNED DELIVERY VEHICLE'), findsOneWidget);
       expect(find.text('Cash Custody'), findsOneWidget);
 
-      // Check 5 Delivery Navigation Items
-      expect(find.text('Home'), findsOneWidget);
+      // Check 5 Delivery Hamburger Menu Items
+      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delivery Home'), findsOneWidget);
       expect(find.text('My Trips'), findsWidgets);
-      expect(find.text('Stops'), findsOneWidget);
-      expect(find.text('Collections'), findsWidgets);
-      expect(find.text('Handover'), findsWidgets);
+      expect(find.text('Delivery Stops'), findsWidgets);
+      expect(find.text('Cash Collected'), findsOneWidget);
+      expect(find.text('Deposit Cash'), findsOneWidget);
 
       // Verify no other dashboard exists
       expect(find.byType(SalesDashboard), findsNothing);
@@ -278,13 +288,15 @@ void main() {
       expect(find.textContaining('Delivered Sales Turnover'), findsOneWidget);
       expect(find.text('ESTIMATE ONLY'), findsOneWidget);
 
-      // Check Admin Navigation Items
-      expect(find.text('Overview'), findsOneWidget);
-      expect(find.text('Route Control'), findsOneWidget);
-      expect(find.text('Orders'), findsWidgets);
-      expect(find.text('Stock'), findsOneWidget);
-      expect(find.text('Retailers'), findsWidgets);
-      expect(find.text('Team'), findsOneWidget);
+      // Check Admin Hamburger Menu Items
+      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.pumpAndSettle();
+      expect(find.text('Home'), findsOneWidget);
+      expect(find.text('Manage Routes'), findsWidgets);
+      expect(find.text('Orders & Bills'), findsOneWidget);
+      expect(find.text('Products'), findsOneWidget);
+      expect(find.text('Shops'), findsOneWidget);
+      expect(find.text('Staff & Roles'), findsOneWidget);
 
       // Verify no other dashboard exists
       expect(find.byType(SalesDashboard), findsNothing);
@@ -313,13 +325,20 @@ void main() {
       expect(find.textContaining('DISTRIBUTOR OWNER COMMAND CENTER'), findsOneWidget);
       expect(find.textContaining('Delivered Sales Turnover'), findsOneWidget);
 
-      // Check Navigation Items
-      expect(find.text('Command'), findsOneWidget);
-      expect(find.text('Routes'), findsOneWidget);
-      expect(find.text('Orders'), findsWidgets);
-      expect(find.text('Retailers'), findsWidgets);
-      expect(find.text('Staff'), findsOneWidget);
-      expect(find.text('Reports'), findsWidgets);
+      // Check Owner Hamburger Menu Items
+      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.pumpAndSettle();
+      expect(find.text('Home'), findsOneWidget);
+      expect(find.text('Manage Routes'), findsWidgets);
+      expect(find.text('Orders & Bills'), findsOneWidget);
+      expect(find.text('Offers & Schemes'), findsWidgets);
+      expect(find.text('Cash & Khata'), findsOneWidget);
+      expect(find.text('Shops'), findsOneWidget);
+      await tester.drag(find.byType(Drawer).last, const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expect(find.text('Staff & Roles'), findsOneWidget);
+      expect(find.text('Godown Stock'), findsOneWidget);
+      expect(find.text('Reports & GST'), findsOneWidget);
 
       // Verify no other dashboard exists
       expect(find.byType(SalesDashboard), findsNothing);

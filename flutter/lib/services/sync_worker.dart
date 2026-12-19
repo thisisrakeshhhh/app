@@ -91,10 +91,19 @@ class SyncWorker extends ChangeNotifier {
   int _lastServerSequence = 0;
   int get lastServerSequence => _lastServerSequence;
 
-  /// Starts periodic sync runner (default every 15 seconds).
-  void startPeriodicRunner({Duration interval = const Duration(seconds: 15)}) {
+  /// Starts real-time periodic push + pull sync runner (default every 5 seconds).
+  void startPeriodicRunner({Duration interval = const Duration(seconds: 5)}) {
     _periodicTimer?.cancel();
-    _periodicTimer = Timer.periodic(interval, (_) => processPendingOutbox());
+    _periodicTimer = Timer.periodic(interval, (_) => syncNow());
+  }
+
+  /// Immediately pushes pending local changes and pulls fresh server updates.
+  Future<void> syncNow() async {
+    await processPendingOutbox();
+    final orgId = authService?.activeOrganization?.id;
+    if (orgId != null && orgId.isNotEmpty) {
+      await processPullDelta(organizationId: orgId);
+    }
   }
 
   /// Stops periodic sync runner.

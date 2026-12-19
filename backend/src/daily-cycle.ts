@@ -1,5 +1,5 @@
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
-import { normalizeRole, resolveRetailerIdForUser } from './security';
+import { canPerform, canPerformWithTenantPolicy, normalizeRole, resolveRetailerIdForUser } from './security';
 
 export type Actor = { sub: string; company_id: string; role: string; sid: string; name: string };
 export type CycleEnv = { Bindings: { DB: D1Database }; Variables: { user: Actor } };
@@ -58,7 +58,7 @@ async function collection(c: Ctx, id: string) {
  const row = await c.env.DB.prepare('SELECT * FROM collections WHERE id = ? AND company_id = ?').bind(id, u.company_id).first<Row>();
  return row && await retailerAllowed(c.env.DB, u, row.retailer_id) ? row : null;
 }
-async function allocations(c: Ctx, retailerId: string, amount: number, input: unknown): Promise<{ items: Array<{ invoiceId: string; amountPaise: number }>; error?: string }> {
+async function allocations(c: Ctx, retailerId: string, amount: number, input: unknown): Promise<{ items: Array<{ invoiceId: string; amountPaise: number }>; error?: string; status?: 400 | 403 | 404 | 409 }> {
  if (input === undefined || input === null) {
   const rows = await c.env.DB.prepare('SELECT id,total_amount_paise-paid_paise-credited_paise AS due FROM invoices WHERE company_id=? AND retailer_id=? AND total_amount_paise>paid_paise+credited_paise ORDER BY created_at,id').bind(c.get('user').company_id, retailerId).all<{ id: string; due: number }>();
   let left = amount;
@@ -68,6 +68,8 @@ async function allocations(c: Ctx, retailerId: string, amount: number, input: un
  const seen = new Set(); let sum = 0;
  for (const a of input) {
   if (!a || typeof a.invoiceId !== 'string' || seen.has(a.invoiceId) || !money(a.amountPaise)) return { items: [], error: 'Invalid or duplicate allocation' };
+  const inv = await c.env.DB.prepare('SELECT id FROM invoices WHERE id=? AND company_id=? AND retailer_id=?').bind(a.invoiceId, c.get('user').company_id, retailerId).first();
+  if (!inv) return { items: [], error: 'Invoice not found for retailer in organization', status: 404 };
   seen.add(a.invoiceId); sum += a.amountPaise;
  }
  return sum <= amount ? { items: input } : { items: [], error: 'Allocations exceed payment amount' };
@@ -75,10 +77,10 @@ async function allocations(c: Ctx, retailerId: string, amount: number, input: un
 function settlement(c: Ctx, row: Row, items: Array<{ invoiceId: string; amountPaise: number }>, status: string, reason: string): D1PreparedStatement[] {
  const u = c.get('user'); const db = c.env.DB;
  const allocated = items.reduce((s, a) => s + a.amountPaise, 0);
- const statements = [db.prepare('UPDATE collections SET status=?,unapplied_paise=?,reviewed_by=?,review_reason=?,updated_at=? WHERE id=?').bind(status, row.amount_paise - allocated, u.sub, reason, Date.now(), row.id)];
+ const statements = [db.prepare('UPDATE collections SET status=?,unapplied_paise=?,reviewed_by=?,review_reason=?,updated_at=? WHERE id=? AND company_id=?').bind(status, row.amount_paise - allocated, u.sub, reason, Date.now(), row.id, u.company_id)];
  for (const a of items) {
   statements.push(db.prepare('INSERT INTO collection_allocations VALUES (?,?,?)').bind(row.id, a.invoiceId, a.amountPaise));
-  statements.push(db.prepare("UPDATE invoices SET paid_paise=paid_paise+?,status=CASE WHEN paid_paise+?+credited_paise=total_amount_paise THEN 'PAID' ELSE 'PARTIAL' END WHERE id=?").bind(a.amountPaise, a.amountPaise, a.invoiceId));
+  statements.push(db.prepare("UPDATE invoices SET paid_paise=paid_paise+?,status=CASE WHEN paid_paise+?+credited_paise=total_amount_paise THEN 'PAID' ELSE 'PARTIAL' END WHERE id=? AND company_id=? AND retailer_id=?").bind(a.amountPaise, a.amountPaise, a.invoiceId, u.company_id, row.retailer_id));
  }
  statements.push(db.prepare('UPDATE retailers SET outstanding_amount_paise=outstanding_amount_paise-? WHERE id=? AND company_id=?').bind(row.amount_paise, row.retailer_id, u.company_id));
  statements.push(db.prepare(`INSERT INTO payment_ledger (id,collection_id,company_id,retailer_id,entry_type,amount_paise,balance_after_paise,payment_method,collected_by,created_at,idempotency_key)
@@ -101,6 +103,8 @@ export function dailyCycle(auth: MiddlewareHandler<CycleEnv>) {
  });
  app.post('/collections', async c => {
   const u = c.get('user'); const b = await c.req.json<Row>();
+  const normRole = normalizeRole(u.role);
+  if (normRole === 'RETAILER' || (!canPerform(normRole, 'finance:collect') && normRole !== 'ADMIN')) return bad(c, 'Forbidden: authorized staff role required to record collections', 403);
   b.retailerId = b.retailerId || b.retailer_id;
   b.amountPaise = b.amountPaise ?? b.amount_paise;
   b.paymentMethod = b.paymentMethod || b.payment_method;
@@ -109,14 +113,14 @@ export function dailyCycle(auth: MiddlewareHandler<CycleEnv>) {
   const prior = await replay(c, 'COLLECT', b); if (prior) return prior;
   if (!money(b.amountPaise) || !['CASH','UPI','CHEQUE','BANK'].includes(b.paymentMethod)) return bad(c, 'Invalid payment amount or method');
   if (b.paymentMethod !== 'CASH' && (typeof b.reference !== 'string' || !b.reference.trim())) return bad(c, 'Payment reference required; verification is separate');
-  const alloc = await allocations(c, b.retailerId, b.amountPaise, b.allocations); if (alloc.error) return bad(c, alloc.error);
+  const alloc = await allocations(c, b.retailerId, b.amountPaise, b.allocations); if (alloc.error) return bad(c, alloc.error, alloc.status || 400);
   const id = `col_${crypto.randomUUID()}`;
   const receiptId = b.receiptId || b.receipt_id || `REC-${crypto.randomUUID()}`;
   const row = { id, amount_paise: b.amountPaise, retailer_id: b.retailerId, payment_method: b.paymentMethod, collected_by: u.sub };
   const statements = [c.env.DB.prepare(`INSERT INTO collections (id,company_id,retailer_id,collected_by,amount_paise,payment_method,receipt_id,notes,idempotency_key,created_at,status,reference,unapplied_paise,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,'ENTERED',?,?,?)`).bind(id,u.company_id,b.retailerId,u.sub,b.amountPaise,b.paymentMethod,receiptId,b.notes || null,b.idempotencyKey,Date.now(),b.reference || null,b.amountPaise,Date.now()), audit(c, 'COLLECTION_ENTERED', id, { method: b.paymentMethod, amount: b.amountPaise })];
   if (b.paymentMethod === 'CASH') statements.push(...settlement(c,row,alloc.items,'SETTLED','Cash received by authorized employee'));
   // Pending non-cash allocations are selected by the owner at clearance; no invoice is prematurely changed.
-  const current = await c.env.DB.prepare('SELECT outstanding_amount_paise FROM retailers WHERE id=?').bind(b.retailerId).first<Row>();
+  const current = await c.env.DB.prepare('SELECT outstanding_amount_paise FROM retailers WHERE id=? AND company_id=?').bind(b.retailerId, u.company_id).first<Row>();
   return commit(c,'COLLECT',b,statements,{success:true,collectionId:id,receiptId,status:b.paymentMethod === 'CASH' ? 'SETTLED' : 'ENTERED',unappliedPaise:b.paymentMethod === 'CASH' ? b.amountPaise-alloc.items.reduce((s,a)=>s+a.amountPaise,0) : b.amountPaise,balanceAfterPaise:current!.outstanding_amount_paise-(b.paymentMethod === 'CASH' ? b.amountPaise : 0)});
  });
  app.get('/collections', async c => {
@@ -136,6 +140,8 @@ export function dailyCycle(auth: MiddlewareHandler<CycleEnv>) {
   if (!['VERIFY','CLEAR','REJECT','REVERSE'].includes(b.action) || !b.reason?.trim()) return bad(c,'Action and reason required');
   const statements: D1PreparedStatement[] = []; let status: string;
   if (b.action === 'REVERSE') {
+   const revPerm = await canPerformWithTenantPolicy(c.env.DB, u.company_id, u.role, 'finance:reverse');
+   if (!revPerm.allowed) return bad(c, revPerm.reason || 'Forbidden: reversal permission revoked', 403);
    if (!['SETTLED','VERIFIED','CLEARED','LEGACY_REVIEW'].includes(row.status)) return bad(c,'Only settled payments can be reversed',409);
    // Cash already transferred must be physically returned before reversal; otherwise custody would be fabricated.
    if (row.payment_method === 'CASH') {
@@ -144,17 +150,17 @@ export function dailyCycle(auth: MiddlewareHandler<CycleEnv>) {
     if (open || held.cashHeldPaise < row.amount_paise) return bad(c,'Resolve pending handover or return cash custody before reversing',409);
    }
    status='REVERSED';
-   statements.push(c.env.DB.prepare("UPDATE collections SET status='REVERSED',reviewed_by=?,review_reason=?,updated_at=? WHERE id=?").bind(u.sub,b.reason,Date.now(),row.id));
+   statements.push(c.env.DB.prepare("UPDATE collections SET status='REVERSED',reviewed_by=?,review_reason=?,updated_at=? WHERE id=? AND company_id=?").bind(u.sub,b.reason,Date.now(),row.id,u.company_id));
    statements.push(c.env.DB.prepare('UPDATE retailers SET outstanding_amount_paise=outstanding_amount_paise+? WHERE id=? AND company_id=?').bind(row.amount_paise,row.retailer_id,u.company_id));
-   statements.push(c.env.DB.prepare(`UPDATE invoices SET paid_paise=paid_paise-(SELECT amount_paise FROM collection_allocations WHERE collection_id=? AND invoice_id=invoices.id),status='ISSUED' WHERE id IN (SELECT invoice_id FROM collection_allocations WHERE collection_id=?)`).bind(row.id,row.id));
+   statements.push(c.env.DB.prepare(`UPDATE invoices SET paid_paise=paid_paise-(SELECT amount_paise FROM collection_allocations WHERE collection_id=? AND invoice_id=invoices.id),status='ISSUED' WHERE company_id=? AND id IN (SELECT invoice_id FROM collection_allocations WHERE collection_id=?)`).bind(row.id,u.company_id,row.id));
    statements.push(c.env.DB.prepare(`INSERT INTO payment_ledger(id,collection_id,company_id,retailer_id,entry_type,amount_paise,balance_after_paise,payment_method,collected_by,created_at,idempotency_key) SELECT ?,?,?,?,?,?,outstanding_amount_paise,?,?,?,? FROM retailers WHERE id=? AND company_id=?`).bind(crypto.randomUUID(),row.id,u.company_id,row.retailer_id,`${row.payment_method}_REVERSAL`,row.amount_paise,row.payment_method,row.collected_by,Date.now(),`reverse_${row.id}`,row.retailer_id,u.company_id));
   } else {
    if (row.status !== 'ENTERED') return bad(c,'Payment is no longer pending verification',409);
    if (b.action === 'REJECT') {
-    status='REJECTED'; statements.push(c.env.DB.prepare("UPDATE collections SET status='REJECTED',reviewed_by=?,review_reason=?,updated_at=? WHERE id=?").bind(u.sub,b.reason,Date.now(),row.id));
+    status='REJECTED'; statements.push(c.env.DB.prepare("UPDATE collections SET status='REJECTED',reviewed_by=?,review_reason=?,updated_at=? WHERE id=? AND company_id=?").bind(u.sub,b.reason,Date.now(),row.id,u.company_id));
    } else {
     if ((row.payment_method === 'CHEQUE') !== (b.action === 'CLEAR')) return bad(c,'Cheques require clearance; bank/UPI require verification');
-    const alloc = await allocations(c,row.retailer_id,row.amount_paise,b.allocations); if (alloc.error) return bad(c,alloc.error);
+    const alloc = await allocations(c,row.retailer_id,row.amount_paise,b.allocations); if (alloc.error) return bad(c,alloc.error,alloc.status || 400);
     status=b.action==='CLEAR'?'CLEARED':'VERIFIED'; statements.push(...settlement(c,row,alloc.items,status,b.reason));
    }
   }

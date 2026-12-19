@@ -1,4 +1,5 @@
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
+import { normalizeRole, canPerformWithTenantPolicy } from './security';
 
 // Types reused from daily-cycle conventions
 export type Actor = { sub: string; company_id: string; role: string; sid: string; name: string };
@@ -8,7 +9,7 @@ type Ctx = Context<BatchEnv>;
 const bad = (c: Ctx, error: string, status: 400 | 403 | 404 | 409 = 400) =>
   c.json({ error }, status);
 
-const warehouseRoles = ['WAREHOUSE_MANAGER', 'OWNER'];
+const warehouseRoles = ['WAREHOUSE', 'WAREHOUSE_MANAGER', 'OWNER'];
 
 // Audit helper
 const audit = (c: Ctx, action: string, id: string, details: unknown) =>
@@ -33,8 +34,9 @@ export function batchRouter(authMiddleware: MiddlewareHandler<BatchEnv>) {
   // ──────────────────────────────────────────────────────────────
   router.post('/', async (c) => {
     const user = c.get('user');
-    if (!warehouseRoles.includes(user.role))
-      return bad(c, 'Permission denied: warehouse role required', 403);
+    const permCheck = await canPerformWithTenantPolicy(c.env.DB, user.company_id, user.role, 'inventory:inward');
+    if (!permCheck.allowed)
+      return bad(c, permCheck.reason || 'Permission denied: warehouse role required', 403);
 
     const body = await c.req.json<{
       productId: string;
@@ -114,7 +116,7 @@ export function batchRouter(authMiddleware: MiddlewareHandler<BatchEnv>) {
   // ──────────────────────────────────────────────────────────────
   router.get('/', async (c) => {
     const user = c.get('user');
-    if (!warehouseRoles.includes(user.role))
+    if (!warehouseRoles.includes(normalizeRole(user.role)))
       return bad(c, 'Permission denied: warehouse role required', 403);
 
     const productId = c.req.query('productId');
@@ -200,7 +202,7 @@ export function batchRouter(authMiddleware: MiddlewareHandler<BatchEnv>) {
   // ──────────────────────────────────────────────────────────────
   router.patch('/:id', async (c) => {
     const user = c.get('user');
-    if (!warehouseRoles.includes(user.role))
+    if (!warehouseRoles.includes(normalizeRole(user.role)))
       return bad(c, 'Permission denied: warehouse role required', 403);
 
     const batchId = c.req.param('id');

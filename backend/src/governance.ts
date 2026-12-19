@@ -1,5 +1,5 @@
 import { Hono, type MiddlewareHandler } from 'hono';
-import { requestIp, normalizeRole } from './security';
+import { requestIp, normalizeRole, canPerformWithTenantPolicy } from './security';
 import bcrypt from 'bcryptjs';
 
 type GovEnv = {
@@ -52,7 +52,7 @@ export function governanceRouter(auth: MiddlewareHandler<GovEnv>) {
   // ── 1. Company Onboarding Wizard (Multi-entity atomic setup) ─────────────
   router.post('/onboarding/wizard-setup', auth, async (c) => {
     const user = c.get('user');
-    if (!user || user.role !== 'OWNER') {
+    if (!user || normalizeRole(user.role) !== 'OWNER') {
       return c.json({ error: 'Permission denied: Only business Owner can run onboarding wizard' }, 403);
     }
 
@@ -75,9 +75,18 @@ export function governanceRouter(auth: MiddlewareHandler<GovEnv>) {
       for (const beat of beats) {
         if (!beat.name) continue;
         const beatId = beat.id || `beat_${crypto.randomUUID().replace(/-/g, '').slice(0, 8)}`;
+        if (beat.id) {
+          const foreign = await db.prepare('SELECT company_id FROM beats WHERE id = ?').bind(beatId).first<{ company_id: string }>();
+          if (foreign && foreign.company_id !== user.company_id) {
+            return c.json({ error: 'Forbidden: beat ID belongs to another organization' }, 403);
+          }
+        }
         statements.push(
           db.prepare(
-            'INSERT OR REPLACE INTO beats (id, company_id, name, description, is_active, created_at) VALUES (?, ?, ?, ?, 1, ?)'
+            `INSERT INTO beats (id, company_id, name, description, is_active, created_at)
+             VALUES (?, ?, ?, ?, 1, ?)
+             ON CONFLICT(id) DO UPDATE SET name = excluded.name, description = excluded.description, is_active = 1
+             WHERE beats.company_id = excluded.company_id`
           ).bind(beatId, user.company_id, beat.name.trim(), beat.area || beat.description || null, now)
         );
       }
@@ -88,13 +97,18 @@ export function governanceRouter(auth: MiddlewareHandler<GovEnv>) {
       for (const emp of employees) {
         if (!emp.username || !emp.fullName || !emp.role) continue;
         const empId = `user_${crypto.randomUUID().replace(/-/g, '').slice(0, 8)}`;
+        const normEmpRole = normalizeRole(emp.role);
         const salt = bcrypt.genSaltSync(10);
-        const passHash = bcrypt.hashSync(emp.password || 'RouteFlow@2026!', salt);
+        const passHash = bcrypt.hashSync(emp.password || crypto.randomUUID(), salt);
         statements.push(
           db.prepare(
             `INSERT OR IGNORE INTO users (id, company_id, username, password_hash, full_name, role, is_active, status, phone_number, created_at)
              VALUES (?, ?, ?, ?, ?, ?, 1, 'ACTIVE', ?, ?)`
-          ).bind(empId, user.company_id, emp.username.trim().toLowerCase(), passHash, emp.fullName.trim(), emp.role, emp.phone || null, now)
+          ).bind(empId, user.company_id, emp.username.trim().toLowerCase(), passHash, emp.fullName.trim(), normEmpRole, emp.phone || null, now),
+          db.prepare(
+            `INSERT OR IGNORE INTO organization_memberships (id, organization_id, user_id, role, is_active, membership_version, created_at)
+             VALUES (?, ?, ?, ?, 1, 1, ?)`
+          ).bind(`mem_${empId}`, user.company_id, empId, normEmpRole, now)
         );
       }
     }
@@ -104,11 +118,19 @@ export function governanceRouter(auth: MiddlewareHandler<GovEnv>) {
       for (const prod of products) {
         if (!prod.name || !prod.pricePaise) continue;
         const prodId = prod.id || `prod_${crypto.randomUUID().replace(/-/g, '').slice(0, 8)}`;
+        if (prod.id) {
+          const foreign = await db.prepare('SELECT company_id FROM products WHERE id = ?').bind(prodId).first<{ company_id: string }>();
+          if (foreign && foreign.company_id !== user.company_id) {
+            return c.json({ error: 'Forbidden: product ID belongs to another organization' }, 403);
+          }
+        }
         const openingStock = parseInt(prod.openingStock || 0, 10);
         statements.push(
           db.prepare(
-            `INSERT OR REPLACE INTO products (id, company_id, name, sku, price_paise, stock_quantity, unit, category, is_active, tracks_expiry)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`
+            `INSERT INTO products (id, company_id, name, sku, price_paise, stock_quantity, unit, category, is_active, tracks_expiry)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+             ON CONFLICT(id) DO UPDATE SET name = excluded.name, sku = excluded.sku, price_paise = excluded.price_paise, unit = excluded.unit, category = excluded.category, is_active = 1
+             WHERE products.company_id = excluded.company_id`
           ).bind(
             prodId,
             user.company_id,
@@ -129,11 +151,19 @@ export function governanceRouter(auth: MiddlewareHandler<GovEnv>) {
       for (const ret of retailers) {
         if (!ret.name) continue;
         const retId = ret.id || `ret_${crypto.randomUUID().replace(/-/g, '').slice(0, 8)}`;
+        if (ret.id) {
+          const foreign = await db.prepare('SELECT company_id FROM retailers WHERE id = ?').bind(retId).first<{ company_id: string }>();
+          if (foreign && foreign.company_id !== user.company_id) {
+            return c.json({ error: 'Forbidden: retailer ID belongs to another organization' }, 403);
+          }
+        }
         const openingBalance = Math.round(ret.openingBalancePaise || 0);
         statements.push(
           db.prepare(
-            `INSERT OR REPLACE INTO retailers (id, company_id, name, contact_number, address, beat_id, credit_limit_paise, outstanding_amount_paise, is_active)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`
+            `INSERT INTO retailers (id, company_id, name, contact_number, address, beat_id, credit_limit_paise, outstanding_amount_paise, is_active)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+             ON CONFLICT(id) DO UPDATE SET name = excluded.name, contact_number = excluded.contact_number, address = excluded.address, beat_id = excluded.beat_id, credit_limit_paise = excluded.credit_limit_paise, is_active = 1
+             WHERE retailers.company_id = excluded.company_id`
           ).bind(
             retId,
             user.company_id,
@@ -184,6 +214,9 @@ export function governanceRouter(auth: MiddlewareHandler<GovEnv>) {
   router.get('/permissions', auth, async (c) => {
     const user = c.get('user');
     if (!user) return c.json({ error: 'Auth required' }, 401);
+    if (!['OWNER', 'ADMIN', 'SALES_MANAGER'].includes(normalizeRole(user.role))) {
+      return c.json({ error: 'Permission denied' }, 403);
+    }
 
     const db = c.env.DB as D1Database;
     const { results } = await db.prepare(
@@ -492,6 +525,9 @@ export function governanceRouter(auth: MiddlewareHandler<GovEnv>) {
   router.get('/suppliers', auth, async (c) => {
     const user = c.get('user');
     if (!user) return c.json({ error: 'Auth required' }, 401);
+    if (!['OWNER', 'ADMIN', 'WAREHOUSE', 'ACCOUNTANT'].includes(normalizeRole(user.role))) {
+      return c.json({ error: 'Permission denied' }, 403);
+    }
 
     const db = c.env.DB as D1Database;
     const { results } = await db.prepare(
@@ -503,7 +539,7 @@ export function governanceRouter(auth: MiddlewareHandler<GovEnv>) {
 
   router.post('/suppliers', auth, async (c) => {
     const user = c.get('user');
-    if (!user || !['OWNER', 'ADMIN', 'WAREHOUSE_MANAGER'].includes(normalizeRole(user.role))) {
+    if (!user || !['OWNER', 'ADMIN', 'WAREHOUSE'].includes(normalizeRole(user.role))) {
       return c.json({ error: 'Permission denied' }, 403);
     }
 
@@ -531,6 +567,9 @@ export function governanceRouter(auth: MiddlewareHandler<GovEnv>) {
   router.get('/grn', auth, async (c) => {
     const user = c.get('user');
     if (!user) return c.json({ error: 'Auth required' }, 401);
+    if (!['OWNER', 'ADMIN', 'WAREHOUSE', 'ACCOUNTANT'].includes(normalizeRole(user.role))) {
+      return c.json({ error: 'Permission denied' }, 403);
+    }
 
     const db = c.env.DB as D1Database;
     const { results } = await db.prepare(
@@ -548,8 +587,10 @@ export function governanceRouter(auth: MiddlewareHandler<GovEnv>) {
 
   router.post('/grn', auth, async (c) => {
     const user = c.get('user');
-    if (!user || !['OWNER', 'WAREHOUSE_MANAGER'].includes(normalizeRole(user.role))) {
-      return c.json({ error: 'Permission denied: Warehouse Manager or Owner role required' }, 403);
+    if (!user) return c.json({ error: 'Auth required' }, 401);
+    const permCheck = await canPerformWithTenantPolicy(c.env.DB as D1Database, user.company_id, user.role, 'inventory:inward');
+    if (!permCheck.allowed) {
+      return c.json({ error: permCheck.reason || 'Permission denied: Warehouse Manager or Owner role required' }, 403);
     }
 
     const body = await c.req.json().catch(() => ({}));
@@ -561,6 +602,11 @@ export function governanceRouter(auth: MiddlewareHandler<GovEnv>) {
     }
 
     const db = c.env.DB as D1Database;
+    const supplier = await db.prepare('SELECT id FROM suppliers WHERE id = ? AND company_id = ?')
+      .bind(supplierId, user.company_id).first();
+    if (!supplier) {
+      return c.json({ error: 'Supplier not found in organization' }, 404);
+    }
     const grnId = `grn_${crypto.randomUUID().replace(/-/g, '').slice(0, 10)}`;
     const now = Date.now();
 
@@ -571,6 +617,12 @@ export function governanceRouter(auth: MiddlewareHandler<GovEnv>) {
       const qty = parseInt(item.quantityReceived || 0, 10);
       const unitCost = Math.round(item.unitCostPaise || 0);
       if (!item.productId || qty <= 0) continue;
+
+      const prod = await db.prepare('SELECT id FROM products WHERE id = ? AND company_id = ?')
+        .bind(item.productId, user.company_id).first();
+      if (!prod) {
+        return c.json({ error: `Product ${item.productId} not found in organization` }, 404);
+      }
 
       totalAmountPaise += qty * unitCost;
       const itemId = `grni_${crypto.randomUUID().replace(/-/g, '').slice(0, 10)}`;

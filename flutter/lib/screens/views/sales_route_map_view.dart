@@ -519,7 +519,7 @@ class _SalesRouteMapViewState extends State<SalesRouteMapView> {
                         position: const LatLng(26.2485, 73.0180),
                         icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange),
                         infoWindow: const InfoWindow(
-                          title: 'Central FMCG Godown & Depot',
+                          title: 'Central Warehouse & Depot',
                           snippet: 'Basni Phase II • Main Dispatch Yard',
                         ),
                         zIndexInt: 80,

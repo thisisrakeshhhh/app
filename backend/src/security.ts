@@ -56,7 +56,7 @@ export function canPerform(role: string, action: string): boolean {
       'catalog:read',
       'order:read',
       'retailer:read', 'retailer:credit_override',
-      'finance:read', 'finance:collect', 'finance:settle', 'finance:handover_ack',
+      'finance:read', 'finance:collect', 'finance:settle', 'finance:reverse', 'finance:handover_ack',
       'collections:review',
       'analytics:read'
     ],
@@ -92,7 +92,59 @@ export function canPerform(role: string, action: string): boolean {
   return userPerms.includes('*') || userPerms.includes(action);
 }
 
-/** Route middleware helper to enforce fine-grained capability using authenticated context user */
+function rolePermissionKeys(role: string): string[] {
+  const norm = normalizeRole(role);
+  if (norm === 'WAREHOUSE') return ['WAREHOUSE', 'WAREHOUSE_MANAGER'];
+  if (norm === 'SALES') return ['SALES', 'SALESPERSON'];
+  if (norm === 'DELIVERY') return ['DELIVERY', 'DELIVERY_EXECUTIVE'];
+  return [norm];
+}
+
+/**
+ * Unified authorization evaluator enforcing both the static platform permission ceiling
+ * and tenant-specific role_permissions restrictions.
+ */
+export async function canPerformWithTenantPolicy(
+  db: D1Database,
+  companyId: string,
+  role: string,
+  action: string
+): Promise<{ allowed: boolean; reason?: string }> {
+  if (!role || !canPerform(role, action)) {
+    return { allowed: false, reason: `Forbidden: role '${role || 'UNKNOWN'}' lacks permission '${action}'` };
+  }
+  const normalized = normalizeRole(role);
+  if (normalized === 'OWNER') {
+    return { allowed: true };
+  }
+  const keys = rolePermissionKeys(role);
+  const placeholders = keys.map(() => '?').join(', ');
+  const override = await db.prepare(
+    `SELECT can_approve_orders, can_edit_stock, can_reverse_payment
+     FROM role_permissions
+     WHERE company_id = ? AND role IN (${placeholders})
+     ORDER BY CASE WHEN role = ? THEN 0 ELSE 1 END
+     LIMIT 1`
+  ).bind(companyId, ...keys, normalized).first<{ can_approve_orders: number; can_edit_stock: number; can_reverse_payment: number }>().catch(() => null);
+
+  if (override) {
+    if (action === 'order:approve' && override.can_approve_orders === 0) {
+      return { allowed: false, reason: `Forbidden: tenant policy revoked '${action}' for '${normalized}'` };
+    }
+    if ((action === 'inventory:adjust' || action === 'inventory:inward') && override.can_edit_stock === 0) {
+      return { allowed: false, reason: `Forbidden: tenant policy revoked '${action}' for '${normalized}'` };
+    }
+    if (action === 'finance:reverse' && override.can_reverse_payment === 0) {
+      return { allowed: false, reason: `Forbidden: tenant policy revoked '${action}' for '${normalized}'` };
+    }
+  }
+  return { allowed: true };
+}
+
+/**
+ * Enforces fine-grained capability using authenticated context user,
+ * applying tenant-level role_permissions restrictions (never escalating above platform ceiling).
+ */
 export function requirePermission(action: string) {
   return async (c: Context<any>, next: () => Promise<void>) => {
     const user = c.get('user');
@@ -100,50 +152,43 @@ export function requirePermission(action: string) {
     if (!userRole || !canPerform(userRole, action)) {
       return c.json({ error: `Forbidden: role '${userRole || 'UNKNOWN'}' lacks permission '${action}'` }, 403);
     }
+    if (user?.company_id && c.env?.DB) {
+      const check = await canPerformWithTenantPolicy(c.env.DB as D1Database, user.company_id, userRole, action);
+      if (!check.allowed) {
+        return c.json({ error: check.reason || `Forbidden: '${action}'` }, 403);
+      }
+    }
     await next();
   };
 }
 
 /**
- * Validates that the requested organization is authorized for the given user,
- * checking organization_memberships with a backward-compatible fallback to users.company_id.
+ * Validates that the requested organization is authorized for the given user
+ * strictly via active organization_memberships and active organizations.
  */
 export async function verifyTenantMembership(
   db: D1Database,
   userId: string,
   targetOrganizationId: string
-): Promise<{ isMember: boolean; role: string | null }> {
-  // 1. Check organization_memberships table
-  try {
-    const membership = await db.prepare(
-      'SELECT role, is_active FROM organization_memberships WHERE organization_id = ? AND user_id = ?'
-    )
-      .bind(targetOrganizationId, userId)
-      .first<{ role: string; is_active: number }>();
-
-    if (membership) {
-      if (membership.is_active === 1) {
-        return { isMember: true, role: membership.role };
-      }
-      // Explicit membership exists but is deactivated: DENY immediately, do not fall back
-      return { isMember: false, role: null };
-    }
-  } catch {
-    // If table does not yet exist or migration is pending, proceed to legacy check
-  }
-
-  // 2. Legacy fallback to users.company_id
-  const user = await db.prepare(
-    'SELECT company_id, role, is_active FROM users WHERE id = ?'
+): Promise<{ isMember: boolean; role: string | null; membershipVersion: number }> {
+  const membership = await db.prepare(
+    `SELECT om.role, om.is_active, COALESCE(om.membership_version, 1) AS membership_version, o.is_active AS org_is_active
+     FROM organization_memberships om
+     JOIN organizations o ON o.id = om.organization_id
+     WHERE om.organization_id = ? AND om.user_id = ?`
   )
-    .bind(userId)
-    .first<{ company_id: string; role: string; is_active: number }>();
+    .bind(targetOrganizationId, userId)
+    .first<{ role: string; is_active: number; membership_version: number; org_is_active: number }>();
 
-  if (user && user.is_active === 1 && user.company_id === targetOrganizationId) {
-    return { isMember: true, role: user.role };
+  if (!membership || membership.is_active !== 1 || membership.org_is_active !== 1) {
+    return { isMember: false, role: null, membershipVersion: 0 };
   }
 
-  return { isMember: false, role: null };
+  return {
+    isMember: true,
+    role: membership.role,
+    membershipVersion: membership.membership_version ?? 1
+  };
 }
 
 /**

@@ -245,6 +245,9 @@ router.get('/:id', async (c) => {
 
   const isPlanner = canPerform(user.role, 'route:plan');
   if (!isPlanner) {
+    if (!canPerform(user.role, 'route:read')) {
+      return c.json({ error: 'Permission denied: route:read required' }, 403);
+    }
     // Salesperson can ONLY view their own published routes
     if (route.salesperson_id !== user.sub || route.status !== 'PUBLISHED') {
       return c.json({ error: 'Permission denied: cannot access another user or draft route' }, 403);

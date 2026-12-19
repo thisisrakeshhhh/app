@@ -300,7 +300,7 @@ class AuthService extends ChangeNotifier {
         organizations: [
           OrganizationMembership(
             id: 'comp_jodhpur',
-            name: 'Jodhpur FMCG Depot',
+            name: 'Jodhpur Central Depot',
             role: newRole,
             isActive: true,
           ),
@@ -384,12 +384,16 @@ class AuthService extends ChangeNotifier {
       await secureStorage.clearAll();
     } catch (_) {}
 
-    // 4. Best-effort remote revocation (failure must not leave user locally authenticated)
-    if (currentToken != null && currentToken.isNotEmpty) {
+    // 4. Best-effort remote revocation with short timeout (never block local logout)
+    if (currentToken != null &&
+        currentToken.isNotEmpty &&
+        !currentToken.contains('debug_demo_signature')) {
       try {
-        await repository.logout(accessToken: currentToken);
+        await repository
+            .logout(accessToken: currentToken)
+            .timeout(const Duration(seconds: 2));
       } catch (_) {
-        // Discard remote network error; local logout has already succeeded
+        // Discard remote network/timeout error; local logout has already succeeded
       }
     }
 

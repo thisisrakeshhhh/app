@@ -767,7 +767,7 @@ class _SalesViewState extends State<SalesView> {
                                 if (mounted) {
                                   setState(() {});
                                   ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text('[LOCAL OUTBOX] Order ${o.orderNumber} booked on Kirana Khata')),
+                                    SnackBar(content: Text('Order ${o.orderNumber} booked on Khata!')),
                                   );
                                 }
                               } catch (e) {
@@ -812,7 +812,7 @@ class _SalesViewState extends State<SalesView> {
                                 if (mounted) {
                                   setState(() {});
                                   ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text('[LOCAL OUTBOX] Order ${o.orderNumber} booked for COD')),
+                                    SnackBar(content: Text('Order ${o.orderNumber} booked (Cash on Delivery)!')),
                                   );
                                 }
                               } catch (e) {

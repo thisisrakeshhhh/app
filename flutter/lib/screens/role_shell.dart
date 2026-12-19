@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../domain/auth/auth_models.dart';
 import '../domain/auth/role_routing.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
@@ -12,6 +13,8 @@ import 'dashboards/role_blocked_view.dart';
 import 'dashboards/sales_dashboard.dart';
 import 'dashboards/warehouse_dashboard.dart';
 import 'organization_select_view.dart';
+import '../features/sales/screens/sales_earn_view.dart';
+import '../features/sales/screens/sales_more_view.dart';
 import '../features/sales/screens/sales_shell.dart';
 import '../features/sales/widgets/sales_language_picker.dart';
 import '../l10n/app_strings.dart';
@@ -139,7 +142,7 @@ class _RoleShellState extends State<RoleShell> {
                           style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AirbnbTheme.dark),
                         ),
                         Text(
-                          'Estimated FMCG Ledger & Tax Invoices (Illustrative Only)',
+                          'Provisional Ledger & Tax Invoices',
                           style: TextStyle(fontSize: 11, color: AirbnbTheme.grey),
                         ),
                       ],
@@ -639,7 +642,17 @@ class _RoleShellState extends State<RoleShell> {
 
   @override
   Widget build(BuildContext context) {
-    final roleStr = widget.authService?.session?.activeRole;
+    final authService = widget.authService;
+    if (authService != null &&
+        (authService.state.status == AuthStatus.loggingOut ||
+            !authService.isAuthenticated)) {
+      return const Scaffold(
+        backgroundColor: Colors.white,
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    final roleStr = authService?.session?.activeRole;
     final canonicalRole = CanonicalRole.fromString(roleStr);
 
     // 1. FAIL-CLOSED BARRIER FOR UNKNOWN OR UNSUPPORTED ROLES
@@ -672,12 +685,14 @@ class _RoleShellState extends State<RoleShell> {
       },
       child: Scaffold(
         backgroundColor: const Color(0xFFF8FAFC),
+        drawer: _buildRoleDrawer(canonicalRole, roleColor, userName),
       appBar: AppBar(
-        titleSpacing: 12,
+        titleSpacing: 0,
         toolbarHeight: 56,
         elevation: 0,
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
+        iconTheme: const IconThemeData(color: Color(0xFF0F172A)),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
           child: Container(color: const Color(0xFFE2E8F0), height: 1),
@@ -685,28 +700,42 @@ class _RoleShellState extends State<RoleShell> {
         title: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: _showRoleSwitchSheet,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: AirbnbTheme.coral.withValues(alpha: 0.12),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ClipRRect(
                   borderRadius: BorderRadius.circular(8),
+                  child: Image.asset(
+                    'assets/images/van_logo.png',
+                    width: 28,
+                    height: 28,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: AirbnbTheme.coral.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(Icons.local_shipping_rounded, size: 18, color: AirbnbTheme.coral),
+                    ),
+                  ),
                 ),
-                child: const Icon(Icons.local_shipping_rounded, size: 18, color: AirbnbTheme.coral),
-              ),
-              const SizedBox(width: 8),
-              const Text(
-                'ROUTIDROW',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -0.4,
-                  color: Color(0xFF0F172A),
+                const SizedBox(width: 6),
+                const Text(
+                  'ROUTIDROW',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.4,
+                    color: Color(0xFF0F172A),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         actions: [
@@ -747,7 +776,7 @@ class _RoleShellState extends State<RoleShell> {
                 onTap: _showCloudflareInfo,
                 child: Container(
                   margin: const EdgeInsets.symmetric(vertical: 14),
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                   decoration: BoxDecoration(
                     color: bgColor,
                     borderRadius: BorderRadius.circular(8),
@@ -772,38 +801,45 @@ class _RoleShellState extends State<RoleShell> {
           const SalesLanguageSwitchAction(),
 
           // 3. Logout button
-          IconButton(
-            tooltip: 'Sign Out',
-            padding: const EdgeInsets.only(left: 2, right: 10),
-            constraints: const BoxConstraints(minWidth: 44, minHeight: 36),
-            icon: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-              decoration: BoxDecoration(
-                color: AirbnbTheme.coral.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AirbnbTheme.coral.withValues(alpha: 0.35)),
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.logout, size: 14, color: AirbnbTheme.coral),
-                  SizedBox(width: 4),
-                  Text('Exit', style: TextStyle(color: AirbnbTheme.coral, fontSize: 11, fontWeight: FontWeight.w800)),
-                ],
+          Padding(
+            padding: const EdgeInsets.only(left: 2, right: 8),
+            child: Center(
+              child: Tooltip(
+                message: 'Sign Out',
+                child: Material(
+                  color: AirbnbTheme.coral.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () async {
+                      if (widget.authService != null) {
+                        await widget.authService!.logout();
+                      }
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: AirbnbTheme.coral.withValues(alpha: 0.35)),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.logout, size: 15, color: AirbnbTheme.coral),
+                          SizedBox(width: 4),
+                          Text('Exit', style: TextStyle(color: AirbnbTheme.coral, fontSize: 11.5, fontWeight: FontWeight.w800)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
-            onPressed: () async {
-              if (widget.authService != null) {
-                await widget.authService!.logout();
-              }
-            },
           ),
         ],
       ),
       body: _buildCachedRoleBody(canonicalRole),
-      bottomNavigationBar: (canonicalRole == CanonicalRole.sales && isSalesV2)
-          ? null
-          : _buildRoleNavigationBar(canonicalRole, roleColor),
+      bottomNavigationBar: null,
     ),
   );
 }
@@ -1055,6 +1091,245 @@ class _RoleShellState extends State<RoleShell> {
       ),
     );
   }
+
+  Widget _buildRoleDrawer(CanonicalRole role, Color roleColor, String userName) {
+    final items = switch (role) {
+      CanonicalRole.sales => const [
+          _DrawerFeatureItem(0, 'Today & Route Map', 'See your beat & next shop', Icons.home_rounded),
+          _DrawerFeatureItem(1, 'New Order', 'Book order for a shop', Icons.add_shopping_cart_rounded),
+          _DrawerFeatureItem(2, 'My Shops', 'Check-in, call & shop list', Icons.storefront_rounded),
+          _DrawerFeatureItem(3, 'Products & Prices', 'See items, rates & stock', Icons.menu_book_rounded),
+          _DrawerFeatureItem(4, 'My Visits', 'Today\'s visited shops', Icons.timer_rounded),
+          _DrawerFeatureItem(5, 'Earn & Target', 'Today\'s sales & incentives', Icons.monetization_on_rounded),
+          _DrawerFeatureItem(6, 'More & History', 'Past orders & settings', Icons.more_horiz_rounded),
+          _DrawerFeatureItem(7, 'Add / Manage Routes', 'Create & edit routes directly', Icons.alt_route_rounded),
+        ],
+      CanonicalRole.warehouse => const [
+          _DrawerFeatureItem(0, 'Godown Home', 'Stock & pending work summary', Icons.home_rounded),
+          _DrawerFeatureItem(1, 'Godown Stock', 'Add, edit & restock items', Icons.inventory_2_rounded),
+          _DrawerFeatureItem(2, 'Pick & Pack', 'Pack approved orders', Icons.checklist_rounded),
+          _DrawerFeatureItem(3, 'Load Van (Handover)', 'Give boxes to driver', Icons.local_shipping_rounded),
+          _DrawerFeatureItem(4, 'Add / Manage Routes', 'Create & edit routes directly', Icons.alt_route_rounded),
+        ],
+      CanonicalRole.delivery => const [
+          _DrawerFeatureItem(0, 'Delivery Home', 'Van, cash & today\'s stops', Icons.home_rounded),
+          _DrawerFeatureItem(1, 'My Trips', 'Assigned delivery trips', Icons.route_rounded),
+          _DrawerFeatureItem(2, 'Delivery Stops', 'Deliver orders & check OTP', Icons.pin_drop_rounded),
+          _DrawerFeatureItem(3, 'Cash Collected', 'COD & UPI payments', Icons.payments_rounded),
+          _DrawerFeatureItem(4, 'Deposit Cash', 'Give cash at depot', Icons.account_balance_wallet_rounded),
+          _DrawerFeatureItem(5, 'Add / Manage Routes', 'Create & edit routes directly', Icons.alt_route_rounded),
+        ],
+      CanonicalRole.admin => const [
+          _DrawerFeatureItem(0, 'Home', 'Overview & live team map', Icons.home_rounded),
+          _DrawerFeatureItem(1, 'Manage Routes', 'Routes & staff beats', Icons.alt_route_rounded),
+          _DrawerFeatureItem(2, 'Orders & Bills', 'Approve & view invoices', Icons.receipt_long_rounded),
+          _DrawerFeatureItem(3, 'Products', 'Items & prices', Icons.inventory_rounded),
+          _DrawerFeatureItem(4, 'Shops', 'All retailers & Khata', Icons.store_rounded),
+          _DrawerFeatureItem(5, 'Staff & Roles', 'Change staff role & routes', Icons.badge_rounded),
+        ],
+      CanonicalRole.owner => const [
+          _DrawerFeatureItem(0, 'Home', 'Full business overview', Icons.home_rounded),
+          _DrawerFeatureItem(1, 'Manage Routes', 'Routes & staff beats', Icons.alt_route_rounded),
+          _DrawerFeatureItem(2, 'Orders & Bills', 'Approve orders & GST bills', Icons.receipt_long_rounded),
+          _DrawerFeatureItem(3, 'Offers & Schemes', 'Discounts & free items', Icons.local_offer_rounded),
+          _DrawerFeatureItem(4, 'Cash & Khata', 'Safe vault & shop dues', Icons.account_balance_wallet_rounded),
+          _DrawerFeatureItem(5, 'Shops', 'All retailers', Icons.store_rounded),
+          _DrawerFeatureItem(6, 'Staff & Roles', 'Change role & beats', Icons.badge_rounded),
+          _DrawerFeatureItem(7, 'Godown Stock', 'Inventory & expiry', Icons.inventory_2_rounded),
+          _DrawerFeatureItem(8, 'Reports & GST', 'Profit & GST summary', Icons.bar_chart_rounded),
+        ],
+    };
+
+    return Drawer(
+      backgroundColor: Colors.white,
+      child: SafeArea(
+        child: Column(
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+              decoration: BoxDecoration(
+                color: roleColor.withValues(alpha: 0.08),
+                border: Border(bottom: BorderSide(color: roleColor.withValues(alpha: 0.2))),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 20,
+                        backgroundColor: roleColor,
+                        child: Text(
+                          userName.isNotEmpty ? userName[0].toUpperCase() : 'R',
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              userName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                            ),
+                            const SizedBox(height: 2),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: roleColor,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                role.displayName,
+                                style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView.separated(
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
+                itemCount: items.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 2),
+                itemBuilder: (ctx, i) {
+                  final item = items[i];
+                  final isSelected = _currentTabIndex == item.tabIndex;
+                  return ListTile(
+                    dense: true,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    selected: isSelected,
+                    selectedTileColor: roleColor.withValues(alpha: 0.10),
+                    leading: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: isSelected ? roleColor : const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        item.icon,
+                        size: 20,
+                        color: isSelected ? Colors.white : const Color(0xFF334155),
+                      ),
+                    ),
+                    title: Text(
+                      item.title,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: isSelected ? roleColor : const Color(0xFF0F172A),
+                      ),
+                    ),
+                    subtitle: Text(
+                      item.subtitle,
+                      style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                    ),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      widget.syncWorker?.syncNow();
+                      if (item.title == 'Add / Manage Routes') {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => Scaffold(
+                              appBar: AppBar(
+                                title: const Text('Add / Manage Routes'),
+                                backgroundColor: Colors.white,
+                                foregroundColor: AirbnbTheme.dark,
+                                elevation: 0,
+                              ),
+                              body: AdminRouteOperationsView(
+                                api: widget.api,
+                                isOwner: false,
+                              ),
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+                      if (role == CanonicalRole.sales && isSalesV2 && item.tabIndex != 0) {
+                        final page = switch (item.tabIndex) {
+                          1 => SalesOrderBookingView(
+                              api: widget.api,
+                              onNavigateTab: (_) => Navigator.of(context).pop(),
+                            ),
+                          2 => SalesRetailersView(
+                              api: widget.api,
+                              onNavigateTab: (_) => Navigator.of(context).pop(),
+                            ),
+                          3 => SalesProductsView(api: widget.api),
+                          4 => SalesVisitsView(api: widget.api),
+                          5 => SalesEarnView(api: widget.api),
+                          6 => SalesMoreView(
+                              api: widget.api,
+                              authService: widget.authService,
+                              syncWorker: widget.syncWorker,
+                            ),
+                          _ => null,
+                        };
+                        if (page != null) {
+                          setState(() => _currentTabIndex = item.tabIndex);
+                          Navigator.of(context)
+                              .push(
+                                MaterialPageRoute(
+                                  builder: (_) => Scaffold(
+                                    appBar: AppBar(
+                                      title: Text(item.title),
+                                      backgroundColor: Colors.white,
+                                      foregroundColor: AirbnbTheme.dark,
+                                      elevation: 0,
+                                    ),
+                                    body: page,
+                                  ),
+                                ),
+                              )
+                              .then((_) {
+                            if (mounted) {
+                              setState(() => _currentTabIndex = 0);
+                            }
+                          });
+                        }
+                        return;
+                      }
+                      setState(() => _currentTabIndex = item.tabIndex);
+                    },
+                  );
+                },
+              ),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.logout_rounded, color: AirbnbTheme.coral),
+              title: const Text('Exit (Sign Out)', style: TextStyle(fontWeight: FontWeight.w800, color: AirbnbTheme.coral)),
+              onTap: () async {
+                Navigator.pop(context);
+                if (widget.authService != null) {
+                  await widget.authService!.logout();
+                }
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DrawerFeatureItem {
+  final int tabIndex;
+  final String title;
+  final String subtitle;
+  final IconData icon;
+
+  const _DrawerFeatureItem(this.tabIndex, this.title, this.subtitle, this.icon);
 }
 
 class _RoleNavItem {

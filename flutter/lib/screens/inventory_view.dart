@@ -638,7 +638,7 @@ class _InventoryViewState extends State<InventoryView> {
                     Container(width: 1, height: 26, color: Colors.white24),
                     Column(
                       children: [
-                        const Text('Car (${"RJ-19"})', style: TextStyle(color: Colors.white60, fontSize: 10)),
+                        Text('Car (${widget.api.carNumber})', style: const TextStyle(color: Colors.white60, fontSize: 10)),
                         const SizedBox(height: 2),
                         Text(
                           '$totalCarBoxes Boxes',

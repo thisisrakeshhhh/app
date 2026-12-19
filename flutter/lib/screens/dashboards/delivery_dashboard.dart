@@ -20,15 +20,18 @@ class DeliveryDashboard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final stops = api.deliveryStops;
-    final totalStops = stops.length;
-    final completedStops = stops.where((s) => s.isDelivered).length;
-    final pendingStops = totalStops - completedStops;
-    final carBoxes = api.totalCarBoxes;
-    final cashCustody = api.driverCashCustodyRupees;
-    final carNumber = api.carNumber;
+    return ListenableBuilder(
+      listenable: api,
+      builder: (context, _) {
+        final stops = api.deliveryStops;
+        final totalStops = stops.length;
+        final completedStops = stops.where((s) => s.isDelivered).length;
+        final pendingStops = totalStops - completedStops;
+        final carBoxes = api.totalCarBoxes;
+        final cashCustody = api.driverCashCustodyRupees;
+        final carNumber = api.carNumber;
 
-    return SingleChildScrollView(
+        return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -93,12 +96,14 @@ class DeliveryDashboard extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.2),
+                        color: api.isDeliveryTripStarted
+                            ? const Color(0xFF10B981)
+                            : Colors.white.withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Text(
-                        'Active Shift',
-                        style: TextStyle(
+                      child: Text(
+                        api.isDeliveryTripStarted ? 'En Route' : 'Ready to Start',
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,
@@ -109,22 +114,103 @@ class DeliveryDashboard extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  '$carNumber [Sample Vehicle]',
+                  '$carNumber • ${api.activeTruck.vehicleModel}',
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 20,
+                    fontSize: 19,
                     fontWeight: FontWeight.w900,
-                    letterSpacing: 0.5,
+                    letterSpacing: 0.4,
                   ),
                 ),
                 const SizedBox(height: 4),
-                const Text(
-                  'Multi-Route Carrying • Sardarpura, Nai Sadak & Paota Unified Drops',
-                  style: TextStyle(
-                    color: Color(0xFFD1FAE5),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
+                Text(
+                  'Driver: ${api.activeTruck.driverName}',
+                  style: const TextStyle(
+                    color: Color(0xFFA7F3D0),
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
                   ),
+                ),
+                const SizedBox(height: 4),
+                Builder(
+                  builder: (_) {
+                    final activeAreas = stops
+                        .map((s) => s.area.trim())
+                        .where((a) => a.isNotEmpty)
+                        .toSet()
+                        .take(3)
+                        .join(', ');
+                    return Text(
+                      activeAreas.isNotEmpty
+                          ? 'Delivering: $activeAreas'
+                          : 'All assigned delivery stops',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFFD1FAE5),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
+                // Vehicle Selector & Trip Start / Mishap Controls
+                Row(
+                  children: [
+                    if (!api.isDeliveryTripStarted) ...[
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => _showVehicleSelectorSheet(context),
+                          icon: const Icon(Icons.directions_car, size: 15),
+                          label: const Text('Select Car', overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            side: BorderSide(color: Colors.white.withValues(alpha: 0.5)),
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: () {
+                            api.confirmAndStartDeliveryTrip();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Trip started with ${api.activeTruck.vehicleNumber} (${api.activeTruck.vehicleModel})'),
+                                backgroundColor: const Color(0xFF059669),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.play_arrow_rounded, size: 17),
+                          label: const Text('Start Trip', overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            foregroundColor: const Color(0xFF064E3B),
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                      ),
+                    ] else ...[
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => _showIncidentDialog(context),
+                          icon: const Icon(Icons.warning_amber_rounded, size: 16, color: Color(0xFFFDE68A)),
+                          label: const Text('Report Crash / Mishap', overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFFFEF3C7),
+                            side: const BorderSide(color: Color(0xFFFCD34D)),
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ],
             ),
@@ -137,9 +223,9 @@ class DeliveryDashboard extends StatelessWidget {
             children: [
               Expanded(
                 child: _buildKpiCard(
-                  title: 'Cash Custody',
+                  title: 'Cash Collected',
                   value: '₹${cashCustody.toStringAsFixed(0)}',
-                  subtitle: 'Held by driver',
+                  subtitle: 'With driver • Deposit at depot',
                   icon: Icons.payments_outlined,
                   color: AirbnbTheme.success,
                   onTap: () => onNavigateTab(3),
@@ -148,9 +234,9 @@ class DeliveryDashboard extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: _buildKpiCard(
-                  title: 'Stops Progress',
+                  title: 'Deliveries Made',
                   value: '$completedStops / $totalStops',
-                  subtitle: '$pendingStops remaining',
+                  subtitle: '$pendingStops shops remaining',
                   icon: Icons.route_outlined,
                   color: AirbnbTheme.jodhpurBlue,
                   onTap: () => onNavigateTab(2),
@@ -173,22 +259,22 @@ class DeliveryDashboard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.inventory, size: 16, color: AirbnbTheme.grey),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Van Stock on Board: $carBoxes Petis',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: AirbnbTheme.dark,
-                          ),
+                    const Icon(Icons.inventory, size: 16, color: AirbnbTheme.grey),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Van Stock on Board: $carBoxes Petis',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AirbnbTheme.dark,
                         ),
-                      ],
+                      ),
                     ),
+                    const SizedBox(width: 6),
                     Text(
                       '$pendingStops Drops Pending',
                       style: const TextStyle(
@@ -269,16 +355,20 @@ class DeliveryDashboard extends StatelessWidget {
 
           // 5. DELIVERY STOPS QUEUE PREVIEW
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Today\'s Delivery Stops',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: AirbnbTheme.dark,
+              const Expanded(
+                child: Text(
+                  'Today\'s Delivery Stops',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: AirbnbTheme.dark,
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               GestureDetector(
                 onTap: () => onNavigateTab(2),
                 child: const Text(
@@ -314,7 +404,10 @@ class DeliveryDashboard extends StatelessWidget {
               separatorBuilder: (_, _) => const SizedBox(height: 8),
               itemBuilder: (ctx, idx) {
                 final stop = stops[idx];
-                return Container(
+                return InkWell(
+                  onTap: () => _showStopDetailSheet(context, stop),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: Colors.white,
@@ -390,10 +483,182 @@ class DeliveryDashboard extends StatelessWidget {
                       ),
                     ],
                   ),
+                ),
                 );
               },
             ),
         ],
+      ),
+    );
+      },
+    );
+  }
+
+  void _showVehicleSelectorSheet(BuildContext context) {
+    final trucks = api.deliveryTrucks;
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Select Delivery Vehicle', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 12),
+            ...trucks.map((t) {
+              final isSel = t.id == api.activeTruck.id;
+              return ListTile(
+                leading: Icon(Icons.local_shipping, color: isSel ? const Color(0xFF059669) : AirbnbTheme.grey),
+                title: Text('${t.vehicleNumber} • ${t.vehicleModel}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text('Driver: ${t.driverName}'),
+                trailing: isSel ? const Icon(Icons.check_circle, color: Color(0xFF059669)) : null,
+                onTap: () {
+                  api.selectTruck(t.id);
+                  Navigator.pop(ctx);
+                },
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showIncidentDialog(BuildContext context) {
+    String selectedType = 'Vehicle Breakdown';
+    final notesCtrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: const Text('Report Crash / Mishap', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: selectedType,
+                decoration: const InputDecoration(labelText: 'Incident Type', border: OutlineInputBorder()),
+                items: const [
+                  DropdownMenuItem(value: 'Vehicle Breakdown', child: Text('Vehicle Breakdown')),
+                  DropdownMenuItem(value: 'Minor Accident / Crash', child: Text('Minor Accident / Crash')),
+                  DropdownMenuItem(value: 'Road Block / Delay', child: Text('Road Block / Delay')),
+                  DropdownMenuItem(value: 'Goods Damaged in Transit', child: Text('Goods Damaged in Transit')),
+                ],
+                onChanged: (v) => setS(() => selectedType = v ?? selectedType),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: notesCtrl,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Details / Location',
+                  hintText: 'Describe what happened...',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: () {
+                api.reportDeliveryIncident(type: selectedType, notes: notesCtrl.text.trim());
+                Navigator.pop(ctx);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Incident reported to Control Room: $selectedType'),
+                    backgroundColor: const Color(0xFFDC2626),
+                  ),
+                );
+              },
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFDC2626), foregroundColor: Colors.white),
+              child: const Text('Submit Report'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showStopDetailSheet(BuildContext context, dynamic stop) {
+    final matchingOrders = api.orders.where((o) => o.shopName == stop.shopName).toList();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(stop.shopName, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 4),
+            Text('${stop.area} • ${stop.address}', style: const TextStyle(fontSize: 12, color: AirbnbTheme.grey)),
+            const Divider(height: 20),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('Order Price (COD)', style: TextStyle(fontWeight: FontWeight.w700)),
+                Text('₹${stop.codAmountRupees.toStringAsFixed(0)}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Color(0xFF059669))),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text('Items to Deliver (${stop.itemCount} items):', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+            const SizedBox(height: 6),
+            if (matchingOrders.isNotEmpty)
+              ...matchingOrders.first.items.map((item) => Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(child: Text('• ${item.product.name} (${item.quantity} ${item.unit.name})', style: const TextStyle(fontSize: 12))),
+                        Text('₹${item.totalRupees.toStringAsFixed(0)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                      ],
+                    ),
+                  ))
+            else
+              Text('• ${stop.itemCount} packed cartons ready for drop', style: const TextStyle(fontSize: 12, color: AirbnbTheme.grey)),
+            const SizedBox(height: 16),
+            if (!stop.isDelivered)
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    api.markDeliveryComplete(stop.id);
+                    Navigator.pop(ctx);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        backgroundColor: const Color(0xFF059669),
+                        content: Text('✅ ${stop.shopName} delivered & ₹${stop.codAmountRupees.toStringAsFixed(0)} collected!'),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.check_circle_outline),
+                  label: const Text('Complete Delivery (Skip OTP)', style: TextStyle(fontWeight: FontWeight.w800)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF059669),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+              )
+            else
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(color: const Color(0xFFDCFCE7), borderRadius: BorderRadius.circular(10)),
+                child: Text(
+                  '✓ Delivered • Cash Collected: ₹${stop.codAmountRupees.toStringAsFixed(0)}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Color(0xFF15803D), fontWeight: FontWeight.w800),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -427,12 +692,16 @@ class DeliveryDashboard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  title,
-                  style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey, fontWeight: FontWeight.w600),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey, fontWeight: FontWeight.w600),
+                  ),
                 ),
+                const SizedBox(width: 6),
                 Icon(icon, color: color, size: 18),
               ],
             ),

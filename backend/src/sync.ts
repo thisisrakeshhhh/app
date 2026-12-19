@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { normalizeRole, canPerform } from './security';
+import { normalizeRole, canPerform, resolveRetailerIdForUser } from './security';
 
 type Bindings = {
   DB: D1Database;
@@ -57,7 +57,7 @@ export function syncRouter(authMiddleware: any) {
     const { clientBatchId, organizationId, userId, mutations } = body || {};
 
     // 1. Strict Multi-Tenant Isolation
-    const isTenantMatch = !organizationId || organizationId === tenantId || (organizationId === 'org_jaipur_dist' && tenantId === 'comp_1');
+    const isTenantMatch = !organizationId || organizationId === tenantId;
     if (!isTenantMatch) {
       return c.json({
         success: false,
@@ -66,7 +66,7 @@ export function syncRouter(authMiddleware: any) {
       }, 403);
     }
 
-    const isUserMatch = !userId || userId === user.sub || (userId === 'usr_local_sales' && (user.sub === 'user_sales' || user.sub === 'user_owner'));
+    const isUserMatch = !userId || userId === user.sub;
     if (!isUserMatch) {
       return c.json({
         success: false,
@@ -265,7 +265,7 @@ export function syncRouter(authMiddleware: any) {
         });
 
       } else if (mutationType === 'CREATE_ORDER') {
-        if (userRole === 'WAREHOUSE' || userRole === 'DELIVERY') {
+        if (!canPerform(userRole, 'order:create')) {
           return c.json({
             success: false,
             error: 'FORBIDDEN_ROLE_ACTION',
@@ -278,12 +278,23 @@ export function syncRouter(authMiddleware: any) {
           retailerId = provisionalToRealRetailerId.get(retailerId);
         }
 
+        if (userRole === 'RETAILER') {
+          const ownRetailerId = await resolveRetailerIdForUser(c.env.DB, tenantId, user.sub);
+          if (!ownRetailerId || retailerId !== ownRetailerId) {
+            return c.json({
+              success: false,
+              error: 'FORBIDDEN_ROLE_ACTION',
+              message: 'Retailer users can only create orders for their own linked shop'
+            }, 403);
+          }
+        }
+
         // Verify retailer belongs to current tenant
         let retailer = await c.env.DB.prepare(
           'SELECT id, name, classification, credit_limit_paise, outstanding_amount_paise FROM retailers WHERE id = ? AND company_id = ?'
         ).bind(retailerId, tenantId).first<any>();
 
-        if (!retailer && payload?.retailer) {
+        if (!retailer && payload?.retailer && userRole !== 'RETAILER') {
           const rawPh = payload.retailer.phone || '';
           const phone = normalizeIndianPhone(rawPh) || rawPh;
           if (phone) {
@@ -295,7 +306,7 @@ export function syncRouter(authMiddleware: any) {
             }
           }
 
-          if (!retailer && payload.retailer.name) {
+          if (!retailer && payload.retailer.name && canPerform(userRole, 'retailer:create')) {
             try {
               await c.env.DB.prepare(
                 `INSERT INTO retailers (id, company_id, name, beat_id, address, contact_number, credit_limit_paise, outstanding_amount_paise, is_active, payment_terms_days, classification, owner_name)
@@ -335,7 +346,7 @@ export function syncRouter(authMiddleware: any) {
             'SELECT id, name, price_paise, stock_quantity, reserved_quantity FROM products WHERE id = ? AND company_id = ?'
           ).bind(item.productId, tenantId).first<any>();
 
-          if (!prod && item.productName) {
+          if (!prod && item.productName && canPerform(userRole, 'catalog:write')) {
             const piecePr = Number(item.piecePricePaiseAtTime || item.unitPricePaiseAtTime || 850);
             const mrpPr = Math.round(Number(item.mrpRupeesAtTime || 10) * 100);
             await c.env.DB.prepare(
@@ -701,6 +712,15 @@ export function syncRouter(authMiddleware: any) {
         const initialStockPieces = Number(payload?.initialStockPieces || 0);
         const sku = payload?.sku || null;
 
+        const existingProd = await c.env.DB.prepare('SELECT company_id FROM products WHERE id = ?').bind(prodId).first<{ company_id: string }>();
+        if (existingProd && existingProd.company_id !== tenantId) {
+          return c.json({
+            success: false,
+            error: 'TENANT_ISOLATION_VIOLATION',
+            message: 'Product ID belongs to another organization'
+          }, 403);
+        }
+
         const productStmts: D1PreparedStatement[] = [
           c.env.DB.prepare(
             `INSERT INTO products (id, company_id, name, hindi_name, category, price_paise, mrp_paise, unit, stock_quantity, reserved_quantity, sku, is_active)
@@ -710,7 +730,8 @@ export function syncRouter(authMiddleware: any) {
                hindi_name = excluded.hindi_name,
                category = excluded.category,
                price_paise = excluded.price_paise,
-               mrp_paise = excluded.mrp_paise`
+               mrp_paise = excluded.mrp_paise
+             WHERE products.company_id = excluded.company_id`
           ).bind(prodId, tenantId, name, hindiName, category, pricePaise, mrpPaise, initialStockPieces, sku),
 
           ...units.map((u: any) =>
@@ -1070,6 +1091,7 @@ export function syncRouter(authMiddleware: any) {
   router.post('/sync/pull', async (c) => {
     const user = c.get('user');
     const tenantId = user.company_id;
+    const userRole = normalizeRole(user.role);
 
     let body: any = {};
     try {
@@ -1080,7 +1102,7 @@ export function syncRouter(authMiddleware: any) {
 
     const { organizationId, lastServerSequence, limit } = body || {};
 
-    const isPullTenantMatch = !organizationId || organizationId === tenantId || (organizationId === 'org_jaipur_dist' && tenantId === 'comp_1');
+    const isPullTenantMatch = !organizationId || organizationId === tenantId;
     if (!isPullTenantMatch) {
       return c.json({
         success: false,
@@ -1095,27 +1117,36 @@ export function syncRouter(authMiddleware: any) {
 
     const latestServerSequence = maxAudit?.maxSeq ?? 0;
     const fetchLimit = Math.min(Number(limit) || 100, 250);
+    const canReadCatalog = canPerform(userRole, 'catalog:read');
+    const canReadRetailers = canPerform(userRole, 'retailer:read');
+    const ownRetailerId = userRole === 'RETAILER' ? await resolveRetailerIdForUser(c.env.DB, tenantId, user.sub) : null;
 
-    // Delta fetch
-    const products = await c.env.DB.prepare(
-      'SELECT id, name, category, price_paise, stock_quantity, reserved_quantity, unit FROM products WHERE company_id = ? LIMIT ?'
-    ).bind(tenantId, fetchLimit).all();
+    // Delta fetch (role-scoped)
+    const products = canReadCatalog
+      ? await c.env.DB.prepare('SELECT id, name, category, price_paise, stock_quantity, reserved_quantity, unit FROM products WHERE company_id = ? LIMIT ?').bind(tenantId, fetchLimit).all()
+      : { results: [] };
 
     const classSettings = await c.env.DB.prepare(
       'SELECT class_name as className, default_credit_limit_paise as defaultCreditLimitPaise, credit_days as creditDays, visit_frequency_days as visitFrequencyDays, updated_at_epoch_ms as updatedAt FROM retailer_class_settings WHERE organization_id = ?'
     ).bind(tenantId).all();
 
-    const orderStatusUpdates = await c.env.DB.prepare(
-      'SELECT id as serverOrderId, status as newStage, total_amount_paise FROM orders WHERE company_id = ? ORDER BY updated_at DESC LIMIT ?'
-    ).bind(tenantId, fetchLimit).all();
+    const orderStatusUpdates = userRole === 'RETAILER'
+      ? (ownRetailerId
+          ? await c.env.DB.prepare('SELECT id as serverOrderId, status as newStage, total_amount_paise FROM orders WHERE company_id = ? AND retailer_id = ? ORDER BY updated_at DESC LIMIT ?').bind(tenantId, ownRetailerId, fetchLimit).all()
+          : { results: [] })
+      : (userRole === 'DELIVERY'
+          ? await c.env.DB.prepare('SELECT id as serverOrderId, status as newStage, total_amount_paise FROM orders WHERE company_id = ? AND delivery_employee_id = ? ORDER BY updated_at DESC LIMIT ?').bind(tenantId, user.sub, fetchLimit).all()
+          : await c.env.DB.prepare('SELECT id as serverOrderId, status as newStage, total_amount_paise FROM orders WHERE company_id = ? ORDER BY updated_at DESC LIMIT ?').bind(tenantId, fetchLimit).all());
 
-    const retailers = await c.env.DB.prepare(
-      'SELECT id, name, contact_number as phone, address, credit_limit_paise as creditLimitPaise, outstanding_amount_paise as outstandingPaise, classification, is_active as isActive, latitude, longitude FROM retailers WHERE company_id = ? LIMIT ?'
-    ).bind(tenantId, fetchLimit).all();
+    const retailers = canReadRetailers
+      ? await c.env.DB.prepare('SELECT id, name, contact_number as phone, address, credit_limit_paise as creditLimitPaise, outstanding_amount_paise as outstandingPaise, classification, is_active as isActive, latitude, longitude FROM retailers WHERE company_id = ? LIMIT ?').bind(tenantId, fetchLimit).all()
+      : (ownRetailerId
+          ? await c.env.DB.prepare('SELECT id, name, contact_number as phone, address, credit_limit_paise as creditLimitPaise, outstanding_amount_paise as outstandingPaise, classification, is_active as isActive, latitude, longitude FROM retailers WHERE company_id = ? AND id = ? LIMIT ?').bind(tenantId, ownRetailerId, fetchLimit).all()
+          : { results: [] });
 
-    const productUnits = await c.env.DB.prepare(
-      'SELECT product_id as productId, unit_name as unitName, multiplier_to_base as multiplierToBase, price_paise as pricePaise, can_sell as canSell, can_buy as canBuy FROM product_units WHERE organization_id = ?'
-    ).bind(tenantId).all();
+    const productUnits = canReadCatalog
+      ? await c.env.DB.prepare('SELECT product_id as productId, unit_name as unitName, multiplier_to_base as multiplierToBase, price_paise as pricePaise, can_sell as canSell, can_buy as canBuy FROM product_units WHERE organization_id = ?').bind(tenantId).all()
+      : { results: [] };
 
     return c.json({
       success: true,

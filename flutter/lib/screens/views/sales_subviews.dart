@@ -2249,7 +2249,6 @@ class _SalesProductsViewState extends State<SalesProductsView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Expanded(
                           child: Text(
@@ -2260,37 +2259,41 @@ class _SalesProductsViewState extends State<SalesProductsView> {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-                          decoration: BoxDecoration(
-                            color: p.isOutOfStock
-                                ? Colors.red.withValues(alpha: 0.1)
-                                : (p.isLowStock
-                                    ? Colors.orange.withValues(alpha: 0.1)
-                                    : const Color(0xFFF0FDF4)),
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                            decoration: BoxDecoration(
                               color: p.isOutOfStock
-                                  ? Colors.red.shade300
+                                  ? Colors.red.withValues(alpha: 0.1)
                                   : (p.isLowStock
-                                      ? Colors.orange.shade300
-                                      : const Color(0xFF86EFAC)),
+                                      ? Colors.orange.withValues(alpha: 0.1)
+                                      : const Color(0xFFF0FDF4)),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: p.isOutOfStock
+                                    ? Colors.red.shade300
+                                    : (p.isLowStock
+                                        ? Colors.orange.shade300
+                                        : const Color(0xFF86EFAC)),
+                              ),
                             ),
-                          ),
-                          child: Text(
-                            p.isOutOfStock
-                                ? '✕ Out of Stock (0 Bxs)'
-                                : (p.isLowStock
-                                    ? '⚠ Low Stock (${widget.api.availableGodownBoxes(p.id)} Bxs avail)'
-                                    : 'Godown: ${p.godownStockBoxes} Bxs (${widget.api.availableGodownBoxes(p.id)} avail)'),
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: p.isOutOfStock
-                                  ? Colors.red.shade800
+                            child: Text(
+                              p.isOutOfStock
+                                  ? '✕ Out of Stock (0 Bxs)'
                                   : (p.isLowStock
-                                      ? Colors.orange.shade800
-                                      : const Color(0xFF166534)),
+                                      ? '⚠ Low Stock (${widget.api.availableGodownBoxes(p.id)} Bxs avail)'
+                                      : 'Godown: ${p.godownStockBoxes} Bxs (${widget.api.availableGodownBoxes(p.id)} avail)'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: p.isOutOfStock
+                                    ? Colors.red.shade800
+                                    : (p.isLowStock
+                                        ? Colors.orange.shade800
+                                        : const Color(0xFF166534)),
+                              ),
                             ),
                           ),
                         ),
@@ -2308,25 +2311,30 @@ class _SalesProductsViewState extends State<SalesProductsView> {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceAround,
                         children: [
-                          Column(
-                            children: [
-                              const Text('Wholesale Piece', style: TextStyle(fontSize: 10, color: AirbnbTheme.grey)),
-                              Text('₹${piecePrice.toStringAsFixed(2)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-                            ],
+                          Expanded(
+                            child: Column(
+                              children: [
+                                const Text('Wholesale Piece', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10, color: AirbnbTheme.grey)),
+                                Text('₹${piecePrice.toStringAsFixed(2)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                              ],
+                            ),
                           ),
-                          Column(
-                            children: [
-                              Text('Strip (${p.stripQty}p)', style: const TextStyle(fontSize: 10, color: AirbnbTheme.grey)),
-                              Text('₹${stripPrice.toStringAsFixed(2)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-                            ],
+                          Expanded(
+                            child: Column(
+                              children: [
+                                Text('Strip (${p.stripQty}p)', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: AirbnbTheme.grey)),
+                                Text('₹${stripPrice.toStringAsFixed(2)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                              ],
+                            ),
                           ),
-                          Column(
-                            children: [
-                              Text('Box (${p.boxQty}p)', style: const TextStyle(fontSize: 10, color: AirbnbTheme.grey)),
-                              Text('₹${boxPrice.toStringAsFixed(2)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AirbnbTheme.coral)),
-                            ],
+                          Expanded(
+                            child: Column(
+                              children: [
+                                Text('Box (${p.boxQty}p)', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: AirbnbTheme.grey)),
+                                Text('₹${boxPrice.toStringAsFixed(2)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AirbnbTheme.coral)),
+                              ],
+                            ),
                           ),
                         ],
                       ),
@@ -2363,19 +2371,21 @@ class SalesVisitsView extends StatelessWidget {
               borderRadius: BorderRadius.circular(16),
             ),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Total Beat Time Logged', style: TextStyle(color: Color(0xFFB2BEC3), fontSize: 11)),
-                    const SizedBox(height: 4),
-                    Text(
-                      api.totalBeatTimeSpentFormatted,
-                      style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900),
-                    ),
-                  ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Total Beat Time Logged', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Color(0xFFB2BEC3), fontSize: 11)),
+                      const SizedBox(height: 4),
+                      Text(
+                        api.totalBeatTimeSpentFormatted,
+                        style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900),
+                      ),
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(

@@ -1101,8 +1101,14 @@ class LocalRepository {
       updatedAt: now,
     );
     final list = [b1, b2, b3];
-    for (final b in list) {
-      await upsertBatch(b);
+    final productExists = await (db.select(db.products)
+          ..where((p) => p.id.equals(productId)))
+        .getSingleOrNull() !=
+        null;
+    if (productExists) {
+      for (final b in list) {
+        await upsertBatch(b);
+      }
     }
     return list;
   }

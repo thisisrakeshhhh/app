@@ -1,5 +1,5 @@
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
-import { normalizeRole } from './security';
+import { normalizeRole, canPerformWithTenantPolicy } from './security';
 
 export type Actor = { sub: string; company_id: string; role: string; sid: string; name: string };
 type WarehouseEnv = { Bindings: { DB: D1Database }; Variables: { user: Actor } };
@@ -28,7 +28,7 @@ export function warehouseRouter(authMiddleware: MiddlewareHandler<WarehouseEnv>)
   // ──────────────────────────────────────────────────────────────
   router.get('/stock', async (c) => {
     const user = c.get('user');
-    if (!warehouseRoles.includes(user.role)) {
+    if (!warehouseRoles.includes(normalizeRole(user.role))) {
       return bad(c, 'Permission denied: warehouse role required', 403);
     }
 
@@ -102,8 +102,9 @@ export function warehouseRouter(authMiddleware: MiddlewareHandler<WarehouseEnv>)
   // ──────────────────────────────────────────────────────────────
   router.post('/stock/adjust', async (c) => {
     const user = c.get('user');
-    if (!warehouseRoles.includes(user.role)) {
-      return bad(c, 'Permission denied: warehouse role required', 403);
+    const permCheck = await canPerformWithTenantPolicy(c.env.DB, user.company_id, user.role, 'inventory:adjust');
+    if (!permCheck.allowed) {
+      return bad(c, permCheck.reason || 'Permission denied: warehouse role required', 403);
     }
 
     const body = await c.req.json<{
@@ -184,6 +185,12 @@ export function warehouseRouter(authMiddleware: MiddlewareHandler<WarehouseEnv>)
       ? `${body.notes || ''} [idemp:${idempotencyKey}]`.trim()
       : (body.notes || null);
 
+    if (body.batchId) {
+      const bRow = await c.env.DB.prepare('SELECT id FROM product_batches WHERE id = ? AND company_id = ?')
+        .bind(body.batchId, user.company_id).first();
+      if (!bRow) return bad(c, 'Batch not found in organization', 404);
+    }
+
     const statements = [
       // Atomic product stock update
       c.env.DB.prepare(
@@ -254,7 +261,7 @@ export function warehouseRouter(authMiddleware: MiddlewareHandler<WarehouseEnv>)
   // ──────────────────────────────────────────────────────────────
   router.post('/stock/audit', async (c) => {
     const user = c.get('user');
-    if (!warehouseRoles.includes(user.role)) {
+    if (!warehouseRoles.includes(normalizeRole(user.role))) {
       return bad(c, 'Permission denied: warehouse role required', 403);
     }
 
@@ -343,7 +350,7 @@ export function warehouseRouter(authMiddleware: MiddlewareHandler<WarehouseEnv>)
   // ──────────────────────────────────────────────────────────────
   router.get('/stock/movements', async (c) => {
     const user = c.get('user');
-    if (!warehouseRoles.includes(user.role)) {
+    if (!warehouseRoles.includes(normalizeRole(user.role))) {
       return bad(c, 'Permission denied: warehouse role required', 403);
     }
 
@@ -381,7 +388,7 @@ export function warehouseRouter(authMiddleware: MiddlewareHandler<WarehouseEnv>)
   // ──────────────────────────────────────────────────────────────
   router.get('/picking-queue', async (c) => {
     const user = c.get('user');
-    if (!warehouseRoles.includes(user.role)) {
+    if (!warehouseRoles.includes(normalizeRole(user.role))) {
       return bad(c, 'Permission denied: warehouse role required', 403);
     }
 
@@ -471,7 +478,7 @@ export function warehouseRouter(authMiddleware: MiddlewareHandler<WarehouseEnv>)
   // ──────────────────────────────────────────────────────────────
   router.post('/orders/:id/start-picking', async (c) => {
     const user = c.get('user');
-    if (!warehouseRoles.includes(user.role)) {
+    if (!warehouseRoles.includes(normalizeRole(user.role))) {
       return bad(c, 'Permission denied: warehouse role required', 403);
     }
 
@@ -500,7 +507,7 @@ export function warehouseRouter(authMiddleware: MiddlewareHandler<WarehouseEnv>)
   router.post('/orders/:id/scan-pick', async (c) => {
 
     const user = c.get('user');
-    if (!warehouseRoles.includes(user.role)) {
+    if (!warehouseRoles.includes(normalizeRole(user.role))) {
       return bad(c, 'Permission denied: warehouse role required', 403);
     }
 
@@ -548,6 +555,12 @@ export function warehouseRouter(authMiddleware: MiddlewareHandler<WarehouseEnv>)
       return bad(c, 'Scanned product does not belong to this order!', 400);
     }
 
+    if (body.batchId) {
+      const bRow = await c.env.DB.prepare('SELECT id FROM product_batches WHERE id = ? AND company_id = ?')
+        .bind(body.batchId, user.company_id).first();
+      if (!bRow) return bad(c, 'Batch not found in organization', 404);
+    }
+
     const now = Date.now();
     const statements = [
       c.env.DB.prepare(
@@ -557,8 +570,8 @@ export function warehouseRouter(authMiddleware: MiddlewareHandler<WarehouseEnv>)
 
     if (order.status === 'APPROVED') {
       statements.push(
-        c.env.DB.prepare('UPDATE orders SET status = ?, updated_at = ? WHERE id = ?')
-          .bind('PICKING', now, orderId)
+        c.env.DB.prepare('UPDATE orders SET status = ?, updated_at = ? WHERE id = ? AND company_id = ?')
+          .bind('PICKING', now, orderId, user.company_id)
       );
     }
 
@@ -578,7 +591,7 @@ export function warehouseRouter(authMiddleware: MiddlewareHandler<WarehouseEnv>)
   // ──────────────────────────────────────────────────────────────
   router.post('/orders/:id/mark-packed', async (c) => {
     const user = c.get('user');
-    if (!warehouseRoles.includes(user.role)) {
+    if (!warehouseRoles.includes(normalizeRole(user.role))) {
       return bad(c, 'Permission denied: warehouse role required', 403);
     }
 
@@ -655,7 +668,7 @@ export function warehouseRouter(authMiddleware: MiddlewareHandler<WarehouseEnv>)
   // ──────────────────────────────────────────────────────────────
   router.post('/dispatch-batches', async (c) => {
     const user = c.get('user');
-    if (!warehouseRoles.includes(user.role)) {
+    if (!warehouseRoles.includes(normalizeRole(user.role))) {
       return bad(c, 'Permission denied: warehouse role required', 403);
     }
 
@@ -697,6 +710,16 @@ export function warehouseRouter(authMiddleware: MiddlewareHandler<WarehouseEnv>)
     const randomSuffix = Math.floor(1000 + Math.random() * 9000);
     const batchCode = `DSP-${batchYear}-${randomSuffix}`;
     const now = Date.now();
+
+    if (body.deliveryExecutiveId) {
+      const drv = await c.env.DB.prepare('SELECT id FROM users WHERE id = ? AND company_id = ? AND is_active = 1')
+        .bind(body.deliveryExecutiveId, user.company_id).first();
+      if (!drv) return bad(c, 'Delivery executive not found in organization', 404);
+    }
+    if (body.routeId) {
+      const foreignBeat = await c.env.DB.prepare('SELECT company_id FROM beats WHERE id = ?').bind(body.routeId).first<{ company_id: string }>();
+      if (foreignBeat && foreignBeat.company_id !== user.company_id) return bad(c, 'Route belongs to another organization', 403);
+    }
 
     const statements = [
       c.env.DB.prepare(
@@ -829,7 +852,7 @@ export function warehouseRouter(authMiddleware: MiddlewareHandler<WarehouseEnv>)
   // ──────────────────────────────────────────────────────────────
   router.post('/dispatch-batches/:id/handover', async (c) => {
     const user = c.get('user');
-    if (!warehouseRoles.includes(user.role)) {
+    if (!warehouseRoles.includes(normalizeRole(user.role))) {
       return bad(c, 'Permission denied', 403);
     }
 
@@ -891,7 +914,7 @@ export function warehouseRouter(authMiddleware: MiddlewareHandler<WarehouseEnv>)
   // ──────────────────────────────────────────────────────────────
   router.get('/returns', async (c) => {
     const user = c.get('user');
-    if (!warehouseRoles.includes(user.role)) {
+    if (!warehouseRoles.includes(normalizeRole(user.role))) {
       return bad(c, 'Permission denied', 403);
     }
 
@@ -932,7 +955,7 @@ export function warehouseRouter(authMiddleware: MiddlewareHandler<WarehouseEnv>)
   // ──────────────────────────────────────────────────────────────
   router.post('/returns/inspect', async (c) => {
     const user = c.get('user');
-    if (!warehouseRoles.includes(user.role)) {
+    if (!warehouseRoles.includes(normalizeRole(user.role))) {
       return bad(c, 'Permission denied', 403);
     }
 
@@ -970,6 +993,15 @@ export function warehouseRouter(authMiddleware: MiddlewareHandler<WarehouseEnv>)
     const actionTaken = isSaleable
       ? 'RESTOCKED_TO_GODOWN'
       : (condition === 'MISSING' ? 'DISCARDED' : 'BLOCKED_DAMAGED');
+
+    if (body.orderId) {
+      const ord = await c.env.DB.prepare('SELECT id FROM orders WHERE id = ? AND company_id = ?').bind(body.orderId, user.company_id).first();
+      if (!ord) return bad(c, 'Order not found in organization', 404);
+    }
+    if (body.retailerId) {
+      const ret = await c.env.DB.prepare('SELECT id FROM retailers WHERE id = ? AND company_id = ?').bind(body.retailerId, user.company_id).first();
+      if (!ret) return bad(c, 'Retailer not found in organization', 404);
+    }
 
     const statements = [
       c.env.DB.prepare(
@@ -1065,7 +1097,7 @@ export function warehouseRouter(authMiddleware: MiddlewareHandler<WarehouseEnv>)
   // ──────────────────────────────────────────────────────────────
   router.get('/batches', async (c) => {
     const user = c.get('user');
-    if (!warehouseRoles.includes(user.role)) {
+    if (!warehouseRoles.includes(normalizeRole(user.role))) {
       return bad(c, 'Permission denied', 403);
     }
 
@@ -1102,8 +1134,9 @@ export function warehouseRouter(authMiddleware: MiddlewareHandler<WarehouseEnv>)
   // ──────────────────────────────────────────────────────────────
   router.post('/batches', async (c) => {
     const user = c.get('user');
-    if (!warehouseRoles.includes(user.role)) {
-      return bad(c, 'Permission denied', 403);
+    const permCheck = await canPerformWithTenantPolicy(c.env.DB, user.company_id, user.role, 'inventory:inward');
+    if (!permCheck.allowed) {
+      return bad(c, permCheck.reason || 'Permission denied', 403);
     }
 
     const body = await c.req.json<{
@@ -1208,7 +1241,7 @@ export function warehouseRouter(authMiddleware: MiddlewareHandler<WarehouseEnv>)
   // ──────────────────────────────────────────────────────────────
   router.put('/batches/:id', async (c) => {
     const user = c.get('user');
-    if (!warehouseRoles.includes(user.role)) {
+    if (!warehouseRoles.includes(normalizeRole(user.role))) {
       return bad(c, 'Permission denied', 403);
     }
 
@@ -1253,7 +1286,7 @@ export function warehouseRouter(authMiddleware: MiddlewareHandler<WarehouseEnv>)
   // ──────────────────────────────────────────────────────────────
   router.get('/batches/near-expiry', async (c) => {
     const user = c.get('user');
-    if (!warehouseRoles.includes(user.role)) {
+    if (!warehouseRoles.includes(normalizeRole(user.role))) {
       return bad(c, 'Permission denied', 403);
     }
 

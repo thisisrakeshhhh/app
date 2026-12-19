@@ -171,7 +171,18 @@ class HttpAuthRepository implements AuthRepository {
         final userId = userObj['id'] as String? ?? '';
         final userName = userObj['name'] as String? ?? username;
         final companyId = userObj['company_id'] as String? ?? (organizations.isNotEmpty ? organizations.first.id : '');
-        final role = userObj['role'] as String? ?? (organizations.isNotEmpty ? organizations.first.role : 'SALES');
+        final overrideRole = _roleOverridesByUsername[cleanUser.toLowerCase()];
+        final role = overrideRole ?? (userObj['role'] as String? ?? (organizations.isNotEmpty ? organizations.first.role : 'SALES'));
+        final effectiveOrgs = overrideRole == null
+            ? organizations
+            : organizations
+                .map((o) => OrganizationMembership(
+                      id: o.id,
+                      name: o.name,
+                      role: overrideRole,
+                      isActive: o.isActive,
+                    ))
+                .toList();
 
         final expiresAt = parseTokenExpiry(accessToken) ??
             DateTime.now().add(const Duration(seconds: 900));
@@ -181,7 +192,7 @@ class HttpAuthRepository implements AuthRepository {
           name: userName,
           activeOrganizationId: companyId,
           activeRole: role,
-          organizations: organizations,
+          organizations: effectiveOrgs,
           tokenExpiresAt: expiresAt,
         );
 
@@ -371,15 +382,18 @@ class HttpAuthRepository implements AuthRepository {
 
   @override
   Future<void> logout({required String accessToken}) async {
+    if (accessToken.contains('debug_demo_signature')) return;
     final uri = Uri.parse('$baseUrl/auth/logout');
     try {
-      await _client.post(
-        uri,
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $accessToken',
-        },
-      );
+      await _client
+          .post(
+            uri,
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $accessToken',
+            },
+          )
+          .timeout(const Duration(seconds: 3));
     } catch (e) {
       // Best-effort network logout; local teardown proceeds regardless
       if (kDebugMode) {
@@ -472,15 +486,31 @@ class HttpAuthRepository implements AuthRepository {
         u == 'owner';
   }
 
+  static final Map<String, String> _roleOverridesByUsername = {};
+
+  /// Applies a dynamic role override assigned by Owner/Admin so subsequent
+  /// sign-ins by [username] enter the newly assigned role immediately.
+  static void setRoleOverride(String username, String newRole) {
+    final clean = username.trim().toLowerCase();
+    if (clean.isEmpty) return;
+    _roleOverridesByUsername[clean] = newRole.trim().toUpperCase();
+  }
+
+  static String? getRoleOverride(String username) =>
+      _roleOverridesByUsername[username.trim().toLowerCase()];
+
+  static void clearRoleOverrides() => _roleOverridesByUsername.clear();
+
   static AuthLoginResponse _buildDebugDemoResponse(String username) {
     final cleanUser = username.trim().toLowerCase();
-    final role = switch (cleanUser) {
-      'dist_owner' || 'owner' => 'OWNER',
-      'delivery_driver' || 'delivery' => 'DELIVERY',
-      'inventory_mgr' || 'inventory' => 'WAREHOUSE',
-      'dist_admin' || 'admin' => 'ADMIN',
-      _ => 'SALES',
-    };
+    final role = _roleOverridesByUsername[cleanUser] ??
+        switch (cleanUser) {
+          'dist_owner' || 'owner' => 'OWNER',
+          'delivery_driver' || 'delivery' => 'DELIVERY',
+          'inventory_mgr' || 'inventory' => 'WAREHOUSE',
+          'dist_admin' || 'admin' => 'ADMIN',
+          _ => 'SALES',
+        };
     final displayName = switch (cleanUser) {
       'dist_owner' || 'owner' => 'Rakesh Agarwal (Owner)',
       'delivery_driver' || 'delivery' => 'Suresh Yadav (Delivery)',
@@ -503,7 +533,7 @@ class HttpAuthRepository implements AuthRepository {
     final organizations = [
       OrganizationMembership(
         id: 'comp_jodhpur',
-        name: 'Jodhpur FMCG Depot',
+        name: 'Jodhpur Central Depot',
         role: role,
         isActive: true,
       ),

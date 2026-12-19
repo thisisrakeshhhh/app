@@ -175,7 +175,7 @@ class _WarehouseLoadingViewState extends State<WarehouseLoadingView> {
             ),
             const SizedBox(height: 4),
             Text(
-              '${ord.items.length} Items • ${ord.packedCartonCount} Cartons • ₹${ord.totalRupees.toStringAsFixed(0)}',
+              '${ord.items.length} Items • ${ord.packedCartonCount} Cartons',
               style: const TextStyle(fontSize: 12, color: WarehouseDesign.textMuted, fontWeight: FontWeight.w600),
             ),
             Text(
@@ -392,12 +392,16 @@ class _WarehouseLoadingViewState extends State<WarehouseLoadingView> {
           _buildVehicleSelectorStrip(trucks, activeTruck),
           const SizedBox(height: 16),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Packed Orders Ready for Handover',
-                style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900, color: WarehouseDesign.textPrimary),
+              const Expanded(
+                child: Text(
+                  'Packed Orders Ready for Handover',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900, color: WarehouseDesign.textPrimary),
+                ),
               ),
+              const SizedBox(width: 8),
               WarehouseStatusPill(
                 label: '${readyOrders.length} Ready',
                 fg: WarehouseDesign.green,
@@ -438,14 +442,19 @@ class _WarehouseLoadingViewState extends State<WarehouseLoadingView> {
                         Expanded(
                           child: Text(
                             'Order #${ord.orderNumber}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
                           ),
                         ),
-                        WarehouseStatusPill(
-                          label: s.packedReadyLabel,
-                          fg: WarehouseDesign.green,
-                          bg: WarehouseDesign.greenSoft,
-                          borderColor: WarehouseDesign.greenBorder,
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: WarehouseStatusPill(
+                            label: s.packedReadyLabel,
+                            fg: WarehouseDesign.green,
+                            bg: WarehouseDesign.greenSoft,
+                            borderColor: WarehouseDesign.greenBorder,
+                          ),
                         ),
                       ],
                     ),
@@ -453,7 +462,7 @@ class _WarehouseLoadingViewState extends State<WarehouseLoadingView> {
                     Text(ord.shopName, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
                     const SizedBox(height: 6),
                     Text(
-                      '${ord.items.length} Items • ${ord.packedCartonCount} Cartons • ₹${ord.totalRupees.toStringAsFixed(0)}',
+                      '${ord.items.length} Items • ${ord.packedCartonCount} Cartons',
                       style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: WarehouseDesign.textSecondary),
                     ),
                     Text(

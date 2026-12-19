@@ -45,7 +45,7 @@ class _GstInvoiceChallanDialogState extends State<GstInvoiceChallanDialog> with 
     final o = widget.order;
     final buffer = StringBuffer();
     buffer.writeln('================================');
-    buffer.writeln('  ROUTIDROW FMCG DISTRIBUTORS   ');
+    buffer.writeln('    ROUTIDROW DISTRIBUTORS      ');
     buffer.writeln('   CENTRAL JODHPUR DEPOT        ');
     buffer.writeln('  GSTIN: 08AAACR8821B1ZM        ');
     buffer.writeln('  FSSAI: 12221026000412         ');
@@ -54,7 +54,7 @@ class _GstInvoiceChallanDialogState extends State<GstInvoiceChallanDialog> with 
     buffer.writeln('INV NO : INV-${o.orderNumber}');
     buffer.writeln('DATE   : ${o.createdAt.day.toString().padLeft(2, '0')}-${o.createdAt.month.toString().padLeft(2, '0')}-${o.createdAt.year} ${o.createdAt.hour.toString().padLeft(2, '0')}:${o.createdAt.minute.toString().padLeft(2, '0')}');
     buffer.writeln('VEHICLE: ${o.assignedCarNumber}');
-    buffer.writeln('DRIVER : Ramesh Choudhary');
+    buffer.writeln('DRIVER : ${widget.api.activeTruck.driverName}');
     buffer.writeln('--------------------------------');
     buffer.writeln('CUSTOMER DETAILS (दुकानदार):');
     buffer.writeln('SHOP   : ${o.shopName}');
@@ -100,11 +100,11 @@ class _GstInvoiceChallanDialogState extends State<GstInvoiceChallanDialog> with 
   void _shareViaWhatsApp() {
     final o = widget.order;
     final text = '''
-🧾 *ROUTIDROW FMCG DISTRIBUTOR - TAX INVOICE*
+🧾 *ROUTIDROW DISTRIBUTORS - TAX INVOICE*
 *Invoice No:* INV-${o.orderNumber}
 *Date:* ${o.createdAt.day}/${o.createdAt.month}/${o.createdAt.year}
 *Retailer:* ${o.shopName}
-*Vehicle:* ${o.assignedCarNumber} (Driver: Ramesh Choudhary)
+*Vehicle:* ${o.assignedCarNumber} (Driver: ${widget.api.activeTruck.driverName})
 
 📦 *Items Ordered:*
 ${o.items.map((i) => '• ${i.product.name} - ${i.quantity} ${i.unit.name.toUpperCase()}${i.freeQuantity > 0 ? " (+${i.freeQuantity} Free Scheme)" : ""} : ₹${i.totalRupees.toStringAsFixed(0)}').join('\n')}
@@ -210,7 +210,7 @@ _Generated via Routidrow Distribution OS. Helpline: +91 98290 12345_
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('ROUTIDROW FMCG DISTRIBUTOR', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: Color(0xFF0F172A))),
+                                Text('ROUTIDROW DISTRIBUTORS', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: Color(0xFF0F172A))),
                                 Text('Basni Industrial Area Phase II, Jodhpur (Raj.) - 342005', style: TextStyle(fontSize: 10.5, color: Color(0xFF64748B))),
                                 Text('GSTIN: 08AAACR8821B1ZM • FSSAI: 12221026000412', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF0284C7))),
                               ],

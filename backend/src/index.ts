@@ -1,6 +1,6 @@
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
-import { rateLimit, requestIp, canPerform, normalizeRole, verifyTenantMembership, resolveRetailerIdForUser } from './security';
+import { rateLimit, requestIp, canPerform, canPerformWithTenantPolicy, normalizeRole, verifyTenantMembership, resolveRetailerIdForUser } from './security';
 import { calculateGstBreakdown, evaluateCreditPolicy, buildRetailerLedgerStatements } from './fmcg-engine';
 import { dailyCycle } from './daily-cycle';
 import { fieldCycle } from './field-cycle';
@@ -117,10 +117,10 @@ const authMiddleware = async (c: any, next: any) => {
 
   // 2. Live database permissions check (use DB role, not stale JWT role claims)
   const user = await c.env.DB.prepare(
-    'SELECT id, is_active, company_id, role, full_name FROM users WHERE id = ?'
+    'SELECT id, is_active, company_id, role, full_name, COALESCE(token_version, 1) AS token_version FROM users WHERE id = ?'
   )
     .bind(payload.sub)
-    .first() as { id: string; is_active: number; company_id: string; role: string; full_name: string } | null;
+    .first() as { id: string; is_active: number; company_id: string; role: string; full_name: string; token_version: number } | null;
 
   if (!user || !user.is_active) {
     return c.json({ error: 'User account disabled' }, 403);
@@ -128,17 +128,28 @@ const authMiddleware = async (c: any, next: any) => {
 
   // Cross-tenant verification: verify membership in payload or active company/organization
   const targetCompanyId = payload.company_id || user.company_id;
+  if (payload.sid) {
+    const sess = await c.env.DB.prepare(
+      'SELECT company_id, is_revoked, COALESCE(token_version, 1) AS token_version FROM sessions WHERE id = ? AND user_id = ?'
+    ).bind(payload.sid, user.id).first() as { company_id: string; is_revoked: number; token_version: number } | null;
+    if (!sess || sess.is_revoked === 1 || sess.company_id !== targetCompanyId || sess.token_version !== (user.token_version ?? 1)) {
+      return c.json({ error: 'Session revoked, expired, or organization mismatch' }, 401);
+    }
+  }
   const membershipCheck = await verifyTenantMembership(c.env.DB, user.id, targetCompanyId);
   if (!membershipCheck.isMember) {
     return c.json({ error: 'Unauthorized tenant access: user is not an active member of requested organization' }, 403);
+  }
+  if (payload.ver >= 2 && payload.mv !== undefined && payload.mv !== membershipCheck.membershipVersion) {
+    return c.json({ error: 'Membership changed; token refresh required' }, 401);
   }
 
   const effectiveCompanyId = targetCompanyId;
   const effectiveRole = membershipCheck.role || user.role;
 
   const origin = c.req.header('X-RouteFlow-Account');
-  if (origin && origin !== `${user.id}:${user.company_id}` && origin !== `${user.id}:${effectiveCompanyId}`) {
-    return c.json({ error: 'Offline event belongs to a different account' }, 403);
+  if (origin && origin !== `${user.id}:${effectiveCompanyId}`) {
+    return c.json({ error: 'Offline event belongs to a different account or organization' }, 403);
   }
 
   // Set user payload using current verified tenant context and role
@@ -147,7 +158,8 @@ const authMiddleware = async (c: any, next: any) => {
     sid: payload.sid,
     company_id: effectiveCompanyId,
     role: effectiveRole,
-    name: user.full_name
+    name: user.full_name,
+    membershipVersion: membershipCheck.membershipVersion
   });
 
   await next();
@@ -177,11 +189,28 @@ app.post('/auth/login', async (c) => {
     return c.json({ error: 'User account disabled' }, 403);
   }
 
-  const isStagingSecurePassword = (c.env.ENVIRONMENT === 'development' || c.env.ENVIRONMENT === 'staging') && password === 'RouteFlow@2026!';
+  const isStagingSecurePassword = c.env.ENVIRONMENT === 'development' && password === 'RouteFlow@2026!';
   const isPasswordValid = isStagingSecurePassword || await verifyPassword(password, user.password_hash);
   if (!isPasswordValid) {
     return c.json({ error: 'Invalid credentials' }, 401);
   }
+
+  const { results: orgRows } = await c.env.DB.prepare(
+    `SELECT om.organization_id AS id, o.name, om.role, COALESCE(om.membership_version, 1) AS membership_version
+     FROM organization_memberships om
+     JOIN organizations o ON o.id = om.organization_id
+     WHERE om.user_id = ? AND om.is_active = 1 AND o.is_active = 1
+     ORDER BY CASE WHEN om.organization_id = ? THEN 0 ELSE 1 END, om.created_at ASC`
+  ).bind(user.id, user.company_id).all<any>();
+
+  const organizations = orgRows || [];
+  if (!organizations.length) {
+    return c.json({ error: 'No active organization membership found for user' }, 403);
+  }
+  const activeOrg = organizations[0];
+  const effectiveRole = activeOrg.role;
+  const tokenVersion = user.token_version ?? 1;
+  const membershipVersion = activeOrg.membership_version ?? 1;
 
   const nowSec = Math.floor(Date.now() / 1000);
   const accessExpirySeconds = parseInt(c.env.JWT_ACCESS_EXPIRY || '900', 10);
@@ -193,36 +222,22 @@ app.post('/auth/login', async (c) => {
 
   // Create explicit per-device session
   await c.env.DB.prepare(
-    'INSERT INTO sessions (id, user_id, company_id, device_id, refresh_token_hash, is_revoked, created_at, last_active_at, expires_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)'
+    'INSERT INTO sessions (id, user_id, company_id, device_id, refresh_token_hash, is_revoked, token_version, created_at, last_active_at, expires_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?)'
   )
-    .bind(sessionId, user.id, user.company_id, device_id || 'default_device', refreshTokenHash, nowSec, nowSec, nowSec + refreshExpirySeconds)
+    .bind(sessionId, user.id, activeOrg.id, device_id || 'default_device', refreshTokenHash, tokenVersion, nowSec, nowSec, nowSec + refreshExpirySeconds)
     .run();
 
   const accessToken = await sign({
     sub: user.id,
     sid: sessionId,
-    company_id: user.company_id,
-    role: user.role,
+    company_id: activeOrg.id,
+    role: effectiveRole,
     name: user.full_name,
+    tv: tokenVersion,
+    mv: membershipVersion,
+    ver: 2,
     exp: nowSec + accessExpirySeconds,
   }, c.env.JWT_SECRET);
-
-  let organizations: any[] = [];
-  try {
-    const { results } = await c.env.DB.prepare(
-      `SELECT om.organization_id AS id, o.name, om.role
-       FROM organization_memberships om
-       JOIN organizations o ON o.id = om.organization_id
-       WHERE om.user_id = ? AND om.is_active = 1`
-    ).bind(user.id).all();
-    organizations = results || [];
-  } catch {
-    // If migration 0019 has not been executed yet
-  }
-
-  if (!organizations.length) {
-    organizations = [{ id: user.company_id, name: 'Default Company', role: user.role }];
-  }
 
   return c.json({
     access_token: accessToken,
@@ -230,10 +245,10 @@ app.post('/auth/login', async (c) => {
     user: {
       id: user.id,
       name: user.full_name,
-      role: user.role,
-      company_id: user.company_id
+      role: effectiveRole,
+      company_id: activeOrg.id
     },
-    organizations
+    organizations: organizations.map((o: any) => ({ id: o.id, name: o.name, role: o.role }))
   });
 });
 
@@ -261,16 +276,14 @@ app.post('/auth/switch-organization', authMiddleware, async (c) => {
     company_id: targetOrgId,
     role: effectiveRole,
     name: user.name,
+    mv: check.membershipVersion,
+    ver: 2,
     exp: nowSec + accessExpirySeconds,
   }, c.env.JWT_SECRET);
 
   // Update session record
-  try {
-    await c.env.DB.prepare('UPDATE sessions SET company_id = ?, last_active_at = ? WHERE id = ?')
-      .bind(targetOrgId, nowSec, user.sid).run();
-  } catch {
-    // Sessions table update fallback
-  }
+  await c.env.DB.prepare('UPDATE sessions SET company_id = ?, last_active_at = ? WHERE id = ? AND user_id = ?')
+    .bind(targetOrgId, nowSec, user.sid, user.sub).run();
 
   return c.json({
     access_token: newAccessToken,
@@ -334,6 +347,17 @@ app.post('/auth/refresh', async (c) => {
     return c.json({ error: 'User account disabled or not found' }, 403);
   }
 
+  const targetOrgId = session.company_id || user.company_id;
+  const membershipCheck = await verifyTenantMembership(c.env.DB, user.id, targetOrgId);
+  if (!membershipCheck.isMember) {
+    await c.env.DB.prepare('UPDATE sessions SET is_revoked = 1 WHERE id = ?').bind(session.id).run();
+    return c.json({ error: 'Unauthorized tenant access: membership revoked or inactive' }, 403);
+  }
+  if ((session.token_version ?? 1) !== (user.token_version ?? 1)) {
+    await c.env.DB.prepare('UPDATE sessions SET is_revoked = 1 WHERE id = ?').bind(session.id).run();
+    return c.json({ error: 'Session invalidated; please sign in again' }, 401);
+  }
+
   // 3. Conditional and atomic refresh token rotation
   const newRefreshToken = crypto.randomUUID();
   const newRefreshTokenHash = await sha256Hex(newRefreshToken);
@@ -353,12 +377,16 @@ app.post('/auth/refresh', async (c) => {
     return c.json({ error: 'Refresh token reused or session revoked' }, 401);
   }
 
+  const effectiveRole = membershipCheck.role || user.role;
   const accessToken = await sign({
     sub: user.id,
     sid: session.id,
-    company_id: user.company_id,
-    role: user.role,
+    company_id: targetOrgId,
+    role: effectiveRole,
     name: user.full_name,
+    tv: user.token_version ?? 1,
+    mv: membershipCheck.membershipVersion,
+    ver: 2,
     exp: nowSec + accessExpirySeconds,
   }, c.env.JWT_SECRET);
 
@@ -368,8 +396,8 @@ app.post('/auth/refresh', async (c) => {
     user: {
       id: user.id,
       name: user.full_name,
-      role: user.role,
-      company_id: user.company_id
+      role: effectiveRole,
+      company_id: targetOrgId
     }
   });
 });
@@ -419,6 +447,9 @@ app.get('/retailers', authMiddleware, async (c) => {
 
 app.get('/products', authMiddleware, async (c) => {
   const user = c.get('user');
+  if (!canPerform(user.role, 'catalog:read')) {
+    return c.json({ error: 'Permission denied: catalog:read required' }, 403);
+  }
   const includeInactive = c.req.query('include_inactive') === 'true';
   const query = includeInactive
     ? 'SELECT id, name, hindi_name AS hindiName, category, price_paise AS pricePaise, mrp_paise AS mrpPaise, stock_quantity AS stockQuantity, reserved_quantity AS reservedQuantity, unit, sku, barcode, image_url AS imageUrl, product_image_key AS productImageKey, tracks_expiry AS tracksExpiry, is_active AS isActive FROM products WHERE company_id = ?'
@@ -433,6 +464,9 @@ app.get('/products', authMiddleware, async (c) => {
 
 app.get('/products/by-barcode/:barcode', authMiddleware, async (c) => {
   const user = c.get('user');
+  if (!canPerform(user.role, 'catalog:read')) {
+    return c.json({ error: 'Permission denied: catalog:read required' }, 403);
+  }
   const barcode = c.req.param('barcode');
   const product = await c.env.DB.prepare(
     `SELECT id, name, hindi_name AS hindiName, category, price_paise AS pricePaise,
@@ -467,6 +501,9 @@ app.get('/products/by-barcode/:barcode', authMiddleware, async (c) => {
 
 app.get('/products/:id', authMiddleware, async (c) => {
   const user = c.get('user');
+  if (!canPerform(user.role, 'catalog:read')) {
+    return c.json({ error: 'Permission denied: catalog:read required' }, 403);
+  }
   const id = c.req.param('id');
   const product = await c.env.DB.prepare(
     `SELECT id, name, hindi_name AS hindiName, category, price_paise AS pricePaise,
@@ -501,7 +538,7 @@ app.get('/products/:id', authMiddleware, async (c) => {
 
 app.post('/products/:id/image', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (user.role !== 'WAREHOUSE_MANAGER' && user.role !== 'OWNER' && user.role !== 'ADMIN') {
+  if (!['WAREHOUSE', 'OWNER', 'ADMIN'].includes(normalizeRole(user.role))) {
     return c.json({ error: 'Permission denied: warehouse, owner, or admin role required' }, 403);
   }
   const id = c.req.param('id');
@@ -533,7 +570,7 @@ app.post('/products/:id/image', authMiddleware, async (c) => {
 
 app.get('/delivery-executives', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (user.role !== 'WAREHOUSE_MANAGER' && user.role !== 'OWNER' && user.role !== 'ADMIN') {
+  if (!['WAREHOUSE', 'OWNER', 'ADMIN'].includes(normalizeRole(user.role))) {
     return c.json({ error: 'Permission denied: warehouse, owner, or admin role required' }, 403);
   }
 
@@ -943,8 +980,9 @@ app.get('/orders/:id', authMiddleware, async (c) => {
 
 app.post('/orders/:id/approve', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (!canPerform(user.role, 'order:approve')) {
-    return c.json({ error: 'Permission denied: owner or admin role required to approve orders' }, 403);
+  const permCheck = await canPerformWithTenantPolicy(c.env.DB, user.company_id, user.role, 'order:approve');
+  if (!permCheck.allowed) {
+    return c.json({ error: permCheck.reason || 'Permission denied: owner or admin role required to approve orders' }, 403);
   }
 
   const orderId = c.req.param('id');
@@ -1108,7 +1146,7 @@ app.post('/orders/:id/reject', authMiddleware, async (c) => {
 
 app.post('/orders/:id/start-picking', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (user.role !== 'WAREHOUSE_MANAGER' && user.role !== 'OWNER') {
+  if (!['WAREHOUSE', 'OWNER'].includes(normalizeRole(user.role))) {
     return c.json({ error: 'Permission denied: warehouse role required' }, 403);
   }
 
@@ -1142,7 +1180,7 @@ app.post('/orders/:id/start-picking', authMiddleware, async (c) => {
 
 app.post('/orders/:id/pick-item', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (user.role !== 'WAREHOUSE_MANAGER' && user.role !== 'OWNER') {
+  if (!['WAREHOUSE', 'OWNER'].includes(normalizeRole(user.role))) {
     return c.json({ error: 'Permission denied: warehouse role required' }, 403);
   }
 
@@ -1183,7 +1221,7 @@ app.post('/orders/:id/pick-item', authMiddleware, async (c) => {
 
 app.post('/orders/:id/pack', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (user.role !== 'WAREHOUSE_MANAGER' && user.role !== 'OWNER' && user.role !== 'ADMIN') {
+  if (!['WAREHOUSE', 'OWNER', 'ADMIN'].includes(normalizeRole(user.role))) {
     return c.json({ error: 'Permission denied: warehouse, owner, or admin role required' }, 403);
   }
 
@@ -1235,7 +1273,7 @@ app.post('/orders/:id/pack', authMiddleware, async (c) => {
 
 app.post('/orders/:id/dispatch', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (user.role !== 'WAREHOUSE_MANAGER' && user.role !== 'OWNER' && user.role !== 'ADMIN') {
+  if (!['WAREHOUSE', 'OWNER', 'ADMIN'].includes(normalizeRole(user.role))) {
     return c.json({ error: 'Permission denied: warehouse, owner, or admin role required' }, 403);
   }
 
@@ -1262,8 +1300,8 @@ app.post('/orders/:id/dispatch', authMiddleware, async (c) => {
   }
 
   // Validate delivery employee belongs to this company and has delivery role
-  const deliveryEmployee = await c.env.DB.prepare('SELECT * FROM users WHERE id = ? AND company_id = ? AND role = ? AND is_active = 1')
-    .bind(deliveryEmployeeId, user.company_id, 'DELIVERY_EXECUTIVE')
+  const deliveryEmployee = await c.env.DB.prepare("SELECT * FROM users WHERE id = ? AND company_id = ? AND role IN ('DELIVERY', 'DELIVERY_EXECUTIVE') AND is_active = 1")
+    .bind(deliveryEmployeeId, user.company_id)
     .first() as any;
 
   if (!deliveryEmployee) {
@@ -1310,7 +1348,7 @@ app.post('/orders/:id/request-otp', authMiddleware, requestOtp);
 
 app.post('/orders/:id/deliver', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (user.role !== 'DELIVERY_EXECUTIVE' && user.role !== 'OWNER') {
+  if (!['DELIVERY', 'OWNER'].includes(normalizeRole(user.role))) {
     return c.json({ error: 'Permission denied: delivery role required' }, 403);
   }
 
@@ -1338,7 +1376,7 @@ app.post('/orders/:id/deliver', authMiddleware, async (c) => {
   if (!order) return c.json({ error: 'Order not found' }, 404);
 
   // Delivery employee authorization check: only assigned driver or Owner can complete delivery
-  if (user.role === 'DELIVERY_EXECUTIVE' && order.delivery_employee_id !== user.sub) {
+  if (normalizeRole(user.role) === 'DELIVERY' && order.delivery_employee_id !== user.sub) {
     return c.json({ error: 'Unauthorized: you are not the assigned delivery executive for this order' }, 403);
   }
 
@@ -1642,7 +1680,7 @@ app.post('/orders/:id/deliver', authMiddleware, async (c) => {
 
 app.post('/orders/:id/delivery-failed', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (user.role !== 'DELIVERY_EXECUTIVE' && user.role !== 'OWNER') {
+  if (!['DELIVERY', 'OWNER'].includes(normalizeRole(user.role))) {
     return c.json({ error: 'Permission denied: delivery role required' }, 403);
   }
 
@@ -1665,7 +1703,7 @@ app.post('/orders/:id/delivery-failed', authMiddleware, async (c) => {
 
   if (!order) return c.json({ error: 'Order not found' }, 404);
 
-  if (user.role === 'DELIVERY_EXECUTIVE' && order.delivery_employee_id !== user.sub) {
+  if (normalizeRole(user.role) === 'DELIVERY' && order.delivery_employee_id !== user.sub) {
     return c.json({ error: 'Unauthorized: you are not the assigned delivery executive for this order' }, 403);
   }
 
@@ -1748,7 +1786,7 @@ app.post('/orders/:id/delivery-failed', authMiddleware, async (c) => {
 
 app.post('/orders/:id/retry-delivery', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (user.role !== 'OWNER' && user.role !== 'WAREHOUSE_MANAGER') {
+  if (!['OWNER', 'WAREHOUSE'].includes(normalizeRole(user.role))) {
     return c.json({ error: 'Permission denied: owner or warehouse manager role required' }, 403);
   }
 
@@ -1865,6 +1903,10 @@ app.post('/orders/:id/retry-delivery', authMiddleware, async (c) => {
 
 app.get('/warehouse/undelivered-goods', authMiddleware, async (c) => {
   const user = c.get('user');
+  const normRole = normalizeRole(user.role);
+  if (!['OWNER', 'ADMIN', 'WAREHOUSE', 'DELIVERY'].includes(normRole)) {
+    return c.json({ error: 'Permission denied' }, 403);
+  }
   const statusFilter = c.req.query('status');
   const driverFilter = c.req.query('driverId');
 
@@ -1888,7 +1930,7 @@ app.get('/warehouse/undelivered-goods', authMiddleware, async (c) => {
   `;
   const params: any[] = [user.company_id];
 
-  if (user.role === 'DELIVERY_EXECUTIVE') {
+  if (normRole === 'DELIVERY') {
     query += ' AND u.driver_id = ?';
     params.push(user.sub);
   } else if (driverFilter) {
@@ -1908,7 +1950,8 @@ app.get('/warehouse/undelivered-goods', authMiddleware, async (c) => {
 
 app.post('/warehouse/undelivered-goods/:id/acknowledge', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (user.role !== 'WAREHOUSE_MANAGER' && user.role !== 'OWNER') {
+  const normRole = normalizeRole(user.role);
+  if (normRole !== 'WAREHOUSE' && normRole !== 'OWNER') {
     return c.json({ error: 'Permission denied: warehouse manager or owner required' }, 403);
   }
 
@@ -2024,7 +2067,7 @@ app.post('/warehouse/undelivered-goods/:id/acknowledge', authMiddleware, async (
 
 app.get('/owner/delivery-exceptions', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (user.role !== 'OWNER') {
+  if (normalizeRole(user.role) !== 'OWNER') {
     return c.json({ error: 'Permission denied: owner role required' }, 403);
   }
 
@@ -2051,7 +2094,7 @@ app.get('/owner/delivery-exceptions', authMiddleware, async (c) => {
 
 app.get('/owner/driver-held-stock', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (user.role !== 'OWNER' && user.role !== 'WAREHOUSE_MANAGER') {
+  if (!['OWNER', 'WAREHOUSE'].includes(normalizeRole(user.role))) {
     return c.json({ error: 'Permission denied: owner or warehouse manager required' }, 403);
   }
 
@@ -2078,7 +2121,7 @@ app.get('/owner/driver-held-stock', authMiddleware, async (c) => {
 
 app.post('/products', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (user.role !== 'OWNER' && user.role !== 'ADMIN') {
+  if (!['OWNER', 'ADMIN'].includes(normalizeRole(user.role))) {
     return c.json({ error: 'Permission denied: owner or admin role required' }, 403);
   }
 
@@ -2122,7 +2165,7 @@ app.post('/products', authMiddleware, async (c) => {
 
 app.delete('/products/:id', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (user.role !== 'OWNER' && user.role !== 'ADMIN') {
+  if (!['OWNER', 'ADMIN'].includes(normalizeRole(user.role))) {
     return c.json({ error: 'Permission denied: owner or admin role required' }, 403);
   }
 
@@ -2135,12 +2178,12 @@ app.delete('/products/:id', authMiddleware, async (c) => {
   const now = Date.now();
   try {
     const statements = [
-      c.env.DB.prepare('DELETE FROM product_batches WHERE product_id = ?').bind(id),
-      c.env.DB.prepare('DELETE FROM stock_movements WHERE product_id = ?').bind(id),
-      c.env.DB.prepare('DELETE FROM stock_adjustments WHERE product_id = ?').bind(id),
-      c.env.DB.prepare('DELETE FROM grn_items WHERE product_id = ?').bind(id),
-      c.env.DB.prepare('DELETE FROM return_items WHERE product_id = ?').bind(id),
-      c.env.DB.prepare('DELETE FROM order_items WHERE product_id = ?').bind(id),
+      c.env.DB.prepare('DELETE FROM product_batches WHERE product_id = ? AND company_id = ?').bind(id, user.company_id),
+      c.env.DB.prepare('DELETE FROM stock_movements WHERE product_id = ? AND company_id = ?').bind(id, user.company_id),
+      c.env.DB.prepare('DELETE FROM stock_adjustments WHERE product_id = ? AND company_id = ?').bind(id, user.company_id),
+      c.env.DB.prepare('DELETE FROM grn_items WHERE product_id = ? AND grn_id IN (SELECT id FROM goods_receipt_notes WHERE company_id = ?)').bind(id, user.company_id),
+      c.env.DB.prepare('DELETE FROM return_items WHERE product_id = ? AND return_id IN (SELECT id FROM return_requests WHERE company_id = ?)').bind(id, user.company_id),
+      c.env.DB.prepare('DELETE FROM order_items WHERE product_id = ? AND order_id IN (SELECT id FROM orders WHERE company_id = ?)').bind(id, user.company_id),
       c.env.DB.prepare('DELETE FROM products WHERE id = ? AND company_id = ?').bind(id, user.company_id),
       c.env.DB.prepare(
         'INSERT INTO audit_logs (id, company_id, user_id, action, entity_id, details, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?)'
@@ -2158,7 +2201,7 @@ app.delete('/products/:id', authMiddleware, async (c) => {
 
 app.put('/products/:id', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (user.role !== 'OWNER') {
+  if (normalizeRole(user.role) !== 'OWNER') {
     return c.json({ error: 'Permission denied: owner role required' }, 403);
   }
 
@@ -2196,7 +2239,7 @@ app.put('/products/:id', authMiddleware, async (c) => {
 
 app.post('/inventory/adjust', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (user.role !== 'OWNER' && user.role !== 'WAREHOUSE_MANAGER') {
+  if (!['OWNER', 'WAREHOUSE'].includes(normalizeRole(user.role))) {
     return c.json({ error: 'Permission denied: owner or warehouse role required' }, 403);
   }
 
@@ -2340,7 +2383,8 @@ app.post('/retailers', authMiddleware, async (c) => {
 
 app.put('/retailers/:id', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (!['OWNER', 'ADMIN', 'FIELD_SALES_REP', 'SALES'].includes(user.role)) {
+  const normRole = normalizeRole(user.role);
+  if (!['OWNER', 'ADMIN', 'FIELD_SALES_REP', 'SALES'].includes(normRole)) {
     return c.json({ error: 'Permission denied: owner, admin or sales role required' }, 403);
   }
 
@@ -2351,8 +2395,19 @@ app.put('/retailers/:id', authMiddleware, async (c) => {
 
   if (!existing) return c.json({ error: 'Retailer not found' }, 404);
 
+  const canOverrideCredit = canPerform(normRole, 'retailer:credit_override');
+  if (!canOverrideCredit && (body.creditLimitPaise !== undefined || body.credit_limit_paise !== undefined || body.paymentTermsDays !== undefined || body.payment_terms_days !== undefined || body.isActive !== undefined)) {
+    return c.json({ error: 'Forbidden: credit limit, payment terms, or active status override requires retailer:credit_override permission' }, 403);
+  }
+
   const name = body.name !== undefined ? body.name.trim() : existing.name;
   const beatId = body.beatId || body.beat_id || existing.beat_id;
+  if (body.beatId || body.beat_id) {
+    const foreignBeat = await c.env.DB.prepare('SELECT company_id FROM beats WHERE id = ?').bind(beatId).first<{ company_id: string }>();
+    if (foreignBeat && foreignBeat.company_id !== user.company_id) {
+      return c.json({ error: 'Forbidden: beat belongs to another organization' }, 403);
+    }
+  }
   const address = body.address !== undefined ? body.address.trim() : existing.address;
   const contactNumber = body.contactNumber || body.contact_number || existing.contact_number;
   const creditLimitPaise = body.creditLimitPaise ?? body.credit_limit_paise ?? existing.credit_limit_paise;
@@ -2378,7 +2433,7 @@ app.put('/retailers/:id', authMiddleware, async (c) => {
 
 app.get('/employees', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (user.role !== 'OWNER') {
+  if (normalizeRole(user.role) !== 'OWNER') {
     return c.json({ error: 'Permission denied: owner role required' }, 403);
   }
 
@@ -2402,7 +2457,7 @@ app.get('/employees', authMiddleware, async (c) => {
 
 app.post('/employees', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (user.role !== 'OWNER') {
+  if (normalizeRole(user.role) !== 'OWNER') {
     return c.json({ error: 'Permission denied: owner role required' }, 403);
   }
 
@@ -2428,6 +2483,14 @@ app.post('/employees', authMiddleware, async (c) => {
     return c.json({ error: `Invalid role. Allowed: ${VALID_ROLES.join(', ')}` }, 400);
   }
 
+  const normRole = normalizeRole(role);
+  if (beatId) {
+    const beat = await c.env.DB.prepare('SELECT company_id FROM beats WHERE id = ?').bind(beatId).first<{ company_id: string }>();
+    if (beat && beat.company_id !== user.company_id) {
+      return c.json({ error: 'Forbidden: beat belongs to another organization' }, 403);
+    }
+  }
+
   const passwordHash = bcrypt.hashSync(password, 10);
   const id = body.id || `user_${crypto.randomUUID().slice(0, 8)}`;
   const now = Date.now();
@@ -2436,13 +2499,17 @@ app.post('/employees', authMiddleware, async (c) => {
     c.env.DB.prepare(
       `INSERT INTO users (id, company_id, username, password_hash, full_name, role, is_active, created_at)
        VALUES (?, ?, ?, ?, ?, ?, 1, ?)`
-    ).bind(id, user.company_id, username, passwordHash, fullName, role, now),
+    ).bind(id, user.company_id, username, passwordHash, fullName, normRole, now),
+    c.env.DB.prepare(
+      `INSERT INTO organization_memberships (id, organization_id, user_id, role, is_active, membership_version, created_at)
+       VALUES (?, ?, ?, ?, 1, 1, ?)`
+    ).bind(`mem_${id}`, user.company_id, id, normRole, now),
     c.env.DB.prepare(
       'INSERT INTO audit_logs (id, company_id, user_id, action, entity_id, details, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?)'
-    ).bind(crypto.randomUUID(), user.company_id, user.sub, 'EMPLOYEE_CREATED', id, `Created employee: ${fullName} (${role})`, now)
+    ).bind(crypto.randomUUID(), user.company_id, user.sub, 'EMPLOYEE_CREATED', id, `Created employee: ${fullName} (${normRole})`, now)
   ];
 
-  if ((role === 'SALESPERSON' || role === 'SALES') && beatId) {
+  if (normRole === 'SALES' && beatId) {
     statements.push(
       c.env.DB.prepare(
         `INSERT OR REPLACE INTO user_beat_assignments (user_id, beat_id, company_id, created_at)
@@ -2464,7 +2531,7 @@ app.post('/employees', authMiddleware, async (c) => {
 
 app.put('/employees/:id/deactivate', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (user.role !== 'OWNER') {
+  if (normalizeRole(user.role) !== 'OWNER') {
     return c.json({ error: 'Permission denied: owner role required' }, 403);
   }
 
@@ -2477,6 +2544,8 @@ app.put('/employees/:id/deactivate', authMiddleware, async (c) => {
   const statements = [
     c.env.DB.prepare('UPDATE users SET is_active = 0 WHERE id = ? AND company_id = ?')
       .bind(targetUserId, user.company_id),
+    c.env.DB.prepare('UPDATE organization_memberships SET is_active = 0, membership_version = COALESCE(membership_version, 1) + 1 WHERE organization_id = ? AND user_id = ?')
+      .bind(user.company_id, targetUserId),
     // Instantly revoke all active sessions for this employee
     c.env.DB.prepare('UPDATE sessions SET is_revoked = 1 WHERE user_id = ? AND company_id = ?')
       .bind(targetUserId, user.company_id),
@@ -2491,7 +2560,7 @@ app.put('/employees/:id/deactivate', authMiddleware, async (c) => {
 
 app.put('/employees/:id/reset-password', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (user.role !== 'OWNER' && user.role !== 'ADMIN') {
+  if (!['OWNER', 'ADMIN'].includes(normalizeRole(user.role))) {
     return c.json({ error: 'Permission denied: owner or admin role required' }, 403);
   }
 
@@ -2504,10 +2573,13 @@ app.put('/employees/:id/reset-password', authMiddleware, async (c) => {
   }
 
   // Ensure target user belongs to the same tenant company
-  const targetUser = await c.env.DB.prepare('SELECT id, full_name, username FROM users WHERE id = ? AND company_id = ?')
-    .bind(targetUserId, user.company_id).first();
+  const targetUser = await c.env.DB.prepare('SELECT id, full_name, username, role FROM users WHERE id = ? AND company_id = ?')
+    .bind(targetUserId, user.company_id).first<any>();
   if (!targetUser) {
     return c.json({ error: 'Employee not found in your organization' }, 404);
+  }
+  if (normalizeRole(user.role) !== 'OWNER' && normalizeRole(targetUser.role) === 'OWNER') {
+    return c.json({ error: 'Forbidden: Admin cannot reset an Owner password' }, 403);
   }
 
   const passwordHash = bcrypt.hashSync(newPassword, 10);
@@ -2534,6 +2606,9 @@ app.put('/employees/:id/reset-password', authMiddleware, async (c) => {
 
 app.get('/beats', authMiddleware, async (c) => {
   const user = c.get('user');
+  if (!canPerform(user.role, 'retailer:read')) {
+    return c.json({ error: 'Permission denied' }, 403);
+  }
   const { results } = await c.env.DB.prepare(
     `SELECT b.id, b.name, b.description, b.working_days AS workingDays, b.is_active AS isActive,
             (SELECT COUNT(*) FROM retailers r WHERE r.beat_id = b.id AND r.company_id = b.company_id AND r.is_active = 1) AS retailerCount,
@@ -2558,7 +2633,7 @@ app.get('/beats', authMiddleware, async (c) => {
 
 app.post('/beats', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (user.role !== 'OWNER') {
+  if (normalizeRole(user.role) !== 'OWNER') {
     return c.json({ error: 'Permission denied: owner role required' }, 403);
   }
 
@@ -2573,10 +2648,16 @@ app.post('/beats', authMiddleware, async (c) => {
     return c.json({ error: 'Beat name is required' }, 400);
   }
 
+  const existingBeat = await c.env.DB.prepare('SELECT company_id FROM beats WHERE id = ?').bind(id).first<{ company_id: string }>();
+  if (existingBeat && existingBeat.company_id !== user.company_id) {
+    return c.json({ error: 'Forbidden: beat ID belongs to another organization' }, 403);
+  }
+
   await c.env.DB.prepare(
     `INSERT INTO beats (id, company_id, name, description, working_days, is_active, created_at)
      VALUES (?, ?, ?, ?, ?, 1, ?)
-     ON CONFLICT(id) DO UPDATE SET name = excluded.name, description = excluded.description, working_days = excluded.working_days`
+     ON CONFLICT(id) DO UPDATE SET name = excluded.name, description = excluded.description, working_days = excluded.working_days
+     WHERE beats.company_id = excluded.company_id`
   ).bind(id, user.company_id, name, description, workingDays, now).run();
 
   return c.json({ success: true, beat: { id, name, description, workingDays: workingDays.split(','), isActive: true } });
@@ -2584,7 +2665,7 @@ app.post('/beats', authMiddleware, async (c) => {
 
 app.post('/beats/:id/assign', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (user.role !== 'OWNER' && user.role !== 'ADMIN') {
+  if (!['OWNER', 'ADMIN'].includes(normalizeRole(user.role))) {
     return c.json({ error: 'Permission denied: owner or admin role required' }, 403);
   }
 
@@ -2596,11 +2677,17 @@ app.post('/beats/:id/assign', authMiddleware, async (c) => {
     return c.json({ error: 'userId is required' }, 400);
   }
 
-  const targetUser = await c.env.DB.prepare('SELECT id FROM users WHERE id = ? AND company_id = ? AND role = ? AND is_active = 1')
-    .bind(userId, user.company_id, 'SALESPERSON')
-    .first();
+  const beat = await c.env.DB.prepare('SELECT id FROM beats WHERE id = ? AND company_id = ?')
+    .bind(beatId, user.company_id).first();
+  if (!beat) {
+    return c.json({ error: 'Beat not found in organization' }, 404);
+  }
 
-  if (!targetUser) {
+  const targetUser = await c.env.DB.prepare('SELECT id, role FROM users WHERE id = ? AND company_id = ? AND is_active = 1')
+    .bind(userId, user.company_id)
+    .first<{ id: string; role: string }>();
+
+  if (!targetUser || normalizeRole(targetUser.role) !== 'SALES') {
     return c.json({ error: 'Invalid or inactive salesperson in this company' }, 400);
   }
 
@@ -3569,6 +3656,9 @@ app.get('/retailers/:id/ledger', authMiddleware, async (c) => {
 
 app.get('/credit-policy', authMiddleware, async (c) => {
   const user = c.get('user');
+  if (!canPerform(user.role, 'retailer:read')) {
+    return c.json({ error: 'Permission denied' }, 403);
+  }
   try {
     const policy = await c.env.DB.prepare(
       'SELECT id, company_id, policy_mode, max_overdue_days, max_overdue_invoices, allow_sales_override, require_override_reason FROM credit_policies WHERE company_id = ?'
@@ -3652,6 +3742,10 @@ app.get('/accounting/summary', authMiddleware, async (c) => {
 });
 
 app.post('/accounting/gst-calculate', authMiddleware, async (c) => {
+  const user = c.get('user');
+  if (!['OWNER', 'ADMIN', 'ACCOUNTANT', 'SALES', 'SALES_MANAGER'].includes(normalizeRole(user.role))) {
+    return c.json({ error: 'Permission denied' }, 403);
+  }
   const body = await c.req.json().catch(() => ({}));
   const items: any[] = Array.isArray(body?.items) ? body.items : [];
   const isInterState = Boolean(body?.isInterState);

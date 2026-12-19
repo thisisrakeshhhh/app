@@ -24,8 +24,23 @@ class _DeliveryTripsViewState extends State<DeliveryTripsView> {
   GoogleMapController? _mapController;
   final TextEditingController _otpCtrl = TextEditingController();
 
+  void _onGeometryUpdated() {
+    if (mounted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    BeatRoadGeometryService.geometryRevision.addListener(_onGeometryUpdated);
+  }
+
   @override
   void dispose() {
+    BeatRoadGeometryService.geometryRevision.removeListener(_onGeometryUpdated);
     _otpCtrl.dispose();
     super.dispose();
   }
@@ -470,14 +485,22 @@ class _DeliveryTripsViewState extends State<DeliveryTripsView> {
                       if (!s.isDelivered)
                         ElevatedButton.icon(
                           icon: const Icon(Icons.check, size: 15),
-                          label: const Text('Deliver & Verify OTP', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                          label: const Text('Deliver (No OTP)', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: const Color(0xFF047857),
                             foregroundColor: Colors.white,
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                           ),
-                          onPressed: () => _showOtpDialog(s),
+                          onPressed: () {
+                            widget.api.markDeliveryComplete(s.id);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                backgroundColor: const Color(0xFF059669),
+                                content: Text('✅ ${s.shopName} delivered & ₹${s.codAmountRupees.toStringAsFixed(0)} collected!'),
+                              ),
+                            );
+                          },
                         )
                       else
                         Container(
@@ -532,59 +555,32 @@ class _DeliveryTripsViewState extends State<DeliveryTripsView> {
 
   Widget _buildDeliveryRoadMap(List<DeliveryStop> stops) {
     final isChd = widget.api.activeTerritory == 'chandigarh';
-    final vanLatLng = isChd ? const LatLng(30.7280, 76.7640) : const LatLng(26.2845, 73.0162);
-    final godownLatLng = isChd ? const LatLng(30.7050, 76.7900) : const LatLng(26.2485, 73.0180);
-
-    final markers = <Marker>{
-      // Delivery Van Pin
-      Marker(
-        markerId: const MarkerId('delivery_van_current'),
-        position: vanLatLng,
-        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
-        infoWindow: InfoWindow(
-          title: isChd ? 'My Delivery Van (CH-01-GA-1234)' : 'My Delivery Van (RJ-19-GA-1234)',
-          snippet: 'En Route to Next Drop',
-        ),
-        zIndexInt: 100,
-      ),
-      // Central Godown Depot
-      Marker(
-        markerId: const MarkerId('godown_depot_origin'),
-        position: godownLatLng,
-        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange),
-        infoWindow: InfoWindow(
-          title: isChd ? 'Chandigarh Industrial Area Depot' : 'Central FMCG Godown',
-          snippet: 'Dispatch Origin Yard',
-        ),
-        zIndexInt: 90,
-      ),
-    };
+    final markers = <Marker>{};
 
     final routeIds = stops.map((s) => s.routeId).whereType<String>().toSet();
     final polylines = <Polyline>{};
 
-    // Stop Destination Markers: ONLY visible when a specific route is selected!
-    // In overview mode, map is clean with road lines only (no location pin icons: purple, blue, red etc.).
-    if (_selectedRouteFilter != 'all') {
-      final activeStops = stops.where((s) => s.routeId == _selectedRouteFilter).toList();
-      for (int i = 0; i < activeStops.length; i++) {
-        final s = activeStops[i];
-        if (s.latitude != null && s.longitude != null) {
-          final hue = BeatRouteColors.getHue(_selectedRouteFilter);
+    // Delivery Map shows ONLY the shop locations for delivery (all assigned stops or selected route stops).
+    final activeStops = _selectedRouteFilter == 'all'
+        ? stops
+        : stops.where((s) => s.routeId == _selectedRouteFilter).toList();
+    for (int i = 0; i < activeStops.length; i++) {
+      final s = activeStops[i];
+      if (s.latitude != null && s.longitude != null) {
+        final hue = BeatRouteColors.getHue(s.routeId ?? _selectedRouteFilter);
 
-          markers.add(
-            Marker(
-              markerId: MarkerId(s.id),
-              position: LatLng(s.latitude!, s.longitude!),
-              icon: BitmapDescriptor.defaultMarkerWithHue(hue),
-              alpha: s.isDelivered ? 0.6 : 1.0,
-              infoWindow: InfoWindow(
-                title: 'Stop ${i + 1}: ${s.shopName}',
-                snippet: '${s.displayParcelId} • COD: ₹${s.codAmountRupees.toStringAsFixed(0)}',
-              ),
+        markers.add(
+          Marker(
+            markerId: MarkerId(s.id),
+            position: LatLng(s.latitude!, s.longitude!),
+            icon: BitmapDescriptor.defaultMarkerWithHue(hue),
+            alpha: s.isDelivered ? 0.6 : 1.0,
+            infoWindow: InfoWindow(
+              title: 'Stop ${i + 1}: ${s.shopName}',
+              snippet: '${s.displayParcelId} • COD: ₹${s.codAmountRupees.toStringAsFixed(0)}',
             ),
-          );
-        }
+          ),
+        );
       }
     }
 
@@ -1199,16 +1195,6 @@ class _DeliveryStopsViewState extends State<DeliveryStopsView> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    OutlinedButton(
-                      onPressed: () => _showOtpDialog(stop),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        side: const BorderSide(color: Color(0xFFCBD5E1)),
-                      ),
-                      child: const Text('OTP', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF475569))),
-                    ),
                   ],
                 )
               else
@@ -1288,7 +1274,7 @@ class DeliveryCollectionsView extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(color: AirbnbTheme.cardBg, borderRadius: BorderRadius.circular(12), border: Border.all(color: AirbnbTheme.border)),
-              child: const Center(child: Text('No cash collections recorded yet. Complete OTP deliveries to collect cash.', style: TextStyle(fontSize: 11.5, color: AirbnbTheme.grey))),
+              child: const Center(child: Text('No cash collections recorded yet. Complete deliveries to collect cash.', style: TextStyle(fontSize: 11.5, color: AirbnbTheme.grey))),
             )
           else
             ...deliveredStops.map((s) => Container(
@@ -1302,7 +1288,7 @@ class DeliveryCollectionsView extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(s.shopName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                          Text('Cash on Delivery (OTP Verified)', style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey)),
+                          Text('Cash on Delivery', style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey)),
                         ],
                       ),
                       Text('+₹${s.codAmountRupees.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: AirbnbTheme.success)),
@@ -1404,10 +1390,11 @@ class _DeliveryHandoverViewState extends State<DeliveryHandoverView> {
     final incharge = _inchargeCtrl.text.trim().isEmpty ? 'Depot Cashier' : _inchargeCtrl.text.trim();
     final notes = _notesCtrl.text.trim();
 
+    final activeTruck = widget.api.activeTruck;
     final voucher = widget.api.recordVanSettlement(
-      tripId: 'TRIP-JOD-04',
-      driverId: 'drv_ramesh_01',
-      driverName: 'Ramesh Choudhary',
+      tripId: 'TRIP-${widget.api.carNumber}',
+      driverId: activeTruck.id,
+      driverName: activeTruck.driverName,
       carNumber: widget.api.carNumber,
       settledAmountRupees: settled,
       expectedAmountRupees: expected,
@@ -1498,7 +1485,7 @@ class _DeliveryHandoverViewState extends State<DeliveryHandoverView> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Driver: Ramesh Choudhary', style: const TextStyle(color: Colors.white70, fontSize: 11.5)),
+                    Text('Driver: ${widget.api.activeTruck.driverName}', style: const TextStyle(color: Colors.white70, fontSize: 11.5)),
                     Text('Van Stock: ${widget.api.totalCarBoxes} Petis', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11.5)),
                   ],
                 ),

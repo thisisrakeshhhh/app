@@ -74,7 +74,7 @@ void main() {
     test('Generates valid 58mm ASCII thermal POS day-close report', () {
       final slip = api.generateDayClosePerformanceSlip();
 
-      expect(slip.contains('ROUTIDROW FMCG DISTRIBUTION'), isTrue);
+      expect(slip.contains('ROUTIDROW DISTRIBUTORS'), isTrue);
       expect(slip.contains('DAILY SFA BEAT CLOSE REPORT'), isTrue);
       expect(slip.contains('Sales Executive: Rakesh Kumar'), isTrue);
       expect(slip.contains('KPI METRICS'), isTrue);

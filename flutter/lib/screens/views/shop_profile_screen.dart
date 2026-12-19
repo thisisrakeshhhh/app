@@ -1465,7 +1465,7 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
                 ),
                 const SizedBox(height: 12),
                 const Text(
-                  'FMCG distribution audit requires selecting a verified off-site reason to authorize this visit:',
+                  'Field distribution audit requires selecting a verified off-site reason to authorize this visit:',
                   style: TextStyle(fontSize: 12, color: AirbnbTheme.grey, height: 1.3),
                 ),
                 const SizedBox(height: 14),
@@ -1672,7 +1672,7 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
                       SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'No order was booked during this visit. Select FMCG reason:',
+                          'No order was booked during this visit. Select reason:',
                           style: TextStyle(fontSize: 11.5, color: Color(0xFF92400E), fontWeight: FontWeight.w600),
                         ),
                       ),

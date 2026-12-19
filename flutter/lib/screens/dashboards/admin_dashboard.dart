@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../services/api_service.dart';
 import '../../services/sync_worker.dart';
 import '../../theme/airbnb_theme.dart';
+import '../views/add_shop_sheet.dart';
 import '../views/admin_fleet_map_view.dart';
 import '../views/sync_status_view.dart';
 
@@ -64,7 +65,7 @@ class AdminDashboard extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   const Text(
-                    'No products or retailers loaded yet. You can start adding real shops and inward stock, or load sample FMCG demonstration data.',
+                    'No products or retailers loaded yet. Start adding shops and inward stock, or load sample data.',
                     style: TextStyle(fontSize: 12, color: Color(0xFF1E293B)),
                   ),
                   const SizedBox(height: 12),
@@ -161,7 +162,7 @@ class AdminDashboard extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  isAdminOnly ? 'Daily Field & Dispatch Logistics' : 'Jodhpur FMCG Central Depot',
+                  isAdminOnly ? 'Daily Field & Dispatch Logistics' : 'Jodhpur Central Depot',
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 20,
@@ -171,8 +172,8 @@ class AdminDashboard extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   isAdminOnly
-                      ? 'Reorder routes, assign delivery vans, approve orders, supervise godown picking'
-                      : 'Complete Business Control • Cash Vault • Schemes Engine • Sovereign Credit',
+                      ? 'Assign staff roles & routes (max 2), approve orders, track delivery'
+                      : 'Full Business Control • Cash, Schemes, Staff & Live Tracking',
                   style: const TextStyle(
                     color: Color(0xFFEAD8C0),
                     fontSize: 12,
@@ -215,8 +216,15 @@ class AdminDashboard extends StatelessWidget {
                   _buildQuickActionChip(
                     icon: Icons.people_outline,
                     color: AirbnbTheme.coral,
-                    label: 'Field Rep Shifts',
+                    label: 'Staff & Shifts',
                     onTap: () => onNavigateTab(5),
+                  ),
+                  const SizedBox(width: 8),
+                  _buildQuickActionChip(
+                    icon: Icons.add_road,
+                    color: const Color(0xFF059669),
+                    label: '+ Add Vehicle',
+                    onTap: () => _showAddVehicleDialog(context),
                   ),
                 ],
               ),
@@ -229,21 +237,21 @@ class AdminDashboard extends StatelessWidget {
                   _buildQuickActionChip(
                     icon: Icons.account_balance_wallet,
                     color: const Color(0xFF059669),
-                    label: 'Settle Cash Vault',
+                    label: 'Cash Vault',
                     onTap: () => onNavigateTab(4),
                   ),
                   const SizedBox(width: 8),
                   _buildQuickActionChip(
                     icon: Icons.local_offer,
                     color: const Color(0xFFBE185D),
-                    label: 'Wholesale Schemes Engine',
+                    label: 'Offers & Schemes',
                     onTap: () => onNavigateTab(3),
                   ),
                   const SizedBox(width: 8),
                   _buildQuickActionChip(
                     icon: Icons.alt_route,
                     color: const Color(0xFF0284C7),
-                    label: 'Route Master & Reassign',
+                    label: 'Manage Routes',
                     onTap: () => onNavigateTab(1),
                   ),
                   const SizedBox(width: 8),
@@ -252,6 +260,13 @@ class AdminDashboard extends StatelessWidget {
                     color: const Color(0xFFD97706),
                     label: 'Sovereign Credit Limits',
                     onTap: () => onNavigateTab(4),
+                  ),
+                  const SizedBox(width: 8),
+                  _buildQuickActionChip(
+                    icon: Icons.local_shipping_rounded,
+                    color: const Color(0xFF2563EB),
+                    label: '+ Add Vehicle',
+                    onTap: () => _showAddVehicleDialog(context),
                   ),
                 ],
               ),
@@ -269,7 +284,8 @@ class AdminDashboard extends StatelessWidget {
 
           const SizedBox(height: 16),
 
-          // 3. FINANCIAL OVERVIEW: DELIVERED TURNOVER & GST
+          // 3. FINANCIAL OVERVIEW: DELIVERED TURNOVER & GST (OWNER ONLY)
+          if (!isAdminOnly) ...[
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -372,7 +388,7 @@ class AdminDashboard extends StatelessWidget {
             children: [
               Expanded(
                 child: _buildMetricCard(
-                  title: 'Van Cash Custody',
+                  title: 'Cash With Drivers',
                   value: '₹${driverCash.toStringAsFixed(0)}',
                   subtitle: 'Held by delivery driver',
                   color: AirbnbTheme.success,
@@ -393,6 +409,7 @@ class AdminDashboard extends StatelessWidget {
               ),
             ],
           ),
+          ],
 
           const SizedBox(height: 12),
 
@@ -405,26 +422,53 @@ class AdminDashboard extends StatelessWidget {
               border: Border.all(color: AirbnbTheme.border),
             ),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                Column(
-                  children: [
-                    const Text('Central Godown Stock', style: TextStyle(fontSize: 11, color: AirbnbTheme.grey)),
-                    const SizedBox(height: 4),
-                    Text('$godownBoxes Petis', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AirbnbTheme.dark)),
-                    const SizedBox(height: 2),
-                    const Text('Basni Industrial Area', style: TextStyle(fontSize: 10, color: AirbnbTheme.grey)),
-                  ],
+                Expanded(
+                  child: Column(
+                    children: [
+                      const Text(
+                        'Central Godown Stock',
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11, color: AirbnbTheme.grey),
+                      ),
+                      const SizedBox(height: 4),
+                      Text('$godownBoxes Petis', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AirbnbTheme.dark)),
+                      const SizedBox(height: 2),
+                      const Text(
+                        'Basni Industrial Area',
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 10, color: AirbnbTheme.grey),
+                      ),
+                    ],
+                  ),
                 ),
-                Container(width: 1, height: 36, color: AirbnbTheme.border),
-                Column(
-                  children: [
-                    Text('Active Van Stock (${api.carNumber})', style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey)),
-                    const SizedBox(height: 4),
-                    Text('$carBoxes Petis', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AirbnbTheme.jodhpurBlue)),
-                    const SizedBox(height: 2),
-                    const Text('Field Delivery Stock', style: TextStyle(fontSize: 10, color: AirbnbTheme.grey)),
-                  ],
+                Container(width: 1, height: 36, color: AirbnbTheme.border, margin: const EdgeInsets.symmetric(horizontal: 8)),
+                Expanded(
+                  child: Column(
+                    children: [
+                      Text(
+                        'Active Van Stock (${api.carNumber})',
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey),
+                      ),
+                      const SizedBox(height: 4),
+                      Text('$carBoxes Petis', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AirbnbTheme.jodhpurBlue)),
+                      const SizedBox(height: 2),
+                      const Text(
+                        'Field Delivery Stock',
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 10, color: AirbnbTheme.grey),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -446,19 +490,19 @@ class AdminDashboard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.verified_user_outlined, color: Color(0xFF6C5CE7), size: 20),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Approvals Inbox (${api.pendingShopApprovals.length})',
-                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-                        ),
-                      ],
+                    const Icon(Icons.verified_user_outlined, color: Color(0xFF6C5CE7), size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Approvals Inbox (${api.pendingShopApprovals.length})',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                      ),
                     ),
-                    if (api.pendingShopApprovals.isNotEmpty)
+                    if (api.pendingShopApprovals.isNotEmpty) ...[
+                      const SizedBox(width: 6),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                         decoration: BoxDecoration(color: Colors.amber.shade100, borderRadius: BorderRadius.circular(6)),
@@ -467,6 +511,7 @@ class AdminDashboard extends StatelessWidget {
                           style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.amber.shade900),
                         ),
                       ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -583,18 +628,18 @@ class AdminDashboard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.phone_missed, color: Colors.orange, size: 18),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Inactive Shops (${api.getInactiveShops(daysThreshold: 15).length})',
-                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-                        ),
-                      ],
+                    const Icon(Icons.phone_missed, color: Colors.orange, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Inactive Shops (${api.getInactiveShops(daysThreshold: 15).length})',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                      ),
                     ),
+                    const SizedBox(width: 6),
                     Text(
                       'No order > 15 days',
                       style: TextStyle(fontSize: 10.5, color: Colors.grey.shade600),
@@ -630,13 +675,35 @@ class AdminDashboard extends StatelessWidget {
           ),
 
           // 5. QUICK ADMIN NAVIGATION SHORTCUTS
-          const Text(
-            'Distributor Management',
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              color: AirbnbTheme.dark,
-            ),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Distributor Management',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: AirbnbTheme.dark,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              ElevatedButton.icon(
+                key: const ValueKey('admin_home_add_shop_btn'),
+                onPressed: () => AddShopSheet.show(context, api: api),
+                icon: const Icon(Icons.add_business_rounded, size: 15),
+                label: const Text('+ Add Shop', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AirbnbTheme.coral,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 10),
           Row(
@@ -646,7 +713,7 @@ class AdminDashboard extends StatelessWidget {
                   icon: Icons.shopping_bag_outlined,
                   label: 'Orders ($totalOrders)',
                   color: AirbnbTheme.coral,
-                  onTap: () => onNavigateTab(1),
+                  onTap: () => onNavigateTab(2),
                 ),
               ),
               const SizedBox(width: 8),
@@ -655,7 +722,7 @@ class AdminDashboard extends StatelessWidget {
                   icon: Icons.inventory_2_outlined,
                   label: 'Products (${api.products.length})',
                   color: AirbnbTheme.jodhpurBlue,
-                  onTap: () => onNavigateTab(2),
+                  onTap: () => onNavigateTab(isAdminOnly ? 3 : 7),
                 ),
               ),
               const SizedBox(width: 8),
@@ -664,16 +731,16 @@ class AdminDashboard extends StatelessWidget {
                   icon: Icons.store_outlined,
                   label: 'Retailers ($totalRetailers)',
                   color: const Color(0xFF6C5CE7),
-                  onTap: () => onNavigateTab(3),
+                  onTap: () => onNavigateTab(isAdminOnly ? 4 : 5),
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: _buildActionBtn(
-                  icon: Icons.assessment_outlined,
-                  label: 'GST Reports',
+                  icon: isAdminOnly ? Icons.alt_route_rounded : Icons.assessment_outlined,
+                  label: isAdminOnly ? 'Routes' : 'GST Reports',
                   color: AirbnbTheme.success,
-                  onTap: () => onNavigateTab(6),
+                  onTap: () => onNavigateTab(isAdminOnly ? 1 : 8),
                 ),
               ),
             ],
@@ -720,7 +787,7 @@ class AdminDashboard extends StatelessWidget {
                         ),
                         SizedBox(height: 2),
                         Text(
-                          'Offline Outbox • Tap to view sync monitor & audit trail',
+                          'Saved Offline • Tap to sync with server',
                           style: TextStyle(fontSize: 11, color: AirbnbTheme.grey),
                         ),
                       ],
@@ -758,9 +825,16 @@ class AdminDashboard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(title, style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey, fontWeight: FontWeight.w600)),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                const SizedBox(width: 6),
                 Icon(icon, color: color, size: 16),
               ],
             ),
@@ -801,6 +875,86 @@ class AdminDashboard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  void _showAddVehicleDialog(BuildContext context) {
+    final numCtrl = TextEditingController();
+    final modelCtrl = TextEditingController();
+    final driverCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Add New Delivery Vehicle', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: numCtrl,
+                textCapitalization: TextCapitalization.characters,
+                decoration: const InputDecoration(
+                  labelText: 'Vehicle / Car No. *',
+                  hintText: 'e.g. RJ-19-GC-5510',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: modelCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Car / Vehicle Name *',
+                  hintText: 'e.g. Tata Ace Gold / Bolero Pickup',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: driverCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Driver Name *',
+                  hintText: 'e.g. Suresh Yadav',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: phoneCtrl,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'Driver Phone',
+                  hintText: '+91 98290 XXXXX',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () {
+              if (numCtrl.text.trim().isEmpty || modelCtrl.text.trim().isEmpty) return;
+              api.addDeliveryTruck(
+                vehicleNumber: numCtrl.text.trim(),
+                vehicleModel: modelCtrl.text.trim(),
+                driverName: driverCtrl.text.trim(),
+                driverPhone: phoneCtrl.text.trim(),
+              );
+              Navigator.pop(ctx);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Vehicle ${numCtrl.text.trim().toUpperCase()} added to fleet!'),
+                  backgroundColor: const Color(0xFF059669),
+                ),
+              );
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF059669), foregroundColor: Colors.white),
+            child: const Text('Add Vehicle'),
+          ),
+        ],
       ),
     );
   }

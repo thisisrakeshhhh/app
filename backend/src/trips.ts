@@ -380,7 +380,7 @@ export function tripRouter(authMiddleware: MiddlewareHandler<TripEnv>) {
 
     if (!trip) return bad(c, 'Trip not found', 404);
 
-    if (user.role === 'DELIVERY_EXECUTIVE' && trip.driverUserId !== user.sub) {
+    if (normalizeRole(user.role) === 'DELIVERY' && trip.driverUserId !== user.sub) {
       return bad(c, 'Permission denied: not assigned to this trip', 403);
     }
 
@@ -433,7 +433,7 @@ export function tripRouter(authMiddleware: MiddlewareHandler<TripEnv>) {
     ).bind(tripId, user.company_id).first<{ id: string; driver_user_id: string; status: string }>();
 
     if (!trip) return bad(c, 'Trip not found', 404);
-    if (user.role === 'DELIVERY_EXECUTIVE' && trip.driver_user_id !== user.sub) {
+    if (normalizeRole(user.role) === 'DELIVERY' && trip.driver_user_id !== user.sub) {
       return bad(c, 'Permission denied', 403);
     }
     if (trip.status === 'COMPLETED' || trip.status === 'CANCELLED') {
@@ -505,7 +505,7 @@ export function tripRouter(authMiddleware: MiddlewareHandler<TripEnv>) {
     ).bind(tripId, user.company_id).first<{ id: string; driver_user_id: string; status: string }>();
 
     if (!trip) return bad(c, 'Trip not found', 404);
-    if (user.role === 'DELIVERY_EXECUTIVE' && trip.driver_user_id !== user.sub) {
+    if (normalizeRole(user.role) === 'DELIVERY' && trip.driver_user_id !== user.sub) {
       return bad(c, 'Permission denied', 403);
     }
     if (trip.status === 'CANCELLED' || trip.status === 'COMPLETED') {
@@ -548,7 +548,7 @@ export function tripRouter(authMiddleware: MiddlewareHandler<TripEnv>) {
     ).bind(tripId, user.company_id).first<{ id: string; driver_user_id: string; status: string }>();
 
     if (!trip) return bad(c, 'Trip not found', 404);
-    if (user.role === 'DELIVERY_EXECUTIVE' && trip.driver_user_id !== user.sub) {
+    if (normalizeRole(user.role) === 'DELIVERY' && trip.driver_user_id !== user.sub) {
       return bad(c, 'Permission denied', 403);
     }
     if (trip.status === 'CANCELLED') {

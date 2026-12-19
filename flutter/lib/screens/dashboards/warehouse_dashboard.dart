@@ -729,14 +729,23 @@ class _WarehouseDashboardState extends State<WarehouseDashboard> {
                       crossAxisAlignment: CrossAxisAlignment.baseline,
                       textBaseline: TextBaseline.alphabetic,
                       children: [
-                        Text(
-                          '$physicalBoxes',
-                          style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900),
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '$physicalBoxes',
+                              style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900),
+                            ),
+                          ),
                         ),
                         const SizedBox(width: 6),
-                        Text(
-                          s.boxesUnit,
-                          style: const TextStyle(color: Color(0xFF93C5FD), fontSize: 13, fontWeight: FontWeight.w700),
+                        Flexible(
+                          child: Text(
+                            s.boxesUnit,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Color(0xFF93C5FD), fontSize: 13, fontWeight: FontWeight.w700),
+                          ),
                         ),
                       ],
                     ),
@@ -747,19 +756,31 @@ class _WarehouseDashboardState extends State<WarehouseDashboard> {
                   ],
                 ),
               ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    s.stockValuation,
-                    style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '₹${totalValuation.toStringAsFixed(0)}',
-                    style: const TextStyle(color: Color(0xFF34D399), fontSize: 20, fontWeight: FontWeight.w900),
-                  ),
-                ],
+              const SizedBox(width: 8),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    const Text(
+                      'Loaded in Van',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 2),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '$carBoxes ${s.boxesUnit}',
+                        style: const TextStyle(color: Color(0xFF34D399), fontSize: 20, fontWeight: FontWeight.w900),
+                      ),
+                    ),
+                    Text(
+                      '$totalSkus Active SKUs',
+                      style: const TextStyle(color: Colors.white60, fontSize: 11, fontWeight: FontWeight.w500),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -813,15 +834,15 @@ class _WarehouseDashboardState extends State<WarehouseDashboard> {
             children: [
               const Icon(Icons.local_shipping_outlined, color: Color(0xFF60A5FA), size: 15),
               const SizedBox(width: 5),
-              Text(
-                s.loadedInVan,
-                style: const TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w700),
+              Expanded(
+                child: Text(
+                  '${s.loadedInVan}: $carBoxes ${s.boxesUnit}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w700),
+                ),
               ),
-              Text(
-                ': $carBoxes ${s.boxesUnit}',
-                style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w800),
-              ),
-              const Spacer(),
+              const SizedBox(width: 6),
               InkWell(
                 onTap: () => widget.onNavigateTab(1),
                 borderRadius: BorderRadius.circular(6),
@@ -925,12 +946,18 @@ class _WarehouseDashboardState extends State<WarehouseDashboard> {
                   ),
                   child: Icon(icon, color: color, size: 18),
                 ),
-                Text(
-                  count,
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                    color: color,
+                const SizedBox(width: 6),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      count,
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w900,
+                        color: color,
+                      ),
+                    ),
                   ),
                 ),
               ],

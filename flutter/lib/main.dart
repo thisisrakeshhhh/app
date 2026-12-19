@@ -137,12 +137,12 @@ class _RoutidrowAppState extends State<RoutidrowApp> {
     return LanguageScope(
       controller: LanguageController.instance,
       child: ListenableBuilder(
-        listenable: LanguageController.instance,
+        listenable: Listenable.merge([LanguageController.instance, _auth]),
         builder: (context, _) {
           final language = LanguageController.instance.currentLanguage;
           return MaterialApp(
             key: ValueKey('app_auth_${_auth.isAuthenticated}_${_auth.session?.userId}_${_auth.session?.activeRole}'),
-            title: 'Routidrow FMCG Logistics',
+            title: 'Routidrow Logistics',
             debugShowCheckedModeBanner: false,
             locale: language.locale,
             theme: AirbnbTheme.lightTheme,

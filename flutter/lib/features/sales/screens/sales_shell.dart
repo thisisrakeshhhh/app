@@ -154,53 +154,7 @@ class _SalesShellState extends State<SalesShell> {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       body: _buildBody(),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: const Color(0xFFE2E8F0), width: 1)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 10,
-              offset: const Offset(0, -2),
-            ),
-          ],
-        ),
-        child: SafeArea(
-          child: SizedBox(
-            height: 60,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                _buildNavItem(
-                  index: 0,
-                  label: strings.t('nav_sales_today'),
-                  icon: Icons.calendar_today_outlined,
-                  selectedIcon: Icons.calendar_today,
-                ),
-                _buildNavItem(
-                  index: 1,
-                  label: strings.t('nav_sales_shops'),
-                  icon: Icons.storefront_outlined,
-                  selectedIcon: Icons.storefront,
-                ),
-                _buildNavItem(
-                  index: 2,
-                  label: strings.t('nav_sales_earn'),
-                  icon: Icons.monetization_on_outlined,
-                  selectedIcon: Icons.monetization_on,
-                ),
-                _buildNavItem(
-                  index: 3,
-                  label: strings.t('nav_sales_more'),
-                  icon: Icons.more_horiz_outlined,
-                  selectedIcon: Icons.more_horiz,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+      bottomNavigationBar: null,
     );
   }
 

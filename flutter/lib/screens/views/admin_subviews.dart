@@ -1,5 +1,9 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../data/local/app_database.dart';
+import '../../features/sales/routing/beat_road_geometry_service.dart';
 import '../../models/models.dart';
 import '../../services/api_service.dart';
 import '../../theme/airbnb_theme.dart';
@@ -80,9 +84,15 @@ class _AdminOrdersViewState extends State<AdminOrdersView> {
                   label: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(Icons.receipt_long, size: 16),
-                      const SizedBox(width: 6),
-                      Text('Orders (${allOrders.length})', style: const TextStyle(fontWeight: FontWeight.w700)),
+                      const Icon(Icons.receipt_long, size: 15),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          'Orders (${allOrders.length})',
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
                     ],
                   ),
                   selected: _selectedMode == 0,
@@ -103,9 +113,15 @@ class _AdminOrdersViewState extends State<AdminOrdersView> {
                   label: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(Icons.assignment_return, size: 16),
-                      const SizedBox(width: 6),
-                      Text('Damaged/Returns (${_damageClaims.length})', style: const TextStyle(fontWeight: FontWeight.w700)),
+                      const Icon(Icons.assignment_return, size: 15),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          'Damaged/Returns (${_damageClaims.length})',
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
                     ],
                   ),
                   selected: _selectedMode == 1,
@@ -234,20 +250,29 @@ class _AdminOrdersViewState extends State<AdminOrdersView> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF6C5CE7).withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(8),
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF6C5CE7).withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Icon(Icons.receipt, color: Color(0xFF6C5CE7), size: 16),
                         ),
-                        child: const Icon(Icons.receipt, color: Color(0xFF6C5CE7), size: 16),
-                      ),
-                      const SizedBox(width: 8),
-                      Text('Order #${o.orderNumber}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
-                    ],
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            'Order #${o.orderNumber}',
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                     decoration: BoxDecoration(
@@ -276,7 +301,14 @@ class _AdminOrdersViewState extends State<AdminOrdersView> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('${o.items.length} items • Payment: ${o.paymentMode}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                  Expanded(
+                    child: Text(
+                      '${o.items.length} items • Payment: ${o.paymentMode}',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   Text('₹${o.totalRupees.toStringAsFixed(0)}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: Color(0xFF0F172A))),
                 ],
               ),
@@ -286,8 +318,8 @@ class _AdminOrdersViewState extends State<AdminOrdersView> {
                   // Invoice & Challan Button
                   Expanded(
                     child: OutlinedButton.icon(
-                      icon: const Icon(Icons.description, size: 15),
-                      label: const Text('GST INVOICE / CHALLAN', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                      icon: const Icon(Icons.description, size: 14),
+                      label: const Text('GST INVOICE', overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: const Color(0xFF1E293B),
                         side: const BorderSide(color: Color(0xFFCBD5E1)),
@@ -362,20 +394,29 @@ class _AdminOrdersViewState extends State<AdminOrdersView> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEF4444).withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(8),
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEF4444).withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Icon(Icons.broken_image, color: Color(0xFFEF4444), size: 16),
                         ),
-                        child: const Icon(Icons.broken_image, color: Color(0xFFEF4444), size: 16),
-                      ),
-                      const SizedBox(width: 8),
-                      Text('Claim #${c["id"]}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
-                    ],
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            'Claim #${c["id"]}',
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                     decoration: BoxDecoration(
@@ -1062,7 +1103,7 @@ class _AdminEmployeesViewState extends State<AdminEmployeesView> {
                       children: [
                         Icon(Icons.edit_note_rounded, size: 14, color: Color(0xFF334155)),
                         SizedBox(width: 3),
-                        Text('Manage', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
+                        Text('Change Role', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
                       ],
                     ),
                   ),
@@ -1398,6 +1439,133 @@ class _AdminRouteOperationsViewState extends State<AdminRouteOperationsView> {
     }
   }
 
+  void _openCreateRouteOnMapSheet() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      enableDrag: false,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => _MapRouteBuilderSheet(
+        api: widget.api,
+        onCreated: () async {
+          await _loadRoutes();
+        },
+      ),
+    );
+  }
+
+  void _openCreateOrEditRouteDialog({RouteEntry? existing}) {
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    final codeCtrl = TextEditingController(text: existing?.code ?? '');
+    List<String> selectedDays = _VisitDaysSelector.parseDays(existing?.dayOfWeek);
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text(
+            existing == null ? 'Make New Route' : 'Edit Route',
+            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Route Name *',
+                    hintText: 'e.g. Shastri Nagar Beat',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: codeCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Route Code *',
+                    hintText: 'e.g. JDH-SHA-01',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _VisitDaysSelector(
+                  selectedDays: selectedDays,
+                  onChanged: (days) => setDlgState(() => selectedDays = days),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final name = nameCtrl.text.trim();
+                final code = codeCtrl.text.trim().toUpperCase();
+                if (name.isEmpty || code.isEmpty) return;
+                final dayValue = _VisitDaysSelector.formatDays(selectedDays);
+                if (existing == null) {
+                  await widget.api.createRoute(name: name, code: code, dayOfWeek: dayValue);
+                } else {
+                  await widget.api.updateRoute(id: existing.id, name: name, code: code, dayOfWeek: dayValue);
+                }
+                if (ctx.mounted) Navigator.pop(ctx);
+                await _loadRoutes();
+              },
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0F172A), foregroundColor: Colors.white),
+              child: Text(existing == null ? 'Create Route' : 'Save Route'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _confirmDeleteRoute(RouteEntry route) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Route?', style: TextStyle(fontWeight: FontWeight.w800)),
+        content: Text('Remove "${route.name}" (${route.code})? Shops on this route will become unassigned.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () async {
+              await widget.api.deleteRoute(route.id);
+              if (ctx.mounted) Navigator.pop(ctx);
+              await _loadRoutes();
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openManageRouteShopsSheet(RouteEntry route) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      enableDrag: false,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => _RouteMapEditorSheet(
+        api: widget.api,
+        route: route,
+        onChanged: () {
+          if (mounted) setState(() {});
+        },
+      ),
+    );
+  }
+
   void _openReassignDialog(RouteEntry route) {
     final salesStaff = widget.api.staffList.where((s) => s.role == 'SALES' || s.role == 'DELIVERY').toList();
     showModalBottomSheet(
@@ -1640,7 +1808,7 @@ class _AdminRouteOperationsViewState extends State<AdminRouteOperationsView> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          widget.isOwner ? 'SOVEREIGN ROUTE MASTER' : 'OPERATIONS ROUTE DESK',
+                          widget.isOwner ? 'ROUTES & BEATS' : 'ROUTE DESK',
                           style: const TextStyle(
                             color: Color(0xFF94A3B8),
                             fontSize: 10.5,
@@ -1649,7 +1817,7 @@ class _AdminRouteOperationsViewState extends State<AdminRouteOperationsView> {
                           ),
                         ),
                         const Text(
-                          'Route & Beat Control Center',
+                          'Manage Routes & Staff',
                           style: TextStyle(
                             color: Colors.white,
                             fontSize: 17,
@@ -1669,11 +1837,60 @@ class _AdminRouteOperationsViewState extends State<AdminRouteOperationsView> {
             ],
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              flex: 3,
+              child: ElevatedButton.icon(
+                icon: const Icon(Icons.add_road_rounded, size: 17),
+                label: const Text(
+                  '+ Make New Route on Map',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF0F172A),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                onPressed: _openCreateRouteOnMapSheet,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 2,
+              child: ElevatedButton.icon(
+                icon: const Icon(Icons.add_business_rounded, size: 17),
+                label: const Text(
+                  '+ Add Shop',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AirbnbTheme.coral,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                onPressed: () async {
+                  await AddShopSheet.show(context, api: widget.api);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
 
         // Route Cards List
         ..._routes.map((route) {
-          final shopsCount = widget.api.retailers.where((r) => r.routeId == route.id || route.id.contains('sojati')).length;
+          final shopsCount = widget.api.retailers
+              .where((r) => r.routeId == route.id || widget.api.resolveBeatRouteId(r) == route.id)
+              .length;
 
           return Container(
             margin: const EdgeInsets.only(bottom: 12),
@@ -1717,14 +1934,43 @@ class _AdminRouteOperationsViewState extends State<AdminRouteOperationsView> {
                         ),
                       ),
                     ),
+                    const SizedBox(width: 6),
+                    IconButton(
+                      tooltip: 'Edit Route',
+                      icon: const Icon(Icons.edit_outlined, size: 18, color: Color(0xFF334155)),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => _openCreateOrEditRouteDialog(existing: route),
+                    ),
+                    IconButton(
+                      tooltip: 'Delete Route',
+                      icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => _confirmDeleteRoute(route),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Scheduled: ${route.dayOfWeek} • Assigned Beat • ~$shopsCount Active Retailers',
+                  'Scheduled: ${route.dayOfWeek} • $shopsCount Shops in Route',
                   style: const TextStyle(fontSize: 11.5, color: AirbnbTheme.grey),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    icon: const Icon(Icons.map_rounded, size: 16),
+                    label: const Text('Edit Shops on Map (Add / Remove)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFE0F2FE),
+                      foregroundColor: const Color(0xFF0369A1),
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      padding: const EdgeInsets.symmetric(vertical: 9),
+                    ),
+                    onPressed: () => _openManageRouteShopsSheet(route),
+                  ),
+                ),
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     Expanded(
@@ -2216,7 +2462,7 @@ class _OwnerFinancialCommandViewState extends State<OwnerFinancialCommandView> {
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                       ),
                       onPressed: () {
-                        widget.api.settleDriverCashHandover(driverId: 'driver_suresh', settledAmountRupees: driverCash);
+                        widget.api.settleDriverCashHandover(driverId: widget.api.activeTruck.id, settledAmountRupees: driverCash);
                         setState(() {});
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
@@ -2288,4 +2534,757 @@ class _OwnerFinancialCommandViewState extends State<OwnerFinancialCommandView> {
     );
   }
 }
+
+class _RouteMapEditorSheet extends StatefulWidget {
+  final ApiService api;
+  final RouteEntry route;
+  final VoidCallback onChanged;
+
+  const _RouteMapEditorSheet({
+    required this.api,
+    required this.route,
+    required this.onChanged,
+  });
+
+  @override
+  State<_RouteMapEditorSheet> createState() => _RouteMapEditorSheetState();
+}
+
+class _RouteMapEditorSheetState extends State<_RouteMapEditorSheet> {
+  bool _showList = false;
+  String _query = '';
+  RetailerShop? _selectedShop;
+
+  bool _isShopInRoute(RetailerShop s) =>
+      s.routeId == widget.route.id || widget.api.resolveBeatRouteId(s) == widget.route.id;
+
+  @override
+  Widget build(BuildContext context) {
+    final allShops = widget.api.retailers;
+    final inRoute = allShops.where(_isShopInRoute).toList();
+    final located = allShops.where((s) => s.latitude != null && s.longitude != null).toList();
+    final inRouteGeo = inRoute.where((s) => s.latitude != null && s.longitude != null).toList();
+    final available = allShops
+        .where((s) => !_isShopInRoute(s))
+        .where((s) => _query.isEmpty || s.name.toLowerCase().contains(_query) || s.area.toLowerCase().contains(_query))
+        .toList();
+
+    final initialTarget = inRouteGeo.isNotEmpty
+        ? LatLng(inRouteGeo.first.latitude!, inRouteGeo.first.longitude!)
+        : (located.isNotEmpty
+            ? LatLng(located.first.latitude!, located.first.longitude!)
+            : const LatLng(26.2850, 73.0200));
+
+    final roadPoints = inRouteGeo.length >= 2
+        ? BeatRoadGeometryService.getRoadPoints(widget.route.id, inRouteGeo)
+        : <LatLng>[];
+
+    final polylines = <Polyline>{
+      if (roadPoints.length >= 2)
+        Polyline(
+          polylineId: PolylineId('edit_route_${widget.route.id}'),
+          points: roadPoints,
+          color: const Color(0xFF0284C7),
+          width: 5,
+        ),
+    };
+
+    final markers = located.map((shop) {
+      final inThisRoute = _isShopInRoute(shop);
+      return Marker(
+        markerId: MarkerId('route_edit_${shop.id}'),
+        position: LatLng(shop.latitude!, shop.longitude!),
+        icon: BitmapDescriptor.defaultMarkerWithHue(
+          inThisRoute ? BitmapDescriptor.hueGreen : BitmapDescriptor.hueOrange,
+        ),
+        infoWindow: InfoWindow(
+          title: shop.name,
+          snippet: inThisRoute ? 'In Route • Tap to Remove' : 'Not in Route • Tap to Add',
+        ),
+        onTap: () => setState(() => _selectedShop = shop),
+      );
+    }).toSet();
+
+    return SizedBox(
+      height: MediaQuery.of(context).size.height * 0.88,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 12, 8),
+            child: Row(
+              children: [
+                const Icon(Icons.map_rounded, color: Color(0xFF0284C7)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${widget.route.name} (${inRoute.length} Shops)',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+                      ),
+                      const Text(
+                        'Green = In Route • Orange = Tap pin to Add',
+                        style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                      ),
+                    ],
+                  ),
+                ),
+                TextButton.icon(
+                  icon: Icon(_showList ? Icons.map : Icons.list, size: 16),
+                  label: Text(_showList ? 'Map' : 'List', style: const TextStyle(fontWeight: FontWeight.w800)),
+                  onPressed: () => setState(() => _showList = !_showList),
+                ),
+                IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
+              ],
+            ),
+          ),
+          Expanded(
+            child: _showList
+                ? Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                        child: TextField(
+                          decoration: const InputDecoration(
+                            prefixIcon: Icon(Icons.search),
+                            hintText: 'Search shop...',
+                            isDense: true,
+                            border: OutlineInputBorder(),
+                          ),
+                          onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+                        ),
+                      ),
+                      Expanded(
+                        child: ListView(
+                          padding: const EdgeInsets.all(16),
+                          children: [
+                            const Text('In This Route', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                            const SizedBox(height: 6),
+                            ...inRoute.map((s) => ListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text(s.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                                  subtitle: Text(s.area, style: const TextStyle(fontSize: 11.5)),
+                                  trailing: TextButton(
+                                    onPressed: () async {
+                                      await widget.api.removeShopFromRoute(shopId: s.id);
+                                      setState(() {});
+                                      widget.onChanged();
+                                    },
+                                    child: const Text('Remove', style: TextStyle(color: Colors.red, fontWeight: FontWeight.w800)),
+                                  ),
+                                )),
+                            const Divider(height: 24),
+                            const Text('Add Shop to Route', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                            const SizedBox(height: 6),
+                            ...available.take(25).map((s) => ListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text(s.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                                  subtitle: Text(s.area, style: const TextStyle(fontSize: 11.5)),
+                                  trailing: ElevatedButton(
+                                    onPressed: () async {
+                                      await widget.api.addShopToRoute(routeId: widget.route.id, shopId: s.id);
+                                      setState(() {});
+                                      widget.onChanged();
+                                    },
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFF059669),
+                                      foregroundColor: Colors.white,
+                                    ),
+                                    child: const Text('+ Add', style: TextStyle(fontWeight: FontWeight.w800)),
+                                  ),
+                                )),
+                          ],
+                        ),
+                      ),
+                    ],
+                  )
+                : Stack(
+                    children: [
+                      GoogleMap(
+                        initialCameraPosition: CameraPosition(target: initialTarget, zoom: 13.5),
+                        markers: markers,
+                        polylines: polylines,
+                        myLocationEnabled: true,
+                        myLocationButtonEnabled: true,
+                        mapToolbarEnabled: false,
+                        gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+                          Factory<OneSequenceGestureRecognizer>(() => EagerGestureRecognizer()),
+                        },
+                      ),
+                      if (_selectedShop != null)
+                        Positioned(
+                          left: 14,
+                          right: 14,
+                          bottom: 16,
+                          child: Material(
+                            elevation: 6,
+                            borderRadius: BorderRadius.circular(14),
+                            color: Colors.white,
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          _selectedShop!.name,
+                                          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14.5),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          _selectedShop!.area.isNotEmpty ? _selectedShop!.area : 'Market Area',
+                                          style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  ElevatedButton.icon(
+                                    icon: Icon(
+                                      _isShopInRoute(_selectedShop!) ? Icons.remove_circle_outline : Icons.add_circle_outline,
+                                      size: 16,
+                                    ),
+                                    label: Text(
+                                      _isShopInRoute(_selectedShop!) ? 'Remove' : '+ Add',
+                                      style: const TextStyle(fontWeight: FontWeight.w800),
+                                    ),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: _isShopInRoute(_selectedShop!) ? Colors.red : const Color(0xFF059669),
+                                      foregroundColor: Colors.white,
+                                    ),
+                                    onPressed: () async {
+                                      final shop = _selectedShop!;
+                                      if (_isShopInRoute(shop)) {
+                                        await widget.api.removeShopFromRoute(shopId: shop.id);
+                                      } else {
+                                        await widget.api.addShopToRoute(routeId: widget.route.id, shopId: shop.id);
+                                      }
+                                      setState(() {});
+                                      widget.onChanged();
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MapRouteBuilderSheet extends StatefulWidget {
+  final ApiService api;
+  final Future<void> Function() onCreated;
+
+  const _MapRouteBuilderSheet({
+    required this.api,
+    required this.onCreated,
+  });
+
+  @override
+  State<_MapRouteBuilderSheet> createState() => _MapRouteBuilderSheetState();
+}
+
+class _MapRouteBuilderSheetState extends State<_MapRouteBuilderSheet> {
+  final List<RetailerShop> _selectedShops = [];
+  RetailerShop? _focusedShop;
+  GoogleMapController? _mapController;
+
+  @override
+  void dispose() {
+    _mapController?.dispose();
+    super.dispose();
+  }
+
+  bool _isSelected(RetailerShop s) => _selectedShops.any((x) => x.id == s.id);
+
+  String _roadCacheKey(List<RetailerShop> geoShops) =>
+      'builder_${geoShops.map((s) => s.id).join('_')}';
+
+  void _refreshPolylineIfNeeded() {
+    final geo = _selectedShops.where((s) => s.latitude != null && s.longitude != null).toList();
+    if (geo.length < 2) return;
+    BeatRoadGeometryService.refreshRoadGeometry(_roadCacheKey(geo), geo).then((pts) {
+      if (mounted && pts != null && pts.isNotEmpty) {
+        setState(() {});
+      }
+    });
+  }
+
+  void _toggleShop(RetailerShop s) {
+    setState(() {
+      _focusedShop = s;
+      if (_isSelected(s)) {
+        _selectedShops.removeWhere((x) => x.id == s.id);
+      } else {
+        _selectedShops.add(s);
+      }
+    });
+    _refreshPolylineIfNeeded();
+  }
+
+  void _fitLocatedShops(List<RetailerShop> located) {
+    final ctrl = _mapController;
+    if (ctrl == null || located.isEmpty) return;
+    if (located.length == 1) {
+      ctrl.animateCamera(
+        CameraUpdate.newLatLngZoom(LatLng(located.first.latitude!, located.first.longitude!), 14.5),
+      );
+      return;
+    }
+    double minLat = located.first.latitude!, maxLat = located.first.latitude!;
+    double minLng = located.first.longitude!, maxLng = located.first.longitude!;
+    for (final s in located) {
+      if (s.latitude! < minLat) minLat = s.latitude!;
+      if (s.latitude! > maxLat) maxLat = s.latitude!;
+      if (s.longitude! < minLng) minLng = s.longitude!;
+      if (s.longitude! > maxLng) maxLng = s.longitude!;
+    }
+    ctrl.animateCamera(
+      CameraUpdate.newLatLngBounds(
+        LatLngBounds(southwest: LatLng(minLat, minLng), northeast: LatLng(maxLat, maxLng)),
+        56,
+      ),
+    );
+  }
+
+  Future<void> _saveRouteDialog() async {
+    if (_selectedShops.isEmpty) return;
+    final firstArea = _selectedShops.first.area.trim();
+    final defaultName = firstArea.isNotEmpty ? '$firstArea Beat' : 'New Map Route';
+    final nameCtrl = TextEditingController(text: defaultName);
+    final codePrefix = defaultName
+        .toUpperCase()
+        .replaceAll(RegExp(r'[^A-Z0-9]'), '')
+        .padRight(3, 'X')
+        .substring(0, 3);
+    final codeCtrl = TextEditingController(text: 'RT-$codePrefix-${DateTime.now().millisecond % 90 + 10}');
+    List<String> selectedDays = ['Monday'];
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text(
+            'Save Route (${_selectedShops.length} Shops)',
+            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Route Name *',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: codeCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Route Code *',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _VisitDaysSelector(
+                  selectedDays: selectedDays,
+                  onChanged: (days) => setDlgState(() => selectedDays = days),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF059669), foregroundColor: Colors.white),
+              child: const Text('Save Route', style: TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirmed != true) return;
+    final name = nameCtrl.text.trim();
+    final code = codeCtrl.text.trim().toUpperCase();
+    if (name.isEmpty || code.isEmpty) return;
+
+    await widget.api.createRoute(
+      name: name,
+      code: code,
+      dayOfWeek: _VisitDaysSelector.formatDays(selectedDays),
+    );
+    final routes = await widget.api.getAvailableRoutes();
+    final created = routes.lastWhere((r) => r.name == name && r.code == code, orElse: () => routes.last);
+    for (final s in _selectedShops) {
+      await widget.api.addShopToRoute(routeId: created.id, shopId: s.id);
+    }
+    await widget.api.reorderRouteShops(
+      routeId: created.id,
+      orderedShopIds: _selectedShops.map((s) => s.id).toList(),
+    );
+    await widget.onCreated();
+    if (mounted) {
+      Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Route "$name" created with ${_selectedShops.length} shops!'),
+          backgroundColor: const Color(0xFF059669),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final located = widget.api.retailers.where((s) => s.latitude != null && s.longitude != null).toList();
+    final selectedGeo = _selectedShops.where((s) => s.latitude != null && s.longitude != null).toList();
+    final initialTarget = located.isNotEmpty
+        ? LatLng(located.first.latitude!, located.first.longitude!)
+        : const LatLng(26.2850, 73.0200);
+
+    final roadPoints = selectedGeo.length >= 2
+        ? BeatRoadGeometryService.getRoadPoints(_roadCacheKey(selectedGeo), selectedGeo)
+        : <LatLng>[];
+
+    final polylines = <Polyline>{
+      if (roadPoints.length >= 2)
+        Polyline(
+          polylineId: const PolylineId('new_map_route_preview'),
+          points: roadPoints,
+          color: const Color(0xFF059669),
+          width: 5,
+        ),
+    };
+
+    final markers = located.map((shop) {
+      final idx = _selectedShops.indexWhere((x) => x.id == shop.id);
+      final isSel = idx != -1;
+      return Marker(
+        markerId: MarkerId('builder_${shop.id}'),
+        position: LatLng(shop.latitude!, shop.longitude!),
+        icon: BitmapDescriptor.defaultMarkerWithHue(
+          isSel ? BitmapDescriptor.hueGreen : BitmapDescriptor.hueAzure,
+        ),
+        infoWindow: InfoWindow(
+          title: isSel ? '#${idx + 1} ${shop.name}' : shop.name,
+          snippet: isSel ? 'Selected • Tap to Remove' : 'Tap to Add to Route',
+        ),
+        onTap: () => _toggleShop(shop),
+      );
+    }).toSet();
+
+    return SizedBox(
+      height: MediaQuery.of(context).size.height * 0.90,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 12, 8),
+            child: Row(
+              children: [
+                const Icon(Icons.add_road_rounded, color: Color(0xFF059669)),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Tap Shops on Map to Make Route',
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+                      ),
+                      Text(
+                        'Blue = Available • Green = Selected in Route',
+                        style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Stack(
+              children: [
+                GoogleMap(
+                  initialCameraPosition: CameraPosition(target: initialTarget, zoom: 13.5),
+                  markers: markers,
+                  polylines: polylines,
+                  myLocationEnabled: true,
+                  myLocationButtonEnabled: true,
+                  mapToolbarEnabled: false,
+                  padding: EdgeInsets.only(bottom: _selectedShops.isNotEmpty ? 155 : 95),
+                  gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+                    Factory<OneSequenceGestureRecognizer>(() => EagerGestureRecognizer()),
+                  },
+                  onMapCreated: (ctrl) {
+                    _mapController = ctrl;
+                    Future.delayed(const Duration(milliseconds: 250), () {
+                      if (mounted) _fitLocatedShops(located);
+                    });
+                  },
+                ),
+                Positioned(
+                  top: 12,
+                  left: 12,
+                  child: Material(
+                    elevation: 3,
+                    borderRadius: BorderRadius.circular(20),
+                    color: Colors.white,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(20),
+                      onTap: () => _fitLocatedShops(located),
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.center_focus_strong, size: 15, color: Color(0xFF0F172A)),
+                            SizedBox(width: 5),
+                            Text('Fit All Shops', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 14,
+                  right: 14,
+                  bottom: 16,
+                  child: Material(
+                    elevation: 6,
+                    borderRadius: BorderRadius.circular(14),
+                    color: Colors.white,
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (_focusedShop != null)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 6),
+                              child: Text(
+                                '${_isSelected(_focusedShop!) ? "Added" : "Removed"}: ${_focusedShop!.name}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: _isSelected(_focusedShop!) ? const Color(0xFF059669) : Colors.red,
+                                ),
+                              ),
+                            ),
+                          if (_selectedShops.isNotEmpty) ...[
+                            SizedBox(
+                              height: 34,
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                itemCount: _selectedShops.length,
+                                separatorBuilder: (_, _) => const SizedBox(width: 6),
+                                itemBuilder: (_, i) {
+                                  final shop = _selectedShops[i];
+                                  return InputChip(
+                                    label: Text(
+                                      '#${i + 1} ${shop.name}',
+                                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                                    ),
+                                    backgroundColor: const Color(0xFFECFDF5),
+                                    deleteIconColor: const Color(0xFF059669),
+                                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    onDeleted: () => _toggleShop(shop),
+                                  );
+                                },
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  _selectedShops.isEmpty
+                                      ? 'Tap any shop pin on map'
+                                      : '${_selectedShops.length} Shops Selected',
+                                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+                                ),
+                              ),
+                              if (_selectedShops.isNotEmpty)
+                                TextButton(
+                                  onPressed: () => setState(() {
+                                    _selectedShops.clear();
+                                    _focusedShop = null;
+                                  }),
+                                  child: const Text('Clear', style: TextStyle(color: Colors.red, fontWeight: FontWeight.w700)),
+                                ),
+                              ElevatedButton.icon(
+                                icon: const Icon(Icons.check_circle_outline, size: 17),
+                                label: Text(
+                                  'Make Route (${_selectedShops.length})',
+                                  style: const TextStyle(fontWeight: FontWeight.w800),
+                                ),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF059669),
+                                  foregroundColor: Colors.white,
+                                ),
+                                onPressed: _selectedShops.isEmpty ? null : _saveRouteDialog,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Multi-select visit day picker supporting Monday through Sunday (e.g. Monday, Sunday).
+class _VisitDaysSelector extends StatelessWidget {
+  final List<String> selectedDays;
+  final ValueChanged<List<String>> onChanged;
+
+  const _VisitDaysSelector({
+    required this.selectedDays,
+    required this.onChanged,
+  });
+
+  static const List<String> weekDays = [
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
+  ];
+
+  static const Map<String, String> _shortLabels = {
+    'Monday': 'Mon',
+    'Tuesday': 'Tue',
+    'Wednesday': 'Wed',
+    'Thursday': 'Thu',
+    'Friday': 'Fri',
+    'Saturday': 'Sat',
+    'Sunday': 'Sun',
+  };
+
+  /// Parses a stored `dayOfWeek` string (single, comma-separated, or `'Daily'`) into canonical day names.
+  static List<String> parseDays(String? raw) {
+    final trimmed = (raw ?? '').trim();
+    if (trimmed.isEmpty) return ['Monday'];
+    if (trimmed.toLowerCase() == 'daily') return List<String>.from(weekDays);
+
+    final parts = trimmed.split(',').map((e) => e.trim().toLowerCase()).where((e) => e.isNotEmpty).toSet();
+    final matched = weekDays.where((d) => parts.contains(d.toLowerCase())).toList();
+    return matched.isEmpty ? ['Monday'] : matched;
+  }
+
+  /// Formats selected days in canonical Monday–Sunday order (or `'Daily'` when all 7 are chosen).
+  static String formatDays(List<String> selected) {
+    final ordered = weekDays.where((d) => selected.contains(d)).toList();
+    if (ordered.isEmpty) return 'Monday';
+    if (ordered.length == weekDays.length) return 'Daily';
+    return ordered.join(', ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final allSelected = selectedDays.length == weekDays.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text(
+              'Visit Days (Select 1 or more)',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
+            ),
+            InkWell(
+              onTap: () => onChanged(allSelected ? ['Monday'] : List<String>.from(weekDays)),
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                child: Text(
+                  allSelected ? 'Clear' : 'Daily (All)',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF059669),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: weekDays.map((day) {
+            final isSelected = selectedDays.contains(day);
+            return FilterChip(
+              label: Text(
+                _shortLabels[day] ?? day,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: isSelected ? Colors.white : const Color(0xFF334155),
+                ),
+              ),
+              selected: isSelected,
+              showCheckmark: false,
+              selectedColor: const Color(0xFF059669),
+              backgroundColor: const Color(0xFFF1F5F9),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              onSelected: (selected) {
+                final next = List<String>.from(selectedDays);
+                if (selected) {
+                  if (!next.contains(day)) next.add(day);
+                } else {
+                  if (next.length <= 1) return; // Keep at least one visit day.
+                  next.remove(day);
+                }
+                onChanged(weekDays.where((d) => next.contains(d)).toList());
+              },
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Selected: ${formatDays(selectedDays)}',
+          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF059669)),
+        ),
+      ],
+    );
+  }
+}
+
 

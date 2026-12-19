@@ -164,11 +164,12 @@ void main() {
       expect(find.byType(SalesShell), findsOneWidget);
       expect(find.byType(SalesDashboard), findsOneWidget);
 
-      // Verify the 4 bottom navigation tabs are present
-      expect(find.text('Today'), findsWidgets);
-      expect(find.text('Shops'), findsOneWidget);
-      expect(find.text('Earn'), findsOneWidget);
-      expect(find.text('More'), findsOneWidget);
+      // Verify Hamburger Menu has Sales items (no bottom navbar duplication)
+      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.pumpAndSettle();
+      expect(find.text('Today & Route Map'), findsOneWidget);
+      expect(find.text('My Shops'), findsOneWidget);
+      expect(find.text('Earn & Target'), findsOneWidget);
 
       // Verify other dashboards do not exist
       expect(find.byType(AdminDashboard), findsNothing);
@@ -190,15 +191,17 @@ void main() {
       expect(find.byType(SalesShell), findsNothing);
       expect(find.byType(SalesDashboard), findsOneWidget);
 
-      // Verify the legacy 5 bottom navigation tabs are present
-      expect(find.text('Home'), findsOneWidget);
+      // Verify Hamburger Menu has Sales items
+      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.pumpAndSettle();
+      expect(find.text('Today & Route Map'), findsOneWidget);
       expect(find.text('New Order'), findsWidgets);
-      expect(find.text('Retailers'), findsWidgets);
-      expect(find.text('Products'), findsOneWidget);
+      expect(find.text('My Shops'), findsOneWidget);
+      expect(find.text('Products & Prices'), findsOneWidget);
       expect(find.text('My Visits'), findsWidgets);
     });
 
-    testWidgets('7. SalesShell tab switching navigates between Today, Shops, Earn, More', (tester) async {
+    testWidgets('7. SalesShell renders SalesDashboard without bottom navbar duplication', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           home: SalesShell(api: api),
@@ -206,27 +209,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Starts at Today
       expect(find.byType(SalesDashboard), findsOneWidget);
-
-      // Tap Shops
-      await tester.tap(find.text('Shops'));
-      await tester.pumpAndSettle();
-      expect(find.byType(SalesRetailersView), findsOneWidget);
-
-      // Tap Earn
-      await tester.tap(find.text('Earn'));
-      await tester.pumpAndSettle();
-      expect(find.byType(SalesEarnView), findsOneWidget);
-      expect(find.text('Target & Kamai (दैनिक कमाई)'), findsOneWidget);
-
-      // Tap More
-      await tester.tap(find.text('More'));
-      await tester.pumpAndSettle();
-      expect(find.byType(SalesMoreView), findsOneWidget);
-      expect(find.text('Order History'), findsOneWidget);
-      expect(find.text('Visits History'), findsOneWidget);
-      expect(find.text('Rate List & Products'), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
     });
 
     test('8. Feature flag persistence in local repository', () async {

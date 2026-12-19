@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../features/sales/routing/beat_road_geometry_service.dart';
+import '../data/auth/auth_repository.dart';
 import '../data/local/app_database.dart';
 import '../data/local/local_repository.dart';
 import '../domain/auth/auth_exceptions.dart';
@@ -107,7 +108,7 @@ class ApiService extends ChangeNotifier {
       organizations: [
         OrganizationMembership(
           id: 'org_jaipur_dist',
-          name: 'Jaipur FMCG Distributors',
+          name: 'Jaipur Distributors',
           role: 'SALES',
           isActive: true,
         ),
@@ -381,6 +382,30 @@ class ApiService extends ChangeNotifier {
     _deliveryTrucks.add(newTruck);
     _selectedTruckId = newId;
     _carNumber = cleanNum;
+    notifyListeners();
+  }
+
+  bool _isDeliveryTripStarted = false;
+  bool get isDeliveryTripStarted => _isDeliveryTripStarted;
+
+  final List<Map<String, dynamic>> _deliveryIncidents = [];
+  List<Map<String, dynamic>> get deliveryIncidents => List.unmodifiable(_deliveryIncidents);
+
+  void confirmAndStartDeliveryTrip() {
+    _isDeliveryTripStarted = true;
+    notifyListeners();
+  }
+
+  void reportDeliveryIncident({required String type, required String notes}) {
+    _deliveryIncidents.insert(0, {
+      'id': 'inc-${DateTime.now().millisecondsSinceEpoch}',
+      'type': type,
+      'notes': notes,
+      'vehicleNumber': activeTruck.vehicleNumber,
+      'vehicleModel': activeTruck.vehicleModel,
+      'driverName': activeTruck.driverName,
+      'reportedAt': DateTime.now(),
+    });
     notifyListeners();
   }
 
@@ -735,7 +760,7 @@ class ApiService extends ChangeNotifier {
 
     final buffer = StringBuffer();
     buffer.writeln('================================');
-    buffer.writeln('*ROUTIDROW FMCG DISTRIBUTOR*');
+    buffer.writeln('*ROUTIDROW DISTRIBUTORS*');
     buffer.writeln('Central Jodhpur Godown & Depot');
     buffer.writeln('GSTIN: 08AAACR8821B1ZM');
     buffer.writeln('--------------------------------');
@@ -849,7 +874,7 @@ class ApiService extends ChangeNotifier {
     final dateStr = '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year} ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
     final buffer = StringBuffer();
     buffer.writeln('================================');
-    buffer.writeln('   ROUTIDROW FMCG DISTRIBUTION  ');
+    buffer.writeln('     ROUTIDROW DISTRIBUTORS     ');
     buffer.writeln('  CENTRAL DEPOT & GODOWN VAULT  ');
     buffer.writeln('      GSTIN: 08AAACR8821B1ZM     ');
     buffer.writeln('================================');
@@ -1238,26 +1263,38 @@ class ApiService extends ChangeNotifier {
     return match.name;
   }
 
+  final Set<String> _deletedRouteIds = {};
+
   /// Owner/Admin: Delete a route dynamically
   Future<void> deleteRoute(String routeId) async {
+    _deletedRouteIds.add(routeId);
     _customRoutes.removeWhere((r) => r.id == routeId);
     // Unassign shops belonging to this route
     for (int i = 0; i < _retailers.length; i++) {
       if (_retailers[i].routeId == routeId) {
         _retailers[i] = _retailers[i].copyWith(routeId: '');
+        _assignedBeatShopIds.remove(_retailers[i].id);
       }
     }
     notifyListeners();
   }
 
   Future<List<RouteEntry>> getAvailableRoutes() async {
+    final merged = <String, RouteEntry>{};
     try {
       final dbRoutes = await repository.getAllRoutes();
-      if (dbRoutes.isNotEmpty) {
-        return dbRoutes;
+      for (final r in dbRoutes) {
+        if (!_deletedRouteIds.contains(r.id)) {
+          merged[r.id] = r;
+        }
       }
     } catch (_) {}
-    return List.unmodifiable(_customRoutes);
+    for (final r in _customRoutes) {
+      if (!_deletedRouteIds.contains(r.id)) {
+        merged[r.id] = r;
+      }
+    }
+    return List.unmodifiable(merged.values);
   }
 
   /// Owner/Admin: Create a brand new beat route
@@ -1308,12 +1345,30 @@ class ApiService extends ChangeNotifier {
     }
   }
 
+  /// Owner/Admin: Add/assign a shop to a specific route
+  Future<void> addShopToRoute({required String routeId, required String shopId}) async {
+    final idx = _retailers.indexWhere((r) => r.id == shopId);
+    if (idx != -1) {
+      final updated = _retailers[idx].copyWith(routeId: routeId);
+      _retailers[idx] = updated;
+      _assignedBeatShopIds.add(shopId);
+      try {
+        await repository.upsertRetailer(updated);
+      } catch (_) {}
+      notifyListeners();
+    }
+  }
+
   /// Owner/Admin: Remove a shop from its route (make it unassigned)
   Future<void> removeShopFromRoute({required String shopId}) async {
     final idx = _retailers.indexWhere((r) => r.id == shopId);
     if (idx != -1) {
-      _retailers[idx] = _retailers[idx].copyWith(routeId: '');
+      final updated = _retailers[idx].copyWith(routeId: '');
+      _retailers[idx] = updated;
       _assignedBeatShopIds.remove(shopId);
+      try {
+        await repository.upsertRetailer(updated);
+      } catch (_) {}
       notifyListeners();
     }
   }
@@ -1660,17 +1715,12 @@ class ApiService extends ChangeNotifier {
     }
 
     _initFleetStaffRosterIfNeeded();
-    final idx = _fleetStaffRoster.indexWhere((s) => s.id == staffId);
-    if (idx != -1) {
-      final existing = _fleetStaffRoster[idx];
-      _fleetStaffRoster[idx] = existing.copyWith(role: normalizedRole);
-    }
-
     // Sync with staff list if matching entry exists
+    StaffMember? matchedStaff;
     final sIdx = _staff.indexWhere((s) => s.id == staffId || s.username == staffId);
     if (sIdx != -1) {
       final old = _staff[sIdx];
-      _staff[sIdx] = StaffMember(
+      matchedStaff = StaffMember(
         id: old.id,
         username: old.username,
         fullName: old.fullName,
@@ -1678,6 +1728,27 @@ class ApiService extends ChangeNotifier {
         assignedBeat: old.assignedBeat,
         isActive: old.isActive,
       );
+      _staff[sIdx] = matchedStaff;
+      HttpAuthRepository.setRoleOverride(old.username, normalizedRole);
+      if (old.username == 'warehouse_user') {
+        HttpAuthRepository.setRoleOverride('inventory_mgr', normalizedRole);
+        HttpAuthRepository.setRoleOverride('inventory', normalizedRole);
+      } else if (old.username == 'delivery_user') {
+        HttpAuthRepository.setRoleOverride('delivery_driver', normalizedRole);
+        HttpAuthRepository.setRoleOverride('delivery', normalizedRole);
+      } else if (old.username == 'sales_rep') {
+        HttpAuthRepository.setRoleOverride('sales', normalizedRole);
+      } else if (old.username == 'dist_admin') {
+        HttpAuthRepository.setRoleOverride('admin', normalizedRole);
+      }
+    }
+
+    final idx = _fleetStaffRoster.indexWhere(
+      (s) => s.id == staffId || (matchedStaff != null && s.name == matchedStaff.fullName),
+    );
+    if (idx != -1) {
+      final existing = _fleetStaffRoster[idx];
+      _fleetStaffRoster[idx] = existing.copyWith(role: normalizedRole);
     }
     notifyListeners();
   }
@@ -3104,7 +3175,7 @@ class ApiService extends ChangeNotifier {
           id: 'INW-1002',
           truckNumber: 'PB-65-AX-8910',
           driverName: 'Gurdeep Singh',
-          supplier: 'Panipat FMCG Depot',
+          supplier: 'Panipat Central Depot',
           arrivedAt: DateTime.now().subtract(const Duration(hours: 8)),
           items: [
             TruckInwardItem(productId: _products[2].id, productName: _products[2].name, boxes: 40, pieces: 0),
@@ -3184,7 +3255,7 @@ class ApiService extends ChangeNotifier {
         try {
           await repository.recordGrnReceipt(
             productId: item.productId,
-            supplierName: supplier.isNotEmpty ? supplier : 'Central FMCG Plant',
+            supplierName: supplier.isNotEmpty ? supplier : 'Central Supply Plant',
             invoiceNumber: 'TRK-${truckNumber.replaceAll(' ', '')}',
             batchNumber: 'B-${DateTime.now().month}${DateTime.now().day}',
             cartonsReceived: item.boxes,
@@ -3202,7 +3273,7 @@ class ApiService extends ChangeNotifier {
       id: 'INW-${DateTime.now().millisecondsSinceEpoch % 100000}',
       truckNumber: truckNumber.trim().toUpperCase(),
       driverName: driverName.trim().isNotEmpty ? driverName.trim() : 'Driver',
-      supplier: supplier.trim().isNotEmpty ? supplier.trim() : 'Central FMCG Depot',
+      supplier: supplier.trim().isNotEmpty ? supplier.trim() : 'Central Depot',
       arrivedAt: DateTime.now(),
       items: List.from(items),
       totalCartons: totalCartons,
@@ -3273,19 +3344,23 @@ class ApiService extends ChangeNotifier {
 
     // Commit FEFO batch allocations if provided
     if (fefoAllocations != null && fefoAllocations.isNotEmpty) {
-      await repository.commitFefoPicking(orderId: order.id, allocations: fefoAllocations);
-      for (final alloc in fefoAllocations) {
-        await repository.recordStockMovement(
-          productId: alloc.batch.productId,
-          movementType: 'FEFO_BATCH_DISPATCH',
-          cartonDelta: 0,
-          loosePieceDelta: -alloc.allocatedPieces,
-          reason: 'FEFO pick batch ${alloc.batch.batchNo} for #${order.orderNumber}',
-          newGodownCartons: 0,
-          newGodownLoosePieces: 0,
-          newCarCartons: 0,
-          newCarLoosePieces: 0,
-        );
+      try {
+        await repository.commitFefoPicking(orderId: order.id, allocations: fefoAllocations);
+        for (final alloc in fefoAllocations) {
+          await repository.recordStockMovement(
+            productId: alloc.batch.productId,
+            movementType: 'FEFO_BATCH_DISPATCH',
+            cartonDelta: 0,
+            loosePieceDelta: -alloc.allocatedPieces,
+            reason: 'FEFO pick batch ${alloc.batch.batchNo} for #${order.orderNumber}',
+            newGodownCartons: 0,
+            newGodownLoosePieces: 0,
+            newCarCartons: 0,
+            newCarLoosePieces: 0,
+          );
+        }
+      } catch (e) {
+        debugPrint('FEFO local ledger sync skipped: $e');
       }
     }
 
@@ -3367,6 +3442,33 @@ class ApiService extends ChangeNotifier {
         totalCartons: order.packedCartonCount,
       ),
     );
+
+    if (_deliveryStops.every((s) => s.orderId != order.id)) {
+      final shop = _retailers.cast<RetailerShop?>().firstWhere(
+            (r) => r!.id == order.shopId || r.name == order.shopName,
+            orElse: () => null,
+          );
+      final isCredit = order.paymentMode.toLowerCase().contains('credit');
+      _deliveryStops.add(
+        DeliveryStop(
+          id: 'stop-${order.id}',
+          orderId: order.id,
+          shopName: order.shopName,
+          ownerName: shop?.ownerName ?? 'Retailer',
+          phone: order.shopPhone.isNotEmpty ? order.shopPhone : (shop?.phone ?? ''),
+          address: order.address.isNotEmpty ? order.address : (shop?.address ?? ''),
+          area: shop?.area ?? 'Beat Delivery',
+          codAmountPaise: isCredit ? 0 : order.totalPaise,
+          serverOtp: '123456',
+          itemCount: order.items.length,
+          latitude: shop?.latitude,
+          longitude: shop?.longitude,
+          routeId: shop?.routeId,
+          routeName: shop?.area,
+          totalBoxes: order.packedCartonCount,
+        ),
+      );
+    }
 
     notifyListeners();
     return true;
@@ -3797,6 +3899,12 @@ class ApiService extends ChangeNotifier {
       final jdh = assigned.where((s) =>
         s.id.startsWith('RET-JDH') ||
         (s.latitude != null && s.latitude! < 29.0) ||
+        (s.latitude == null &&
+            !s.id.startsWith('RET-CHD') &&
+            !s.id.startsWith('RET-MOH') &&
+            !s.area.toLowerCase().contains('chandigarh') &&
+            !s.area.toLowerCase().contains('mohali') &&
+            !(s.routeId ?? '').contains('chd')) ||
         (s.routeId ?? '').contains('jdh') ||
         (s.routeId ?? '').contains('sardarpura') ||
         (s.routeId ?? '').contains('nai_sadak') ||
@@ -4017,7 +4125,7 @@ class ApiService extends ChangeNotifier {
 
     final buffer = StringBuffer();
     buffer.writeln('================================');
-    buffer.writeln('   ROUTIDROW FMCG DISTRIBUTION  ');
+    buffer.writeln('     ROUTIDROW DISTRIBUTORS     ');
     buffer.writeln('  DAILY SFA BEAT CLOSE REPORT   ');
     buffer.writeln('================================');
     buffer.writeln('Sales Executive: Rakesh Kumar (Sales)');
@@ -5343,7 +5451,7 @@ class ApiService extends ChangeNotifier {
         StaffMember(id: 'usr_sales_1', username: 'sales_rep', fullName: 'Vikram Rathore', role: 'SALES', assignedBeat: 'Chandigarh & Mohali Route'),
         StaffMember(id: 'usr_wh_1', username: 'warehouse_user', fullName: 'Mukesh Godown', role: 'WAREHOUSE', assignedBeat: 'Central Godown (Basni Phase II)'),
         StaffMember(id: 'usr_del_1', username: 'delivery_user', fullName: 'Suresh Yadav', role: 'DELIVERY', assignedBeat: 'Van RJ-19-1234'),
-        StaffMember(id: 'usr_adm_1', username: 'dist_admin', fullName: 'Rajesh Sharma', role: 'ADMIN', assignedBeat: 'Jodhpur FMCG Depot Head Office'),
+        StaffMember(id: 'usr_adm_1', username: 'dist_admin', fullName: 'Rajesh Sharma', role: 'ADMIN', assignedBeat: 'Jodhpur Central Depot Head Office'),
       ];
     }
     return List.unmodifiable(_staff);
@@ -6282,7 +6390,7 @@ class ApiService extends ChangeNotifier {
       ),
       RetailerShop(
         id: 'RET-JDH-14',
-        name: 'Ratanada Defense & FMCG Mart',
+        name: 'Ratanada Defense Mart',
         ownerName: 'Lt. Subedar Bhanwar Lal',
         phone: '+91 94145 44332',
         address: 'Shiv Temple Circle, Ratanada',
@@ -6820,7 +6928,7 @@ class ApiService extends ChangeNotifier {
         id: 'INW-1002',
         truckNumber: 'PB-65-AX-8910',
         driverName: 'Gurdeep Singh',
-        supplier: 'Panipat FMCG Depot',
+        supplier: 'Panipat Central Depot',
         arrivedAt: DateTime.now().subtract(const Duration(hours: 8)),
         items: [
           TruckInwardItem(productId: _products[2].id, productName: _products[2].name, boxes: 40, pieces: 0),

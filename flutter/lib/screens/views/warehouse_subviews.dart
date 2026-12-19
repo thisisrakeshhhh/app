@@ -460,7 +460,7 @@ class _WarehouseStockViewState extends State<WarehouseStockView> {
                               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: AirbnbTheme.dark),
                             ),
                             Text(
-                              '${allProducts.length} ${s.totalSkusLabel} • ₹${(totalValuation / 100000).toStringAsFixed(2)} L',
+                              '${allProducts.length} ${s.totalSkusLabel} • ${widget.api.totalGodownBoxes} ${s.boxesUnit}',
                               style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AirbnbTheme.grey),
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -1019,7 +1019,7 @@ class _WarehouseStockViewState extends State<WarehouseStockView> {
                         style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF1E3A8A)),
                       ),
                       const Text(
-                        'Import Real Bites FMCG catalog items into your database.',
+                        'Import Real Bites catalog items into your database.',
                         style: TextStyle(fontSize: 11, color: Color(0xFF3B82F6), fontWeight: FontWeight.w600),
                       ),
                     ],
@@ -1034,7 +1034,7 @@ class _WarehouseStockViewState extends State<WarehouseStockView> {
                     messenger.showSnackBar(
                       SnackBar(
                         content: Text(added > 0
-                            ? 'Added $added Real Bites FMCG items to database!'
+                            ? 'Added $added Real Bites items to database!'
                             : 'All Real Bites items are already in database.'),
                         backgroundColor: const Color(0xFF059669),
                       ),
@@ -1227,7 +1227,7 @@ class _WarehouseStockViewState extends State<WarehouseStockView> {
 
                                       const SizedBox(height: 12),
 
-                                      // 2. Multi-Unit Pricing Matrix Container
+                                      // 2. Pack & Variant Matrix (Counts Only — No Earnings/Valuation)
                                       Container(
                                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                                         decoration: BoxDecoration(
@@ -1241,9 +1241,9 @@ class _WarehouseStockViewState extends State<WarehouseStockView> {
                                               child: Column(
                                                 crossAxisAlignment: CrossAxisAlignment.start,
                                                 children: [
-                                                  const Text('PIECE (1 Pc)', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Color(0xFF94A3B8))),
+                                                  const Text('PACK MRP', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Color(0xFF94A3B8))),
                                                   const SizedBox(height: 1),
-                                                  Text('₹${(prod.piecePricePaise / 100).toStringAsFixed(1)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
+                                                  Text('₹${prod.mrpRupees.toStringAsFixed(0)} / pc', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
                                                 ],
                                               ),
                                             ),
@@ -1253,9 +1253,9 @@ class _WarehouseStockViewState extends State<WarehouseStockView> {
                                               child: Column(
                                                 crossAxisAlignment: CrossAxisAlignment.start,
                                                 children: [
-                                                  Text('STRIP (${prod.stripQty} pcs)', style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Color(0xFF94A3B8))),
+                                                  const Text('STRIP / PACK', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Color(0xFF94A3B8))),
                                                   const SizedBox(height: 1),
-                                                  Text('₹${(prod.priceForUnit(OrderUnit.strip) / 100).toStringAsFixed(0)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
+                                                  Text('${prod.stripQty} pcs', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
                                                 ],
                                               ),
                                             ),
@@ -1265,9 +1265,9 @@ class _WarehouseStockViewState extends State<WarehouseStockView> {
                                               child: Column(
                                                 crossAxisAlignment: CrossAxisAlignment.start,
                                                 children: [
-                                                  Text('BOX (${prod.boxQty} pcs)', style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Color(0xFF94A3B8))),
+                                                  const Text('BOX / CARTON', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Color(0xFF94A3B8))),
                                                   const SizedBox(height: 1),
-                                                  Text('₹${(prod.priceForUnit(OrderUnit.box) / 100).toStringAsFixed(0)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF2563EB))),
+                                                  Text('${prod.boxQty} pcs', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF2563EB))),
                                                 ],
                                               ),
                                             ),
@@ -1375,7 +1375,7 @@ class _WarehouseStockViewState extends State<WarehouseStockView> {
                                               ),
                                               const SizedBox(height: 4),
                                               Text(
-                                                '${s.stockValuation}: ₹${prod.godownValuationRupees.toStringAsFixed(0)} • Van: ${prod.carStockBoxes} bxs',
+                                                '1 Box = ${prod.boxQty} pcs • Loaded in Van: ${prod.carStockBoxes} bxs',
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: const TextStyle(fontSize: 10.5, color: Color(0xFF94A3B8), fontWeight: FontWeight.w600),
@@ -1424,30 +1424,34 @@ class _WarehouseStockViewState extends State<WarehouseStockView> {
 
                                       // 4. Action Buttons Bar
                                       Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                         children: [
-                                          ElevatedButton.icon(
-                                            onPressed: () => _showQuickAddBoxesDialog(prod),
-                                            icon: const Icon(Icons.add_box, size: 14),
-                                            label: const Text('+ Stock', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
-                                            style: ElevatedButton.styleFrom(
-                                              backgroundColor: const Color(0xFF059669),
-                                              foregroundColor: Colors.white,
-                                              elevation: 0,
-                                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                          Expanded(
+                                            child: ElevatedButton.icon(
+                                              onPressed: () => _showQuickAddBoxesDialog(prod),
+                                              icon: const Icon(Icons.add_box, size: 13),
+                                              label: const Text('+ Stock', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800)),
+                                              style: ElevatedButton.styleFrom(
+                                                backgroundColor: const Color(0xFF059669),
+                                                foregroundColor: Colors.white,
+                                                elevation: 0,
+                                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                              ),
                                             ),
                                           ),
-                                          ElevatedButton.icon(
-                                            onPressed: () => _showAdjustStockSheet(prod),
-                                            icon: const Icon(Icons.tune, size: 14),
-                                            label: const Text('Adjust Stock', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                                            style: ElevatedButton.styleFrom(
-                                              backgroundColor: const Color(0xFF2563EB).withValues(alpha: 0.1),
-                                              foregroundColor: const Color(0xFF2563EB),
-                                              elevation: 0,
-                                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: ElevatedButton.icon(
+                                              onPressed: () => _showAdjustStockSheet(prod),
+                                              icon: const Icon(Icons.tune, size: 13),
+                                              label: const Text('Adjust', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700)),
+                                              style: ElevatedButton.styleFrom(
+                                                backgroundColor: const Color(0xFF2563EB).withValues(alpha: 0.1),
+                                                foregroundColor: const Color(0xFF2563EB),
+                                                elevation: 0,
+                                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                              ),
                                             ),
                                           ),
                                         ],
@@ -1587,7 +1591,7 @@ class _WarehouseStockViewState extends State<WarehouseStockView> {
                                 ),
                               ),
                               Text(
-                                'Stock at Risk: ${p.godownStockBoxes} Boxes (Valuation: ₹${p.godownValuationRupees.toStringAsFixed(0)})',
+                                'Stock at Risk: ${p.godownStockBoxes} Boxes (${p.godownStockBoxes * p.boxQty} pcs)',
                                 style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey),
                               ),
                             ],
@@ -1683,7 +1687,7 @@ class _WarehouseStockViewState extends State<WarehouseStockView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Total Asset Valuation Banner
+          // Total Stock Volume Banner (Box & Item Counts Only — No Price/Valuation)
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -1699,24 +1703,24 @@ class _WarehouseStockViewState extends State<WarehouseStockView> {
               children: [
                 const Row(
                   children: [
-                    Icon(Icons.account_balance_wallet_outlined, color: Color(0xFF93C5FD), size: 16),
+                    Icon(Icons.inventory_2_outlined, color: Color(0xFF93C5FD), size: 16),
                     SizedBox(width: 6),
                     Text(
-                      'TOTAL GODOWN STOCK VALUATION',
+                      'TOTAL GODOWN STOCK VOLUME',
                       style: TextStyle(color: Color(0xFF93C5FD), fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 0.8),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '₹${(totalValuation).toStringAsFixed(2)}',
+                  '$totalBoxes Boxes',
                   style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w900),
                 ),
                 const SizedBox(height: 6),
                 Row(
                   children: [
                     Text(
-                      '$totalBoxes Total Boxes in Central Godown',
+                      'Approx ${allProducts.fold<int>(0, (s, p) => s + (p.godownStockBoxes * p.boxQty))} Pieces in Central Godown',
                       style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 11.5, fontWeight: FontWeight.w600),
                     ),
                     const Spacer(),
@@ -1731,18 +1735,20 @@ class _WarehouseStockViewState extends State<WarehouseStockView> {
           ),
           const SizedBox(height: 16),
 
-          // Category Valuation Breakdown
+          // Category Volume Breakdown
           const Text(
-            'Stock Valuation by Category (श्रेणी अनुसार मूल्य)',
+            'Stock Volume by Category (श्रेणी अनुसार स्टॉक)',
             style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AirbnbTheme.dark),
           ),
           const SizedBox(height: 10),
 
-          ...categoryValuations.entries.map((entry) {
+          ...categoryBoxes.entries.map((entry) {
             final cat = entry.key;
-            final val = entry.value;
-            final boxes = categoryBoxes[cat] ?? 0;
-            final fraction = totalValuation > 0 ? (val / totalValuation) : 0.0;
+            final boxes = entry.value;
+            final fraction = totalBoxes > 0 ? (boxes / totalBoxes) : 0.0;
+            final catPieces = allProducts
+                .where((p) => p.category == cat)
+                .fold<int>(0, (s, p) => s + (p.godownStockBoxes * p.boxQty));
 
             return Container(
               margin: const EdgeInsets.only(bottom: 8),
@@ -1767,7 +1773,7 @@ class _WarehouseStockViewState extends State<WarehouseStockView> {
                         ),
                       ),
                       Text(
-                        '₹${val.toStringAsFixed(0)} (${(fraction * 100).toStringAsFixed(0)}%)',
+                        '$boxes Boxes (${(fraction * 100).toStringAsFixed(0)}%)',
                         style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AirbnbTheme.jodhpurBlue),
                       ),
                     ],
@@ -1775,9 +1781,9 @@ class _WarehouseStockViewState extends State<WarehouseStockView> {
                   const SizedBox(height: 4),
                   Row(
                     children: [
-                      Text('$boxes Boxes', style: const TextStyle(fontSize: 10.5, color: AirbnbTheme.grey)),
+                      Text('Approx $catPieces pcs', style: const TextStyle(fontSize: 10.5, color: AirbnbTheme.grey)),
                       const Spacer(),
-                      Text('Avg ₹${boxes > 0 ? (val / boxes).toStringAsFixed(0) : "0"}/box', style: const TextStyle(fontSize: 10.5, color: AirbnbTheme.grey)),
+                      Text('${allProducts.where((p) => p.category == cat).length} SKUs', style: const TextStyle(fontSize: 10.5, color: AirbnbTheme.grey)),
                     ],
                   ),
                   const SizedBox(height: 6),

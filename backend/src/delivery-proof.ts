@@ -20,7 +20,7 @@ export async function requestOtp(c:Context<any>){
  const old=await db.prepare('SELECT * FROM delivery_otps WHERE order_id=? AND company_id=?').bind(id,u.company_id).first<any>();
  const now=Date.now();
  const allowDebug = ((c.env.ENVIRONMENT === 'development' || c.env.ENVIRONMENT === 'staging') && (c.env.ENABLE_TEST_FAILURE_INJECTION === 'true' || c.env.SMS_MODE === 'simulated') && (c.req.header('X-Test-Runner') === 'true' || c.req.header('X-Automated-Test') === 'true'));
- const retailer = await db.prepare('SELECT name, contact_number FROM retailers WHERE id = ?').bind(order.retailer_id).first<any>();
+ const retailer = await db.prepare('SELECT name, contact_number FROM retailers WHERE id = ? AND company_id = ?').bind(order.retailer_id, u.company_id).first<any>();
  const contact = retailer?.contact_number || '';
  const masked = contact.length >= 4 ? '*'.repeat(Math.max(0, contact.length - 4)) + contact.slice(-4) : 'registered mobile';
  const buildMsg = (_otpVal: string) => simulation
@@ -43,12 +43,12 @@ export async function requestOtp(c:Context<any>){
    const data=await response.json() as {accepted?:boolean;messageId?:string};
    if(!response.ok||data.accepted!==true||!data.messageId)throw new Error('No provider acknowledgement');providerId=data.messageId;
   }catch{
-   await db.prepare("UPDATE delivery_otps SET send_status='FAILED' WHERE order_id=? AND otp_code=?").bind(id,otp).run();
+   await db.prepare("UPDATE delivery_otps SET send_status='FAILED' WHERE order_id=? AND company_id=? AND otp_code=?").bind(id,u.company_id,otp).run();
    return c.json({success:false,deliveryStatus:'UNAVAILABLE',error:'Recipient message was not acknowledged. Retry later.'},503);
   }
  }
  const status=simulation?'SIMULATED':'SENT';
- await db.prepare('UPDATE delivery_otps SET send_status=?,provider_id=? WHERE order_id=? AND otp_code=?').bind(status,providerId,id,otp).run();
+ await db.prepare('UPDATE delivery_otps SET send_status=?,provider_id=? WHERE order_id=? AND company_id=? AND otp_code=?').bind(status,providerId,id,u.company_id,otp).run();
  return c.json({success:true,deliveryStatus:status,message:buildMsg(otp),expiresAt,...(allowDebug?{debugOtp:otp}:{})});
 }
 

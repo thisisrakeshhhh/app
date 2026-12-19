@@ -220,7 +220,7 @@ class _CreditNoteClearanceDialogState extends State<CreditNoteClearanceDialog>
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Issued by Routidrow FMCG Central Godown & Depot • GSTIN: 08AAACR8821B1ZM',
+                        'Issued by Routidrow Central Depot • GSTIN: 08AAACR8821B1ZM',
                         style: TextStyle(color: Colors.red.shade700, fontSize: 11),
                       ),
                     ],

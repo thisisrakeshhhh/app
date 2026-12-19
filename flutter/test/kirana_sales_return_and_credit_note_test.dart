@@ -114,7 +114,7 @@ void main() {
       final slip = api.generateThermalCreditNoteSlip(claim, shop);
 
       // Verify essential sections of the thermal receipt
-      expect(slip.contains('ROUTIDROW FMCG DISTRIBUTION'), isTrue);
+      expect(slip.contains('ROUTIDROW DISTRIBUTORS'), isTrue);
       expect(slip.contains('GSTIN: 08AAACR8821B1ZM'), isTrue);
       expect(slip.contains('TAX CREDIT NOTE'), isTrue);
       expect(slip.contains(claim.creditNoteNumber), isTrue);

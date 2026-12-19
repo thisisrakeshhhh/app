@@ -87,6 +87,145 @@ class SalesMapMarkerCache {
     return icon;
   }
 
+  /// Fancy glowing vector pin for Central Depot / Godown on Owner & Admin map.
+  Future<BitmapDescriptor> getFancyDepotMarker() async {
+    const key = 'fancy_depot_v1';
+    if (_cache.containsKey(key)) return _cache[key]!;
+    final icon = await _renderFancyIconPin(
+      icon: Icons.warehouse_rounded,
+      topColor: const Color(0xFFF59E0B),
+      bottomColor: const Color(0xFFD97706),
+      badgeText: 'DEPOT',
+    );
+    _cache[key] = icon;
+    return icon;
+  }
+
+  /// Fancy glowing vector pin for Sales Rep on Owner & Admin map.
+  Future<BitmapDescriptor> getFancySalesMarker({required bool isRouteOver}) async {
+    final key = 'fancy_sales_${isRouteOver ? 'over' : 'live'}';
+    if (_cache.containsKey(key)) return _cache[key]!;
+    final icon = await _renderFancyIconPin(
+      icon: Icons.directions_walk_rounded,
+      topColor: const Color(0xFF3B82F6),
+      bottomColor: const Color(0xFF1D4ED8),
+      badgeText: isRouteOver ? 'DONE' : 'SALES',
+      accentDot: isRouteOver ? const Color(0xFF10B981) : null,
+    );
+    _cache[key] = icon;
+    return icon;
+  }
+
+  /// Fancy glowing vector pin for Delivery Van on Owner & Admin map.
+  Future<BitmapDescriptor> getFancyVanMarker({required bool isDropsOver}) async {
+    final key = 'fancy_van_${isDropsOver ? 'over' : 'live'}';
+    if (_cache.containsKey(key)) return _cache[key]!;
+    final icon = await _renderFancyIconPin(
+      icon: Icons.local_shipping_rounded,
+      topColor: const Color(0xFF10B981),
+      bottomColor: const Color(0xFF047857),
+      badgeText: isDropsOver ? 'DONE' : 'VAN',
+      accentDot: isDropsOver ? const Color(0xFF0F172A) : const Color(0xFFFBBF24),
+    );
+    _cache[key] = icon;
+    return icon;
+  }
+
+  Future<BitmapDescriptor> _renderFancyIconPin({
+    required IconData icon,
+    required Color topColor,
+    required Color bottomColor,
+    required String badgeText,
+    Color? accentDot,
+  }) async {
+    const double w = 60.0;
+    const double h = 68.0;
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    const center = Offset(w / 2, 26.0);
+    const double r = 20.0;
+
+    // Soft drop shadow
+    canvas.drawCircle(
+      const Offset(w / 2, 28.0),
+      r + 3,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.28)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+    );
+
+    // Outer crisp white ring
+    canvas.drawCircle(center, r + 2.5, Paint()..color = Colors.white);
+
+    // Gradient badge circle
+    canvas.drawCircle(
+      center,
+      r,
+      Paint()
+        ..shader = ui.Gradient.linear(
+          const Offset(0, 6),
+          const Offset(0, 46),
+          [topColor, bottomColor],
+        ),
+    );
+
+    // Vector Material icon inside circle
+    final iconPainter = TextPainter(textDirection: TextDirection.ltr)
+      ..text = TextSpan(
+        text: String.fromCharCode(icon.codePoint),
+        style: TextStyle(
+          fontSize: 22,
+          fontFamily: icon.fontFamily,
+          package: icon.fontPackage,
+          color: Colors.white,
+        ),
+      )
+      ..layout();
+    iconPainter.paint(
+      canvas,
+      Offset(center.dx - iconPainter.width / 2, center.dy - iconPainter.height / 2),
+    );
+
+    // Optional live/done status dot
+    if (accentDot != null) {
+      canvas.drawCircle(const Offset(w / 2 + 15, 11), 5.5, Paint()..color = Colors.white);
+      canvas.drawCircle(const Offset(w / 2 + 15, 11), 4.0, Paint()..color = accentDot);
+    }
+
+    // Sleek dark pill label underneath ('SALES', 'VAN', 'DEPOT', 'DONE')
+    final pillRect = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(6, 47, w - 12, 16),
+      const Radius.circular(8),
+    );
+    canvas.drawRRect(pillRect, Paint()..color = const Color(0xFF0F172A));
+    canvas.drawRRect(
+      pillRect,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
+
+    final tp = TextPainter(
+      textDirection: TextDirection.ltr,
+      textAlign: TextAlign.center,
+      text: TextSpan(
+        text: badgeText,
+        style: const TextStyle(
+          fontSize: 9.5,
+          fontWeight: FontWeight.w900,
+          color: Colors.white,
+          letterSpacing: 0.4,
+        ),
+      ),
+    )..layout(maxWidth: w - 14);
+    tp.paint(canvas, Offset((w - tp.width) / 2, 47 + (16 - tp.height) / 2));
+
+    final img = await recorder.endRecording().toImage(w.toInt(), h.toInt());
+    final data = await img.toByteData(format: ui.ImageByteFormat.png);
+    return BitmapDescriptor.bytes(data!.buffer.asUint8List());
+  }
+
   /// Minimalist subtle route-colored circular stop dot for clean overview map
   Future<BitmapDescriptor> getSubtleDotMarker(Color color) async {
     final hex = color.value.toRadixString(16);
@@ -202,8 +341,8 @@ class SalesMapMarkerCache {
     String? colorHex,
   }) {
     final state = isVisited ? 'v' : (isCheckedIn ? 'c' : (isNext ? 'n' : 'p'));
-    final col = colorHex != null ? '_$colorHex' : '';
-    return 'shop_${stopNumber}_${state}$col';
+    final resolvedHex = colorHex ?? const Color(0xFFE11D48).value.toRadixString(16);
+    return 'shop_${stopNumber}_${state}_$resolvedHex';
   }
 
   Future<BitmapDescriptor> _renderNumberedPin({

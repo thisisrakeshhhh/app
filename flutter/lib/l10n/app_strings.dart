@@ -1106,10 +1106,10 @@ class AppStrings {
       AppLanguage.gu: 'મદદ અને સહાય',
     },
     'more_help_phone_note': {
-      AppLanguage.en: 'RouteFlow FMCG field sales assistant. All data saved locally on this phone.',
-      AppLanguage.hinglish: 'RouteFlow FMCG sales sahayak. Sara data is phone par surakshit hai.',
-      AppLanguage.hi: 'RouteFlow FMCG सेल्स सहायक। सारा डेटा इस फ़ोन पर सुरक्षित है।',
-      AppLanguage.gu: 'RouteFlow FMCG સેલ્સ સહાયક. તમામ ડેટા આ ફોન પર સુરક્ષિત છે.',
+      AppLanguage.en: 'RouteFlow field sales assistant. All data saved locally on this phone.',
+      AppLanguage.hinglish: 'RouteFlow sales sahayak. Sara data is phone par surakshit hai.',
+      AppLanguage.hi: 'RouteFlow सेल्स सहायक। सारा डेटा इस फ़ोन पर सुरक्षित है।',
+      AppLanguage.gu: 'RouteFlow સેલ્સ સહાયક. તમામ ડેટા આ ફોન પર સુરક્ષિત છે.',
     },
   };
 

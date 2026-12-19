@@ -83,17 +83,26 @@ class _LoginViewState extends State<LoginView> {
                   children: [
                     // Brand Logo & Heading
                     Center(
-                      child: Container(
-                        width: 64,
-                        height: 64,
-                        decoration: BoxDecoration(
-                          color: AirbnbTheme.coral.withAlpha(25),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.local_shipping_rounded,
-                          size: 32,
-                          color: AirbnbTheme.coral,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(18),
+                        child: Image.asset(
+                          'assets/images/van_logo.png',
+                          width: 72,
+                          height: 72,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => Container(
+                            width: 72,
+                            height: 72,
+                            decoration: BoxDecoration(
+                              color: AirbnbTheme.coral.withAlpha(25),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.local_shipping_rounded,
+                              size: 34,
+                              color: AirbnbTheme.coral,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -110,7 +119,7 @@ class _LoginViewState extends State<LoginView> {
                     ),
                     const SizedBox(height: 6),
                     const Text(
-                      'FMCG Distribution & Logistics Portal',
+                      'Wholesale Distribution & Logistics Portal',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 14,
