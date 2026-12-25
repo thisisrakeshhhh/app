@@ -284,11 +284,17 @@ const REAL_BITES_PORTFOLIO = [
 ];
 
 async function main() {
+  const username = process.env.MIGRATE_OWNER_USERNAME || 'owner';
+  const password = process.env.MIGRATE_OWNER_PASSWORD;
+  if (!password) {
+    console.error('Error: MIGRATE_OWNER_PASSWORD environment variable is required.');
+    process.exit(1);
+  }
   console.log('1. Authenticating as OWNER on Cloudflare Staging...');
   const loginRes = await fetch(`${API_BASE}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: 'owner', password: 'RouteFlow@2026!' })
+    body: JSON.stringify({ username, password })
   });
   const { access_token } = await loginRes.json();
   const headers = {
