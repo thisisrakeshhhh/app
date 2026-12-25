@@ -46,6 +46,7 @@ interface DeliveryViewProps {
   activeSubTab?: 'stops' | 'trips' | 'collections' | 'handover';
   onSubTabChange?: (tab: 'stops' | 'trips' | 'collections' | 'handover') => void;
   onServerDeliver?: (orderId: string, recipientName: string, paymentMethod: 'CASH' | 'CREDIT') => Promise<void>;
+  onServerCreateHandover?: (amountRupees: number, notes?: string) => Promise<void>;
 }
 
 export default function DeliveryView({
@@ -58,6 +59,7 @@ export default function DeliveryView({
   activeSubTab = 'stops',
   onSubTabChange,
   onServerDeliver,
+  onServerCreateHandover,
 }: DeliveryViewProps) {
   const [subTab, setSubTab] = useState<'stops' | 'trips' | 'collections' | 'handover'>(activeSubTab);
 
@@ -95,12 +97,22 @@ export default function DeliveryView({
   const deliveredOrders = orders.filter((o) => o.status === 'DELIVERED');
   const totalCashCollected = deliveredOrders.reduce((sum, o) => sum + o.totalAmountRupees, 0);
 
-  const handleVerifyOtp = (e: React.FormEvent) => {
+  const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeOtpOrder) return;
 
-    if (otpInput.trim() !== (activeOtpOrder.deliveryOtp || '1234') && otpInput.trim() !== '1234') {
-      alert(`Invalid OTP! Please enter correct 4-digit OTP from retailer (Demo OTP: ${activeOtpOrder.deliveryOtp || '1234'})`);
+    if (!activeOtpOrder.deliveryOtp || otpInput.trim() !== activeOtpOrder.deliveryOtp) {
+      alert('Invalid OTP. Please enter the verification OTP provided by the retailer.');
+      return;
+    }
+
+    try {
+      if (onServerDeliver) {
+        const pm = paymentMethod === 'CREDIT' ? 'CREDIT' : 'CASH';
+        await onServerDeliver(activeOtpOrder.id, recipientName || 'Counter Incharge', pm);
+      }
+    } catch (err: any) {
+      alert(`Delivery failed on server: ${err?.message || 'Server error'}`);
       return;
     }
 
@@ -118,11 +130,6 @@ export default function DeliveryView({
       })
     );
 
-    if (onServerDeliver) {
-      const pm = paymentMethod === 'CREDIT' ? 'CREDIT' : 'CASH';
-      onServerDeliver(activeOtpOrder.id, recipientName || 'Counter Incharge', pm).catch(console.error);
-    }
-
     setDeliverySuccessNote(`Order ${activeOtpOrder.orderCode} successfully delivered to ${activeOtpOrder.retailerName}!`);
     setThermalPodSlip({
       order: activeOtpOrder,
@@ -137,12 +144,23 @@ export default function DeliveryView({
     setTimeout(() => setDeliverySuccessNote(null), 5000);
   };
 
-  const handleCreateHandover = (e: React.FormEvent) => {
+  const handleCreateHandover = async (e: React.FormEvent) => {
     e.preventDefault();
     const amt = parseFloat(handoverAmount) || 0;
     if (amt <= 0) {
       alert('Handover amount must be > 0');
       return;
+    }
+
+    if (onServerCreateHandover) {
+      try {
+        await onServerCreateHandover(amt, `Submitted by ${currentTruck.driverName} (${currentTruck.plateNumber})`);
+        alert(`Cash handover of ₹${amt} submitted to Owner / Cashier for reconciliation!`);
+        return;
+      } catch (err: any) {
+        alert(`Cash handover failed on server: ${err?.message || 'Server error'}`);
+        return;
+      }
     }
 
     const newHnd: CashHandoverItem = {
@@ -156,7 +174,7 @@ export default function DeliveryView({
     };
 
     setHandovers((prev) => [newHnd, ...prev]);
-    alert(`Cash handover of ₹${amt} submitted to Owner / Cashier for reconciliation!`);
+    alert(`Cash handover of ₹${amt} recorded locally (no server handler connected).`);
   };
 
   // Convert for RouteFlowWebMap

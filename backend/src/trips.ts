@@ -1,8 +1,9 @@
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { normalizeRole } from './security';
+import { calculateRoadRoute } from './planned-routes';
 
 export type Actor = { sub: string; company_id: string; role: string; sid: string; name: string };
-type TripEnv = { Bindings: { DB: D1Database }; Variables: { user: Actor } };
+type TripEnv = { Bindings: { DB: D1Database; OSRM_BASE_URL?: string }; Variables: { user: Actor } };
 type Ctx = Context<TripEnv>;
 
 const bad = (c: Ctx, error: string, status: 400 | 403 | 404 | 409 = 400) =>
@@ -29,7 +30,7 @@ export function tripRouter(authMiddleware: MiddlewareHandler<TripEnv>) {
   // ──────────────────────────────────────────────────────────────
   router.post('/', async (c) => {
     const user = c.get('user');
-    if (!managementRoles.includes(user.role)) {
+    if (!managementRoles.includes(normalizeRole(user.role))) {
       return bad(c, 'Permission denied: warehouse, admin, or owner role required', 403);
     }
 
@@ -71,7 +72,8 @@ export function tripRouter(authMiddleware: MiddlewareHandler<TripEnv>) {
     // 2. Fetch and validate all orders belong to company
     const placeholders = orderIds.map(() => '?').join(',');
     const { results: orders } = await c.env.DB.prepare(
-      `SELECT o.id, o.retailer_id, o.status, o.total_amount_paise, r.name as retailer_name, r.address, r.beat_id
+      `SELECT o.id, o.retailer_id, o.status, o.total_amount_paise, r.name as retailer_name, r.address, r.beat_id,
+              r.latitude, r.longitude
        FROM orders o
        JOIN retailers r ON r.id = o.retailer_id
        WHERE o.id IN (${placeholders}) AND o.company_id = ?`
@@ -91,19 +93,36 @@ export function tripRouter(authMiddleware: MiddlewareHandler<TripEnv>) {
     const tripNumber = `TRIP-${Math.floor(1000 + Math.random() * 9000)}`;
     const totalAmount = orders.reduce((sum, o) => sum + (o.total_amount_paise || 0), 0);
 
+    // Build ordered coordinates from retailer geo-data for road geometry calculation
+    const orderMap = new Map(orders.map((o: any) => [o.id, o]));
+    const tripCoords: Array<{ latitude: number; longitude: number }> = [];
+    orderIds.forEach((oid) => {
+      const ord = orderMap.get(oid);
+      if (ord && ord.latitude != null && ord.longitude != null && ord.latitude !== 0 && ord.longitude !== 0) {
+        tripCoords.push({ latitude: ord.latitude, longitude: ord.longitude });
+      }
+    });
+
+    // Calculate road geometry via OSRM with graceful fallback
+    const osrmBaseUrl = c.env.OSRM_BASE_URL || 'https://router.project-osrm.org';
+    const tripRouting = await calculateRoadRoute(tripCoords, osrmBaseUrl);
+
     const statements: any[] = [
       c.env.DB.prepare(
         `INSERT INTO delivery_trips (
           id, company_id, trip_number, driver_user_id, vehicle_number, route_area,
           status, started_at, total_orders, delivered_orders, failed_orders, total_amount_paise,
-          collected_cash_paise, notes, created_by, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, 'PLANNED', ?, ?, 0, 0, ?, 0, ?, ?, ?, ?)`
+          collected_cash_paise, notes, route_geometry, routing_provider, polyline_precision,
+          created_by, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 'PLANNED', ?, ?, 0, 0, ?, 0, ?, ?, ?, ?, ?, ?, ?)`
       ).bind(
         tripId, user.company_id, tripNumber, driverId, body.vehicleNumber || 'DEL-DEFAULT',
         body.routeArea || 'Route Area 1', body.startTime || now, orders.length,
-        totalAmount, body.notes || null, user.sub, now, now
+        totalAmount, body.notes || null,
+        tripRouting.geometry, tripRouting.provider, tripRouting.polyline_precision,
+        user.sub, now, now
       ),
-      audit(c, 'TRIP_CREATED', tripId, { tripNumber, driverId, orderCount: orders.length })
+      audit(c, 'TRIP_CREATED', tripId, { tripNumber, driverId, orderCount: orders.length, routingProvider: tripRouting.provider, isFallback: tripRouting.isFallback })
     ];
 
     orderIds.forEach((orderId, index) => {
@@ -140,6 +159,10 @@ export function tripRouter(authMiddleware: MiddlewareHandler<TripEnv>) {
       totalAmountPaise: totalAmount,
       totalValuePaise: totalAmount,
       cashCollectedPaise: 0,
+      routeGeometry: tripRouting.geometry,
+      routingProvider: tripRouting.provider,
+      polylinePrecision: tripRouting.polyline_precision,
+      isFallback: tripRouting.isFallback,
       createdAt: now
     }, 200);
   });
@@ -167,6 +190,7 @@ export function tripRouter(authMiddleware: MiddlewareHandler<TripEnv>) {
       `SELECT t.id, t.trip_number as tripNumber, t.driver_user_id as driverUserId,
               t.driver_user_id as driverId, u.full_name as driverName,
               t.vehicle_number as vehicleNumber, t.route_area as routeArea,
+              t.route_geometry as routeGeometry, t.routing_provider as routingProvider, t.polyline_precision as polylinePrecision,
               t.status, t.started_at as startTime, t.started_at as startedAt,
               t.completed_at as endTime, t.total_orders as totalOrders,
               t.delivered_orders as deliveredOrders, t.failed_orders as failedOrders,
@@ -259,6 +283,7 @@ export function tripRouter(authMiddleware: MiddlewareHandler<TripEnv>) {
       `SELECT t.id, t.trip_number as tripNumber, t.driver_user_id as driverUserId,
               t.driver_user_id as driverId, u.full_name as driverName,
               t.vehicle_number as vehicleNumber, t.route_area as routeArea,
+              t.route_geometry as routeGeometry, t.routing_provider as routingProvider, t.polyline_precision as polylinePrecision,
               t.status, t.started_at as startTime, t.started_at as startedAt,
               t.completed_at as endTime, t.total_orders as totalOrders,
               t.delivered_orders as deliveredOrders, t.failed_orders as failedOrders,
@@ -368,6 +393,7 @@ export function tripRouter(authMiddleware: MiddlewareHandler<TripEnv>) {
       `SELECT t.id, t.trip_number as tripNumber, t.driver_user_id as driverUserId,
               t.driver_user_id as driverId, u.full_name as driverName,
               t.vehicle_number as vehicleNumber, t.route_area as routeArea,
+              t.route_geometry as routeGeometry, t.routing_provider as routingProvider, t.polyline_precision as polylinePrecision,
               t.status, t.started_at as startTime, t.started_at as startedAt,
               t.completed_at as endTime, t.completed_at as completedAt,
               t.total_orders as totalOrders, t.delivered_orders as deliveredOrders,
@@ -495,6 +521,68 @@ export function tripRouter(authMiddleware: MiddlewareHandler<TripEnv>) {
   // POST /trips/:id/start
   // Start the delivery trip.
   // ──────────────────────────────────────────────────────────────
+  // ──────────────────────────────────────────────────────────────
+  // POST /trips/:id/assign
+  // Assign or reassign a delivery trip/route to a DELIVERY employee in the same organization.
+  // ──────────────────────────────────────────────────────────────
+  router.post('/:id/assign', async (c) => {
+    const user = c.get('user');
+    const norm = normalizeRole(user.role);
+    if (norm !== 'OWNER' && norm !== 'ADMIN' && norm !== 'ROUTE_MANAGER') {
+      return bad(c, 'Permission denied: Owner, Admin, or Route Manager required to assign delivery routes', 403);
+    }
+
+    const tripId = c.req.param('id');
+    const trip = await c.env.DB.prepare(
+      'SELECT id, trip_number, driver_user_id, status FROM delivery_trips WHERE id = ? AND company_id = ?'
+    ).bind(tripId, user.company_id).first<any>();
+    if (!trip) return bad(c, 'Delivery trip not found', 404);
+    if (trip.status === 'COMPLETED' || trip.status === 'CANCELLED') {
+      return bad(c, `Cannot assign delivery trip in status ${trip.status}`, 400);
+    }
+
+    const body = await c.req.json().catch(() => ({} as any));
+    const driverId = typeof body.driverId === 'string' && body.driverId.trim()
+      ? body.driverId.trim()
+      : (typeof body.employeeId === 'string' ? body.employeeId.trim() : '');
+    if (!driverId) return bad(c, 'driverId (or employeeId) is required', 400);
+
+    const target = await c.env.DB.prepare(
+      `SELECT u.id, u.full_name, COALESCE(om.role, u.role) AS role, u.is_active, COALESCE(om.is_active, u.is_active) AS membership_active
+       FROM users u
+       LEFT JOIN organization_memberships om ON om.user_id = u.id AND om.organization_id = ?
+       WHERE u.id = ? AND (om.organization_id = ? OR u.company_id = ?)`
+    ).bind(user.company_id, driverId, user.company_id, user.company_id).first<any>();
+
+    if (!target) return bad(c, 'Target delivery employee not found in organization', 404);
+    if (target.is_active === 0 || target.membership_active === 0) {
+      return bad(c, 'Cannot assign delivery trip to deactivated employee', 400);
+    }
+    if (normalizeRole(target.role) !== 'DELIVERY') {
+      return bad(c, `Invalid role for delivery route assignment (role: ${target.role}; DELIVERY required)`, 400);
+    }
+
+    const now = Date.now();
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        'UPDATE delivery_trips SET driver_user_id = ?, updated_at = ? WHERE id = ? AND company_id = ?'
+      ).bind(target.id, now, tripId, user.company_id),
+      audit(c, 'TRIP_DRIVER_ASSIGNED', tripId, {
+        tripNumber: trip.trip_number,
+        previousDriverId: trip.driver_user_id,
+        driverId: target.id,
+        driverName: target.full_name,
+      }),
+    ]);
+
+    return c.json({
+      success: true,
+      tripId,
+      driverId: target.id,
+      driverName: target.full_name,
+    });
+  });
+
   router.post('/:id/start', async (c) => {
     const user = c.get('user');
     if (!allTripRoles.includes(user.role)) return bad(c, 'Permission denied', 403);

@@ -282,6 +282,7 @@ class _WarehousePickingViewState extends State<WarehousePickingView> {
                             routeId: _selectedRouteId,
                             workerName: 'Mukesh Godown',
                           );
+                          if (!context.mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text('All orders for "$activeRouteName" packed into unified parcels! Ready for van handover.'),

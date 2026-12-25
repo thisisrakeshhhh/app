@@ -38,7 +38,6 @@ void main() {
         'ROOT',
         'SYSTEM',
         'GUEST',
-        'SALES_MANAGER',
         'ACCOUNTANT',
         'RETAILER',
         'DISTRIBUTOR',
@@ -88,9 +87,9 @@ void main() {
         }
       }
 
-      // Exact count verification
-      // Sales: 5, Warehouse: 5, Delivery: 5, Admin: 12 (including route control & dispatch), Owner: all 25 permissions
-      expect(authorizedCount, equals(5 + 5 + 5 + 12 + allPermissions.length));
+      // Exact count verification across all 6 canonical roles:
+      // Sales: 7, Warehouse: 5, Delivery: 7, Admin: 19, RouteManager: 11, Owner: all permissions
+      expect(authorizedCount, equals(7 + 5 + 7 + 19 + 11 + allPermissions.length));
       expect(unauthorizedCount, equals((allRoles.length * allPermissions.length) - authorizedCount));
     });
 

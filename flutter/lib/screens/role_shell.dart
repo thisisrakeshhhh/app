@@ -19,6 +19,7 @@ import '../features/sales/screens/sales_shell.dart';
 import '../features/sales/widgets/sales_language_picker.dart';
 import '../l10n/app_strings.dart';
 import 'views/admin_subviews.dart';
+import 'views/role_manager_view.dart';
 import 'views/delivery_subviews.dart';
 import 'views/sales_subviews.dart';
 import 'views/warehouse_subviews.dart';
@@ -332,11 +333,71 @@ class _RoleShellState extends State<RoleShell> {
                   roleString: 'ADMIN',
                 ),
                 _buildRoleSwitchTile(
+                  icon: Icons.alt_route_rounded,
+                  color: const Color(0xFF0EA5E9),
+                  title: 'Route Manager',
+                  subtitle: 'Dedicated route CRUD, stop ordering & staff assignment only',
+                  roleString: 'ROUTE_MANAGER',
+                ),
+                _buildRoleSwitchTile(
                   icon: Icons.shield_rounded,
                   color: const Color(0xFF6C5CE7),
                   title: 'Distributor Owner (Malik / Sovereign)',
                   subtitle: 'Cash Vault Settlement, Wholesale Schemes, Khata & Credit Limits',
                   roleString: 'OWNER',
+                ),
+                InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => RoleManagerView(
+                          api: widget.api,
+                          authService: widget.authService,
+                        ),
+                      ),
+                    );
+                  },
+                  child: Container(
+                    margin: const EdgeInsets.only(top: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0284C7).withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFF0284C7).withValues(alpha: 0.35)),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0284C7),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(Icons.badge_outlined, color: Colors.white, size: 20),
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Role Manager (CRUD)',
+                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                              ),
+                              Text(
+                                'View, create, edit, and delete organization roles',
+                                style: TextStyle(fontSize: 11, color: Color(0xFF475569)),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right_rounded, color: Color(0xFF0284C7)),
+                      ],
+                    ),
+                  ),
                 ),
                 const Divider(height: 20),
                 // Operating Territory Switcher
@@ -669,6 +730,7 @@ class _RoleShellState extends State<RoleShell> {
       CanonicalRole.warehouse => AirbnbTheme.jodhpurBlue,
       CanonicalRole.delivery => AirbnbTheme.success,
       CanonicalRole.admin => const Color(0xFF6C5CE7),
+      CanonicalRole.routeManager => const Color(0xFF0EA5E9),
     };
 
     final userName = widget.authService?.session?.name ?? canonicalRole.displayName;
@@ -700,41 +762,44 @@ class _RoleShellState extends State<RoleShell> {
         title: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: _showRoleSwitchSheet,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: Image.asset(
-                    'assets/images/van_logo.png',
-                    width: 28,
-                    height: 28,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: AirbnbTheme.coral.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.asset(
+                      'assets/images/van_logo.png',
+                      width: 26,
+                      height: 26,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: AirbnbTheme.coral.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(Icons.local_shipping_rounded, size: 17, color: AirbnbTheme.coral),
                       ),
-                      child: const Icon(Icons.local_shipping_rounded, size: 18, color: AirbnbTheme.coral),
                     ),
                   ),
-                ),
-                const SizedBox(width: 6),
-                const Text(
-                  'ROUTIDROW',
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -0.4,
-                    color: Color(0xFF0F172A),
+                  const SizedBox(width: 6),
+                  const Text(
+                    'ROUTIDROW',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -0.5,
+                      color: Color(0xFF0F172A),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -849,6 +914,7 @@ class _RoleShellState extends State<RoleShell> {
         CanonicalRole.warehouse => 4,
         CanonicalRole.delivery => 5,
         CanonicalRole.admin => 6,
+        CanonicalRole.routeManager => 2,
         CanonicalRole.owner => 9,
       };
 
@@ -894,7 +960,7 @@ class _RoleShellState extends State<RoleShell> {
               onNavigateTab: (t) => setState(() => _currentTabIndex = t),
             ),
           3 => SalesProductsView(api: widget.api),
-          4 => SalesVisitsView(api: widget.api),
+          4 => SalesVisitsView(api: widget.api, authService: widget.authService),
           _ => SalesDashboard(
               api: widget.api,
               onNavigateTab: (t) => setState(() => _currentTabIndex = t),
@@ -940,7 +1006,7 @@ class _RoleShellState extends State<RoleShell> {
               syncWorker: widget.syncWorker,
               isAdminOnly: true,
             ),
-          1 => AdminRouteOperationsView(api: widget.api, isOwner: false),
+          1 => AdminRouteOperationsView(api: widget.api, authService: widget.authService, isOwner: false),
           2 => AdminOrdersView(api: widget.api),
           3 => AdminProductsView(api: widget.api),
           4 => AdminRetailersView(api: widget.api),
@@ -953,6 +1019,13 @@ class _RoleShellState extends State<RoleShell> {
             ),
         };
 
+      case CanonicalRole.routeManager:
+        return switch (tabIndex) {
+          0 => AdminRouteOperationsView(api: widget.api, authService: widget.authService, isOwner: false),
+          1 => AdminRetailersView(api: widget.api),
+          _ => AdminRouteOperationsView(api: widget.api, authService: widget.authService, isOwner: false),
+        };
+
       case CanonicalRole.owner:
         return switch (tabIndex) {
           0 => AdminDashboard(
@@ -961,7 +1034,7 @@ class _RoleShellState extends State<RoleShell> {
               syncWorker: widget.syncWorker,
               isAdminOnly: false,
             ),
-          1 => AdminRouteOperationsView(api: widget.api, isOwner: true),
+          1 => AdminRouteOperationsView(api: widget.api, authService: widget.authService, isOwner: true),
           2 => AdminOrdersView(api: widget.api),
           3 => OwnerSchemesEngineView(api: widget.api),
           4 => OwnerFinancialCommandView(api: widget.api),
@@ -1010,6 +1083,10 @@ class _RoleShellState extends State<RoleShell> {
           _RoleNavItem(label: 'Stock', icon: Icons.inventory_2, unselectedIcon: Icons.inventory_2_outlined),
           _RoleNavItem(label: 'Retailers', icon: Icons.store, unselectedIcon: Icons.store_outlined),
           _RoleNavItem(label: 'Team', icon: Icons.people, unselectedIcon: Icons.people_outline),
+        ],
+      CanonicalRole.routeManager => const [
+          _RoleNavItem(label: 'Routes', icon: Icons.alt_route, unselectedIcon: Icons.alt_route_outlined),
+          _RoleNavItem(label: 'Shops', icon: Icons.store, unselectedIcon: Icons.store_outlined),
         ],
       CanonicalRole.owner => const [
           _RoleNavItem(label: 'Command', icon: Icons.admin_panel_settings, unselectedIcon: Icons.admin_panel_settings_outlined),
@@ -1126,6 +1203,10 @@ class _RoleShellState extends State<RoleShell> {
           _DrawerFeatureItem(3, 'Products', 'Items & prices', Icons.inventory_rounded),
           _DrawerFeatureItem(4, 'Shops', 'All retailers & Khata', Icons.store_rounded),
           _DrawerFeatureItem(5, 'Staff & Roles', 'Change staff role & routes', Icons.badge_rounded),
+        ],
+      CanonicalRole.routeManager => const [
+          _DrawerFeatureItem(0, 'Routes', 'Create, edit, order & assign routes', Icons.alt_route_rounded),
+          _DrawerFeatureItem(1, 'Shops', 'View shops for route stops', Icons.store_rounded),
         ],
       CanonicalRole.owner => const [
           _DrawerFeatureItem(0, 'Home', 'Full business overview', Icons.home_rounded),
@@ -1266,7 +1347,7 @@ class _RoleShellState extends State<RoleShell> {
                               onNavigateTab: (_) => Navigator.of(context).pop(),
                             ),
                           3 => SalesProductsView(api: widget.api),
-                          4 => SalesVisitsView(api: widget.api),
+                          4 => SalesVisitsView(api: widget.api, authService: widget.authService),
                           5 => SalesEarnView(api: widget.api),
                           6 => SalesMoreView(
                               api: widget.api,

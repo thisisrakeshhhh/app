@@ -27,6 +27,9 @@ import {
   serverCreateRetailer,
   serverUpdateRetailerLocation,
   serverApproveOrder,
+  serverRejectOrder,
+  serverCreateCashHandover,
+  serverAcknowledgeHandover,
   serverPickAndPackOrder,
   serverDispatchAndDeliver,
   getStoredUser,
@@ -181,11 +184,18 @@ export default function DashboardPage() {
     // Seamlessly synchronize demo backend session with the selected role
     try {
       const usernameMap: Record<CanonicalRole, string> = {
+        DISTRIBUTOR_OWNER: 'owner',
         OWNER: 'owner',
+        DISTRIBUTOR_ADMIN: 'admin',
         ADMIN: 'admin',
         SALES: 'sales',
+        SALESPERSON: 'sales',
+        INVENTORY: 'warehouse',
         WAREHOUSE: 'warehouse',
+        WAREHOUSE_MANAGER: 'warehouse',
         DELIVERY: 'delivery',
+        DELIVERY_EXECUTIVE: 'delivery',
+        RETAILER: 'retailer',
       };
       const uname = usernameMap[newRole] || 'owner';
       const res = await apiFetch<AuthResponse>('/auth/login', {
@@ -231,7 +241,8 @@ export default function DashboardPage() {
       const freshProds = await fetchLiveProducts();
       if (freshProds.length > 0) setProducts(freshProds);
     } catch (e: any) {
-      console.warn('Server Inward adjust fallback:', e.message);
+      console.error('Server Inward adjust failed:', e?.message || e);
+      throw e;
     }
   };
 
@@ -250,7 +261,8 @@ export default function DashboardPage() {
       const freshOrders = await fetchLiveOrders();
       if (freshOrders.length > 0) setOrders(freshOrders);
     } catch (e: any) {
-      console.warn('Server Order create fallback:', e.message);
+      console.error('Server Order create failed:', e?.message || e);
+      throw e;
     }
   };
 
@@ -260,7 +272,8 @@ export default function DashboardPage() {
       const freshRets = await fetchLiveRetailers();
       if (freshRets.length > 0) setRetailers(freshRets);
     } catch (e: any) {
-      console.warn('Server Retailer create fallback:', e.message);
+      console.error('Server Retailer create failed:', e?.message || e);
+      throw e;
     }
   };
 
@@ -284,7 +297,8 @@ export default function DashboardPage() {
       const freshOrders = await fetchLiveOrders();
       if (freshOrders.length > 0) setOrders(freshOrders);
     } catch (e: any) {
-      console.warn('Server Pack fallback:', e.message);
+      console.error('Server Pack failed:', e?.message || e);
+      throw e;
     }
   };
 
@@ -294,7 +308,19 @@ export default function DashboardPage() {
       const freshOrders = await fetchLiveOrders();
       if (freshOrders.length > 0) setOrders(freshOrders);
     } catch (e: any) {
-      console.warn('Server Deliver fallback:', e.message);
+      console.error('Server Deliver failed:', e?.message || e);
+      throw e;
+    }
+  };
+
+  const handleServerCreateHandover = async (amountRupees: number, notes?: string) => {
+    try {
+      await serverCreateCashHandover(Math.round(amountRupees * 100), notes);
+      const freshHandovers = await fetchLiveHandovers();
+      if (freshHandovers.length > 0) setHandovers(freshHandovers);
+    } catch (e: any) {
+      console.error('Server Cash Handover submit failed:', e?.message || e);
+      throw e;
     }
   };
 
@@ -304,7 +330,30 @@ export default function DashboardPage() {
       const freshOrders = await fetchLiveOrders();
       if (freshOrders.length > 0) setOrders(freshOrders);
     } catch (e: any) {
-      console.warn('Server Approve fallback:', e.message);
+      console.error('Server Approve failed:', e?.message || e);
+      throw e;
+    }
+  };
+
+  const handleServerReject = async (orderId: string, reason?: string) => {
+    try {
+      await serverRejectOrder(orderId, reason);
+      const freshOrders = await fetchLiveOrders();
+      if (freshOrders.length > 0) setOrders(freshOrders);
+    } catch (e: any) {
+      console.error('Server Reject failed:', e?.message || e);
+      throw e;
+    }
+  };
+
+  const handleServerAcceptHandover = async (handoverId: string) => {
+    try {
+      await serverAcknowledgeHandover(handoverId);
+      const freshHandovers = await fetchLiveHandovers();
+      if (freshHandovers.length > 0) setHandovers(freshHandovers);
+    } catch (e: any) {
+      console.error('Server Handover Acknowledge failed:', e?.message || e);
+      throw e;
     }
   };
 
@@ -366,6 +415,7 @@ export default function DashboardPage() {
             activeSubTab={activeSubTab as any}
             onSubTabChange={(t) => setActiveSubTab(t)}
             onServerDeliver={handleServerDeliver}
+            onServerCreateHandover={handleServerCreateHandover}
           />
         );
       case 'OWNER':
@@ -383,6 +433,8 @@ export default function DashboardPage() {
             activeSubTab={activeSubTab as any}
             onSubTabChange={(t) => setActiveSubTab(t)}
             onServerApprove={handleServerApprove}
+            onServerReject={handleServerReject}
+            onServerAcceptHandover={handleServerAcceptHandover}
           />
         );
     }

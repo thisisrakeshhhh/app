@@ -1,13 +1,17 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:http/http.dart' as http;
 import '../../data/local/app_database.dart';
 import '../../features/sales/routing/beat_road_geometry_service.dart';
 import '../../models/models.dart';
 import '../../services/api_service.dart';
+import '../../services/auth_service.dart';
 import '../../theme/airbnb_theme.dart';
 import 'add_shop_sheet.dart';
+import 'create_edit_route_screen.dart';
 import 'gst_invoice_dialog.dart';
 import 'shop_profile_screen.dart';
 
@@ -117,7 +121,7 @@ class _AdminOrdersViewState extends State<AdminOrdersView> {
                       const SizedBox(width: 4),
                       Flexible(
                         child: Text(
-                          'Damaged/Returns (${_damageClaims.length})',
+                          'Returns (${_damageClaims.length})',
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
@@ -588,7 +592,7 @@ class AdminRetailersView extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 ),
                 icon: const Icon(Icons.add, size: 16),
-                label: const Text('+ Add Retailer', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                label: const Text('Add Retailer', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
               ),
             ],
           ),
@@ -1272,8 +1276,10 @@ class AdminInventoryView extends StatelessWidget {
                     style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
                   ),
                   const Divider(height: 18),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
+                    alignment: WrapAlignment.spaceBetween,
                     children: [
                       Text('Godown: ${p.godownStockBoxes} boxes • Van: ${p.carStockBoxes} boxes', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                       Text('Sold: $soldPieces pcs (₹${revenue.toStringAsFixed(0)})', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF6C5CE7))),
@@ -1407,11 +1413,13 @@ class AdminReportsView extends StatelessWidget {
 /// Enables operational route changes, stop reordering, salesperson & vehicle reassignment, and publication.
 class AdminRouteOperationsView extends StatefulWidget {
   final ApiService api;
+  final AuthService? authService;
   final bool isOwner;
 
   const AdminRouteOperationsView({
     super.key,
     required this.api,
+    this.authService,
     this.isOwner = false,
   });
 
@@ -1422,11 +1430,91 @@ class AdminRouteOperationsView extends StatefulWidget {
 class _AdminRouteOperationsViewState extends State<AdminRouteOperationsView> {
   List<RouteEntry> _routes = [];
   bool _isLoading = true;
+  Map<String, dynamic>? _dashboardSummary;
+  bool _loadingSummary = false;
+  String? _summaryError;
 
   @override
   void initState() {
     super.initState();
     _loadRoutes();
+    _loadDashboardSummary();
+  }
+
+  Future<Map<String, String>> _routeAuthHeaders() async {
+    String? token;
+    try {
+      token = await widget.authService?.getValidAccessToken();
+    } catch (_) {}
+    return {
+      'Content-Type': 'application/json',
+      if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+    };
+  }
+
+  Uri _routeApiUri(String path) => Uri.parse('${widget.api.cloudflareUrl}$path');
+
+  Future<void> _loadDashboardSummary() async {
+    final headers = await _routeAuthHeaders();
+    if (!headers.containsKey('Authorization')) {
+      if (mounted) {
+        setState(() {
+          _summaryError = null;
+          _loadingSummary = false;
+        });
+      }
+      return;
+    }
+    if (mounted) setState(() => _loadingSummary = true);
+    try {
+      final res = await http.get(_routeApiUri('/planned-routes/dashboard/summary'), headers: headers);
+      if (!mounted) return;
+      if (res.statusCode == 200) {
+        final raw = jsonDecode(res.body);
+        setState(() {
+          _dashboardSummary = raw is Map<String, dynamic> ? raw : null;
+          _summaryError = null;
+          _loadingSummary = false;
+        });
+      } else {
+        setState(() {
+          _summaryError = 'KPIs unavailable (HTTP ${res.statusCode})';
+          _loadingSummary = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _summaryError = 'Offline — live route KPIs unavailable';
+          _loadingSummary = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _openOwnerMonitoringSheet() async {
+    final headers = await _routeAuthHeaders();
+    if (!headers.containsKey('Authorization')) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Sign in with a real server account to view live Owner Monitoring data.'),
+          backgroundColor: Color(0xFFB45309),
+        ),
+      );
+      return;
+    }
+    if (!mounted) return;
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (_) => _OwnerMonitoringSheet(
+        baseUrl: widget.api.cloudflareUrl,
+        headers: headers,
+      ),
+    );
   }
 
   Future<void> _loadRoutes() async {
@@ -1436,6 +1524,28 @@ class _AdminRouteOperationsViewState extends State<AdminRouteOperationsView> {
         _routes = list;
         _isLoading = false;
       });
+    }
+  }
+
+  Future<void> _openCreatePlannedRouteScreen() async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => CreateEditRouteScreen(
+          api: widget.api,
+          authService: widget.authService,
+        ),
+      ),
+    );
+    if (saved == true && mounted) {
+      await _loadRoutes();
+      await _loadDashboardSummary();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Route created, assigned & published to salesperson.'),
+          backgroundColor: Color(0xFF059669),
+        ),
+      );
     }
   }
 
@@ -1620,8 +1730,10 @@ class _AdminRouteOperationsViewState extends State<AdminRouteOperationsView> {
                         Navigator.pop(ctx);
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text('Route "${route.name}" reassigned to ${staff.fullName}! Synced with cloud.'),
-                            backgroundColor: AirbnbTheme.dark,
+                            content: Text(
+                              'Use Edit Route on a synced server route to persist reassignment to ${staff.fullName}.',
+                            ),
+                            backgroundColor: const Color(0xFFB45309),
                           ),
                         );
                         setState(() {});
@@ -1778,6 +1890,26 @@ class _AdminRouteOperationsViewState extends State<AdminRouteOperationsView> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AirbnbTheme.coral,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              onPressed: _openCreatePlannedRouteScreen,
+              icon: const Icon(Icons.add_road_rounded),
+              label: const Text(
+                'Create New Route (Map / List & Assign)',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+              ),
+            ),
+          ),
+        ),
         // Operations Header Banner
         Container(
           padding: const EdgeInsets.all(16),
@@ -1833,6 +1965,44 @@ class _AdminRouteOperationsViewState extends State<AdminRouteOperationsView> {
               const Text(
                 'Change active routes, reorder delivery stops mid-day, reassign drivers or field salespeople to beats, and publish live road plans.',
                 style: TextStyle(color: Color(0xFFCBD5E1), fontSize: 11.5),
+              ),
+              const SizedBox(height: 12),
+              if (_loadingSummary)
+                const LinearProgressIndicator(minHeight: 2, color: AirbnbTheme.coral)
+              else if (_dashboardSummary != null)
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    _kpiPill('Routes', '${_dashboardSummary!['totalRoutes'] ?? 0}'),
+                    _kpiPill('Active', '${_dashboardSummary!['activeRoutes'] ?? 0}'),
+                    _kpiPill('Shops', '${_dashboardSummary!['totalShops'] ?? 0}'),
+                    _kpiPill('Unassigned', '${_dashboardSummary!['unassignedShops'] ?? 0}'),
+                    _kpiPill('Visited', '${_dashboardSummary!['completedVisits'] ?? 0}'),
+                  ],
+                )
+              else if (_summaryError != null)
+                Text(
+                  _summaryError!,
+                  style: const TextStyle(color: Color(0xFFFCD34D), fontSize: 11),
+                ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: BorderSide(color: Colors.white.withValues(alpha: 0.35)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                  ),
+                  onPressed: _openOwnerMonitoringSheet,
+                  icon: const Icon(Icons.analytics_outlined, size: 16),
+                  label: const Text(
+                    'Owner Visit Monitoring',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
               ),
             ],
           ),
@@ -3283,6 +3453,245 @@ class _VisitDaysSelector extends StatelessWidget {
           style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF059669)),
         ),
       ],
+    );
+  }
+}
+
+Widget _kpiPill(String label, String value) {
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: RichText(
+      text: TextSpan(
+        children: [
+          TextSpan(
+            text: '$value ',
+            style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w900),
+          ),
+          TextSpan(
+            text: label,
+            style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 11, fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _OwnerMonitoringSheet extends StatefulWidget {
+  final String baseUrl;
+  final Map<String, String> headers;
+  const _OwnerMonitoringSheet({required this.baseUrl, required this.headers});
+
+  @override
+  State<_OwnerMonitoringSheet> createState() => _OwnerMonitoringSheetState();
+}
+
+class _OwnerMonitoringSheetState extends State<_OwnerMonitoringSheet> {
+  static const List<String> _days = ['ALL', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+  bool _loading = true;
+  String? _error;
+  List<Map<String, dynamic>> _routes = [];
+  String? _selectedRouteId;
+  String _selectedDay = 'ALL';
+  Map<String, dynamic>? _summary;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRoutesAndSummary();
+  }
+
+  Future<void> _loadRoutesAndSummary() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final res = await http.get(Uri.parse('${widget.baseUrl}/planned-routes'), headers: widget.headers);
+      if (res.statusCode != 200) {
+        throw Exception('Failed to load routes (HTTP ${res.statusCode})');
+      }
+      final raw = jsonDecode(res.body);
+      final list = (raw is Map ? raw['routes'] : raw) as List? ?? const [];
+      _routes = list.whereType<Map<String, dynamic>>().toList();
+      if (_routes.isNotEmpty && _selectedRouteId == null) {
+        _selectedRouteId = _routes.first['id']?.toString();
+      }
+      await _loadSummary();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString().replaceFirst('Exception: ', '');
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _loadSummary() async {
+    if (_selectedRouteId == null || _selectedRouteId!.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _summary = null;
+          _loading = false;
+        });
+      }
+      return;
+    }
+    setState(() => _loading = true);
+    try {
+      final q = _selectedDay == 'ALL' ? '' : '?day=$_selectedDay';
+      final res = await http.get(
+        Uri.parse('${widget.baseUrl}/planned-routes/$_selectedRouteId/visit-summary$q'),
+        headers: widget.headers,
+      );
+      if (!mounted) return;
+      if (res.statusCode != 200) {
+        throw Exception('Visit summary unavailable (HTTP ${res.statusCode})');
+      }
+      final raw = jsonDecode(res.body);
+      setState(() {
+        _summary = raw is Map<String, dynamic> ? raw : null;
+        _error = null;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString().replaceFirst('Exception: ', '');
+        _loading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final total = (_summary?['totalScheduled'] ?? _summary?['totalStops'] ?? 0) as num;
+    final visited = (_summary?['completedVisits'] ?? _summary?['visited'] ?? 0) as num;
+    final pending = (_summary?['pendingVisits'] ?? _summary?['pending'] ?? 0) as num;
+    final skipped = (_summary?['skippedVisits'] ?? _summary?['skipped'] ?? 0) as num;
+    final pct = (_summary?['completionPercent'] ?? 0) as num;
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.analytics_outlined, color: AirbnbTheme.coral),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'Owner Visit Monitoring',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ],
+            ),
+            if (_routes.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                initialValue: _selectedRouteId,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: 'Select Route',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                ),
+                items: _routes
+                    .map((r) => DropdownMenuItem<String>(
+                          value: r['id']?.toString(),
+                          child: Text(
+                            '${r['name'] ?? 'Route'} (${r['status'] ?? ''})',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ))
+                    .toList(),
+                onChanged: (v) {
+                  setState(() => _selectedRouteId = v);
+                  _loadSummary();
+                },
+              ),
+              const SizedBox(height: 10),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: _days.map((d) {
+                    final selected = _selectedDay == d;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        label: Text(d, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                        selected: selected,
+                        selectedColor: AirbnbTheme.coral.withValues(alpha: 0.16),
+                        onSelected: (_) {
+                          setState(() => _selectedDay = d);
+                          _loadSummary();
+                        },
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 28),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_error != null)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF2F2),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(_error!, style: const TextStyle(color: Color(0xFF991B1B), fontSize: 12)),
+              )
+            else if (_routes.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 20),
+                child: Text('No planned routes found for this organization yet.'),
+              )
+            else ...[
+              LinearProgressIndicator(
+                value: (pct.clamp(0, 100)) / 100.0,
+                minHeight: 8,
+                backgroundColor: const Color(0xFFE2E8F0),
+                color: const Color(0xFF059669),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '${pct.toStringAsFixed(0)}% Completed',
+                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: Color(0xFF059669)),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  Chip(label: Text('Scheduled: $total')),
+                  Chip(label: Text('Visited: $visited')),
+                  Chip(label: Text('Pending: $pending')),
+                  Chip(label: Text('Skipped: $skipped')),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

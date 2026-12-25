@@ -14,6 +14,7 @@ async function req(role, path, body, method) {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${tokens[role]}`,
       'X-Test-Runner': 'true',
+      'CF-Connecting-IP': '198.51.100.42',
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
@@ -34,6 +35,8 @@ const ok = (r) => {
 before(async () => {
   for (const role of ['owner', 'sales', 'warehouse', 'delivery', 'admin', 'owner_comp2']) {
     const res = await req(role, '/auth/login', { username: role, password: 'password123' });
+    assert.equal(res.httpStatus, 200, `Login failed for ${role}: ${JSON.stringify(res)}`);
+    assert.ok(res.access_token, `Missing access_token for ${role}`);
     tokens[role] = res.access_token;
   }
 });

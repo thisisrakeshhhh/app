@@ -1,0 +1,771 @@
+﻿--------- beginning of main
+12-20 14:10:57.475 16135 16192 I chatty  : uid=99910177(com.google.android.gms) com.google.process.gservices expire 1 line
+12-20 14:10:57.475 16135 16192 E VPerformance: Fail to get file list com.google.android.gsf
+12-20 14:10:57.604 16033 16212 E VPerformance: Fail to get file list com.google.android.gsf
+12-20 14:10:57.604 16033 16212 I chatty  : uid=99910177(com.google.android.gms) com.google.process.gapps identical 1 line
+12-20 14:10:57.605 16033 16212 E VPerformance: Fail to get file list com.google.android.gsf
+12-20 14:10:57.691 14602 14770 E BlockableFutures: Cannot block on non-blocking thread
+12-20 14:10:57.691 14602 14770 E BlockableFutures: java.lang.IllegalStateException: Cannot block on non-blocking thread: BG Thread #4
+12-20 14:10:57.691 14602 14770 E BlockableFutures: 	at uyq.c(PG:108)
+12-20 14:10:57.691 14602 14770 E BlockableFutures: 	at uyq.a(PG:1)
+12-20 14:10:57.691 14602 14770 E BlockableFutures: 	at apyj.a(PG:141)
+12-20 14:10:57.691 14602 14770 E BlockableFutures: 	at agid.j(PG:44)
+12-20 14:10:57.691 14602 14770 E BlockableFutures: 	at abqb.call(PG:147)
+12-20 14:10:57.691 14602 14770 E BlockableFutures: 	at azfp.call(PG:21)
+12-20 14:10:57.691 14602 14770 E BlockableFutures: 	at azig.a(PG:3)
+12-20 14:10:57.691 14602 14770 E BlockableFutures: 	at azhl.run(PG:18)
+12-20 14:10:57.691 14602 14770 E BlockableFutures: 	at azih.run(PG:5)
+12-20 14:10:57.691 14602 14770 E BlockableFutures: 	at azak.run(PG:44)
+12-20 14:10:57.691 14602 14770 E BlockableFutures: 	at uyl.run(PG:738)
+12-20 14:10:57.691 14602 14770 E BlockableFutures: 	at gbw.run(PG:1059)
+12-20 14:10:57.691 14602 14770 E BlockableFutures: 	at java.lang.Thread.run(Thread.java:919)
+12-20 14:10:57.691 14602 14770 E BlockableFutures: 	at uyz.run(PG:61)
+12-20 14:10:58.352 15178 15552 E InterpreterCacheClear: Could not find symbol to hook
+12-20 14:10:58.370 15252 15599 E NetdClient: querySockNetidForUid nid:0, uid:11047, command.cmdId:11, id:0
+12-20 14:10:58.991 15178 15552 E fb4a.MobileConfigInit: MobileConfigDebug: endToEndConfigLevelConsistencyTests
+12-20 14:10:59.165 14562 14942 E NetdClient: querySockNetidForUid nid:0, uid:10601, command.cmdId:11, id:0
+12-20 14:10:59.199 15231 16274 E NetdClient: querySockNetidForUid nid:0, uid:10230, command.cmdId:11, id:0
+12-20 14:10:59.206 14562 14912 E NetdClient: querySockNetidForUid nid:0, uid:10601, command.cmdId:11, id:0
+12-20 14:10:59.211 14562 14895 E NetdClient: querySockNetidForUid nid:0, uid:10601, command.cmdId:11, id:0
+12-20 14:10:59.253 14562 14900 E NetdClient: querySockNetidForUid nid:0, uid:10601, command.cmdId:11, id:0
+12-20 14:10:59.467 15178 15757 E fb4a.AppState: Returning default for firstRunInfo
+12-20 14:10:59.468 15178 15757 E fb4a.AppState: Returning default for firstRunInfo
+12-20 14:10:59.783 14562 14907 E VPerformance: Fail to get file list com.microsoft.common.ipc.hello.cache.xml.bak
+12-20 14:10:59.908 15554 15843 E VPerformance: Fail to get file list com.google.android.apps.docs
+12-20 14:10:59.914 15554 15843 E VPerformance: Fail to get file list oat
+12-20 14:10:59.979 15178 15552 E fb4a.FbAppModuleUnpacker: heliumiab store is null
+12-20 14:11:00.431 14562 16303 E OneAuthLog: [MSAL:0011:0ae88b43]	ERROR  	ErrorInternalImpl:134	Created an error: 5sr96, StatusInternal::InteractionRequired, InternalEvent::None, Error Code -738405171, Context 'BaseException com.microsoft.identity.common.java.exception.UiRequiredException: no_account_found | (PII) | null MsalBrokerResultAdapter getUiRequiredException 10; null MsalBrokerResultAdapter getBaseExceptionFromExceptionType 59; null MsalBrokerResultAdapter getBaseExceptionFromBundle 46; null MsalBrokerResultAdapter getAcquireTokenResultFromResultBundle 92; SourceFile BrokerMsalController$5 extractResultBundle 3; SourceFile BrokerMsalController$5 extractResultBundle 1; null BrokerOperationExecutor performStrategy 118; null BrokerOperationExecutor execute 71; null BrokerMsalController acquireTokenSilent 9; null BrokerClient getTokenSilently 24'
+12-20 14:11:00.431 14562 16303 E outlook.oneauth: [OneAuth] [MSAL:0011:0ae88b43]	ERROR  	ErrorInternalImpl:134	Created an error: 5sr96, StatusInternal::InteractionRequired, InternalEvent::None, Error Code -738405171, Context 'BaseException com.microsoft.identity.common.java.exception.UiRequiredException: no_account_found | (PII) | null MsalBrokerResultAdapter getUiRequiredException 10; null MsalBrokerResultAdapter getBaseExceptionFromExceptionType 59; null MsalBrokerResultAdapter getBaseExceptionFromBundle 46; null MsalBrokerResultAdapter getAcquireTokenResultFromResultBundle 92; SourceFile BrokerMsalController$5 extractResultBundle 3; SourceFile BrokerMsalController$5 extractResultBundle 1; null BrokerOperationExecutor performStrategy 118; null BrokerOperationExecutor execute 71; null BrokerMsalController acquireTokenSilent 9; null BrokerClient getTokenSilently 24'
+12-20 14:11:00.550 14562 16303 E OneAuthLog: [OneAuth:0011:Error:5sr96:0ae88b43] (Code:1200) The credential is invalid.
+12-20 14:11:00.551 14562 16303 E outlook.oneauth: [OneAuth] [OneAuth:0011:Error:5sr96:0ae88b43] (Code:1200) The credential is invalid.
+12-20 14:11:00.691 16365 16365 E crosoft.copilo: Not starting debugger since process cannot load the jdwp agent.
+12-20 14:11:00.885 15231 16398 E NetdClient: querySockNetidForUid nid:0, uid:10230, command.cmdId:11, id:0
+12-20 14:11:01.316 15178 15916 E fb4a.AppState: Returning default for firstRunInfo
+12-20 14:11:01.382 15178 15916 I chatty  : uid=11086(com.facebook.katana) identical 1 line
+12-20 14:11:01.389 15178 15916 E fb4a.AppState: Returning default for firstRunInfo
+12-20 14:11:01.445 15178 15613 E NetdClient: querySockNetidForUid nid:0, uid:11086, command.cmdId:11, id:0
+12-20 14:11:01.593 15178 15613 E NetdClient: querySockNetidForUid nid:0, uid:11086, command.cmdId:11, id:0
+12-20 14:11:01.775 18834 16451 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:11:02.192 15178 15613 E HQSession.cpp: Connection closed with error err=Transport error: 0x1 msg=Error on socket write Operation not permitted,  proto=h3-fb-05, client CID=, server CID=a600421803bea199, local=[::]:43491, [2a03:2880:f320:8d:face:b00c:0:2]:443=upstream, drain=none
+12-20 14:11:02.211 15178 15613 E HQSession.cpp: Connection closed with error err=Transport error: 0x1 msg=Error on socket write Operation not permitted, Operation not permitted proto=, client CID=, server CID=, local=<uninitialized address>, <uninitialized address>=upstream, drain=none
+--------- beginning of system
+12-20 14:11:02.311 16365 16433 E ActivityThread: Failed to find provider info for com.orange.update.provider.attributionprovider
+12-20 14:11:02.358 14562 16486 E outlook.oneauth: Error occurred while trying to acquire token for resource: service::ads.arcct.msn.com::MBI_SSL, areClaimsPresent: false, accountId: <pii:4e555c3659c748f1773d060ff4511df76248ca038829de467ec70d3d1bde2f97b95a2d74796ec1e89b9fa520e8718b250595527bda2d702cb55e9b9d28319bac>, correlationId: 0ae88b43-6f6a-4c58-ba9a-216a30639f8e, status: INTERACTION_REQUIRED, subStatus: 0, diagnosticsInfo: {time_in_queue_ms=29, additional_query_parameters_count=0, broker_app_used=false, Description=BaseException com.microsoft.identity.common.java.exception.UiRequiredException: no_account_found | (PII) | null MsalBrokerResultAdapter getUiRequiredException 10; null MsalBrokerResultAdapter getBaseExceptionFromExceptionType 59; null MsalBrokerResultAdapter getBaseExceptionFromBundle 46; null MsalBrokerResultAdapter getAcquireTokenResultFromResultBundle 92; SourceFile BrokerMsalController$5 extractResultBundle 3; SourceFile BrokerMsalController$5 extractResultBundle 1; null BrokerOperationExecutor performStrategy 118; null BrokerOperationExecutor execute 71; null BrokerMsalController acquireTokenSilent 9; null BrokerClient getTokenSilently 24, stop_time=2026-12-20T08:40:59.000Z, Message=The credential is invalid., device_idle_mode=NotInDozeMode, SystemErrorCode=-738405171, authority_type=MSA, client_id=00000000-0000-0000-0000-000048170EF2, start_time=2026-12-20T08:40:59.000Z, Type=OneAuth, original_authority=https://login.microsoftonline.com/consumers, request_duration=93, api_name=AcquireTokenSilently, correlation_id=0ae88b43-6f6a-4c58-ba9a-216a30639f8e, Tag=5sr96, ErrorCode=1200, was_request_throttled=false, Domain=com.microsoft.oneauth, msal_version=11.2.2}
+12-20 14:11:02.382 14562 16486 E Iris    : fetchCard: Failed to get token for accountId=32768 - errorType=BAD_REFRESH_TOKEN error=Resource <pii:083a1c15df03350f1931eb6e005911275a152e1d8a9b48e68d8b069f4b052ccfbe5b580fa9c0799d93e4fcbcc529aff4e8d8ae8f077525c01c127c55f8614d1f> for oneAuthAccountId edad9dc49fe18754 needs to reauth due to failed refresh with sub error code 0
+12-20 14:11:02.394 15178 15613 E HQSession.cpp: Connection closed with error err=Transport error: 0x1 msg=Error on socket write Operation not permitted, Operation not permitted proto=, client CID=, server CID=, local=<uninitialized address>, <uninitialized address>=upstream, drain=none
+12-20 14:11:02.493 16365 16440 E ActivityThread: Failed to find provider info for com.orange.update.provider.attributionprovider
+12-20 14:11:02.562 14562 14899 E NetdClient: querySockNetidForUid nid:0, uid:10601, command.cmdId:11, id:0
+12-20 14:11:02.705 15178 15613 E HQSession.cpp: Connection closed with error err=Transport error: 0x1 msg=Error on socket write Operation not permitted, Operation not permitted proto=, client CID=, server CID=, local=<uninitialized address>, <uninitialized address>=upstream, drain=none
+12-20 14:11:03.316 15178 15613 E HQSession.cpp: Connection closed with error err=Transport error: 0x1 msg=Error on socket write Operation not permitted, Operation not permitted proto=, client CID=, server CID=, local=<uninitialized address>, <uninitialized address>=upstream, drain=none
+12-20 14:11:03.423 15178 15531 E monitorcontention: Couldn't find Runtime::Current
+12-20 14:11:03.498 16365 16482 E VPerformance: Fail to get file list com.microsoft.copilot
+12-20 14:11:03.500 16365 16482 E VPerformance: Fail to get file list oat
+12-20 14:11:03.622 10002 13708 E NetdClient: querySockNetidForUid nid:0, uid:10177, command.cmdId:11, id:0
+12-20 14:11:03.744 15178 16271 E facebook.katan: No implementation found for int com.facebook.soloader.MergedSoMapping$Invoke_JNI_OnLoad.libbloks_gpu_query_so() (tried Java_com_facebook_soloader_MergedSoMapping_00024Invoke_1JNI_1OnLoad_libbloks_1gpu_1query_1so and Java_com_facebook_soloader_MergedSoMapping_00024Invoke_1JNI_1OnLoad_libbloks_1gpu_1query_1so__)
+12-20 14:11:04.835 18834 16608 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:11:05.130 16365 16613 E NetdClient: querySockNetidForUid nid:0, uid:10833, command.cmdId:11, id:0
+12-20 14:11:06.037 15554 16448 E NetdClient: querySockNetidForUid nid:0, uid:10205, command.cmdId:11, id:0
+12-20 14:11:06.156 16671 16671 E crime.securesm: Not starting debugger since process cannot load the jdwp agent.
+12-20 14:11:07.595 15554 15849 E NetdClient: querySockNetidForUid nid:0, uid:10205, command.cmdId:11, id:0
+12-20 14:11:08.261 16671 16832 E VPerformance: Fail to get file list org.thoughtcrime.securesms
+12-20 14:11:08.262 16671 16832 E VPerformance: Fail to get file list oat
+12-20 14:11:08.355 16671 16817 E NetdClient: querySockNetidForUid nid:0, uid:10670, command.cmdId:11, id:0
+12-20 14:11:08.355 16671 16816 E NetdClient: querySockNetidForUid nid:0, uid:10670, command.cmdId:11, id:0
+12-20 14:11:08.363 16671 16816 E NetdClient: querySockNetidForUid nid:0, uid:10670, command.cmdId:11, id:0
+12-20 14:11:08.367 16671 16817 E NetdClient: querySockNetidForUid nid:0, uid:10670, command.cmdId:11, id:0
+12-20 14:11:08.489 10002 14171 E NetdClient: querySockNetidForUid nid:0, uid:10177, command.cmdId:11, id:0
+12-20 14:11:08.846 16671 16820 E NetdClient: querySockNetidForUid nid:0, uid:10670, command.cmdId:11, id:0
+12-20 14:11:08.863 16671 16820 I chatty  : uid=10670(org.thoughtcrime.securesms) Thread-53 identical 2 lines
+12-20 14:11:08.876 16671 16820 E NetdClient: querySockNetidForUid nid:0, uid:10670, command.cmdId:11, id:0
+12-20 14:11:08.892 15554 15812 E CelloDelayUploadFixer: [RxCachedThreadScheduler-8] Cleanup delay upload complete
+12-20 14:11:08.907 18834 16889 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:11:09.392 15178 16526 E fb4a.FbnsAIDLClientManager: Max Try reached for binding to FbnsAIDLService, threadId 32111
+12-20 14:11:09.392 15178 16526 E fb4a.FbnsAIDLClientManager: Fbns AIDL request got RemoteException
+12-20 14:11:09.392 15178 16526 E fb4a.FbnsAIDLClientManager: android.os.RemoteException: AIDLService is not bound
+12-20 14:11:09.392 15178 16526 E fb4a.FbnsAIDLClientManager: 	at X.0S8.call(:322)
+12-20 14:11:09.392 15178 16526 E fb4a.FbnsAIDLClientManager: 	at java.util.concurrent.FutureTask.run(FutureTask.java:266)
+12-20 14:11:09.392 15178 16526 E fb4a.FbnsAIDLClientManager: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+12-20 14:11:09.392 15178 16526 E fb4a.FbnsAIDLClientManager: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+12-20 14:11:09.392 15178 16526 E fb4a.FbnsAIDLClientManager: 	at java.lang.Thread.run(Thread.java:919)
+12-20 14:11:10.790  5917 16957 E PhenotypeModule: PhenotypeModule.handlePhenotypeConfigurationUpdates():483 Get empty configurations.
+12-20 14:11:10.794  5917 16958 E PhenotypeModule: PhenotypeModule.commitConfigurationInternal():556 Failed to update configurations.
+12-20 14:11:10.794  5917 16958 E PhenotypeModule: java.lang.IllegalStateException: Get empty configurations.
+12-20 14:11:10.794  5917 16958 E PhenotypeModule: 	at qkf.a(PG:406)
+12-20 14:11:10.794  5917 16958 E PhenotypeModule: 	at lxs.run(PG:670)
+12-20 14:11:10.794  5917 16958 E PhenotypeModule: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+12-20 14:11:10.794  5917 16958 E PhenotypeModule: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+12-20 14:11:10.794  5917 16958 E PhenotypeModule: 	at java.lang.Thread.run(Thread.java:919)
+12-20 14:11:10.794  5917 16958 E PhenotypeModule: 	at nie.run(PG:8)
+12-20 14:11:10.794  5917 16958 E PhenotypeModule: PhenotypeModule.fetchAndUpdate():308 
+12-20 14:11:10.794  5917 16958 E PhenotypeModule: java.lang.IllegalStateException: Get empty configurations.
+12-20 14:11:10.794  5917 16958 E PhenotypeModule: 	at qkf.a(PG:406)
+12-20 14:11:10.794  5917 16958 E PhenotypeModule: 	at lxs.run(PG:670)
+12-20 14:11:10.794  5917 16958 E PhenotypeModule: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+12-20 14:11:10.794  5917 16958 E PhenotypeModule: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+12-20 14:11:10.794  5917 16958 E PhenotypeModule: 	at java.lang.Thread.run(Thread.java:919)
+12-20 14:11:10.794  5917 16958 E PhenotypeModule: 	at nie.run(PG:8)
+12-20 14:11:10.953  5917 16962 E native  : E0000 00:00:1797756070.942626   16962 system_util.cc:129] Failed to create directory: : NOT_FOUND: mkdir failed: No such file or directory
+12-20 14:11:10.953  5917 16962 E native  : === Source Location Trace: ===
+12-20 14:11:10.953  5917 16962 E native  : third_party/mozc/src/base/file_util.cc:186
+12-20 14:11:10.953  5917 16962 E native  : E0000 00:00:1797756070.953750   16962 system_util.cc:132] User profile directory doesn't exist: : NOT_FOUND: Cannot stat : No such file or directory
+12-20 14:11:10.953  5917 16962 E native  : === Source Location Trace: ===
+12-20 14:11:10.953  5917 16962 E native  : third_party/mozc/src/base/file_util.cc:315
+12-20 14:11:11.031  5917 16965 E native  : E0000 00:00:1797756071.031121   16965 encrypted_string_storage.cc:47] cannot open user history file: NOT_FOUND: Failed to open /data/user/0/com.google.android.inputmethod.latin/.mozc/.history.db with flags 0: No such file or directory
+12-20 14:11:11.031  5917 16965 E native  : === Source Location Trace: ===
+12-20 14:11:11.031  5917 16965 E native  : third_party/mozc/src/base/mmap.cc:213
+12-20 14:11:11.031  5917 16965 E native  : E0000 00:00:1797756071.031288   16965 user_history_storage.cc:106] Can't load user history data.
+12-20 14:11:11.256 10002 14171 E GCM     : Failed to addOrUpdate message. [CONTEXT service_id=457 ]
+12-20 14:11:11.256 10002 14171 E GCM     : com.google.android.gms.leveldb.LevelDbCorruptionException: Corruption: not an sstable (bad magic number)
+12-20 14:11:11.256 10002 14171 E GCM     : 	at com.google.android.gms.leveldb.LevelDb.nativePut(Native Method)
+12-20 14:11:11.256 10002 14171 E GCM     : 	at com.google.android.gms.leveldb.LevelDb.put(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):6)
+12-20 14:11:11.256 10002 14171 E GCM     : 	at codm.i(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):52)
+12-20 14:11:11.256 10002 14171 E GCM     : 	at cnyl.p(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):154)
+12-20 14:11:11.256 10002 14171 E GCM     : 	at cnyg.g(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):73)
+12-20 14:11:11.256 10002 14171 E GCM     : 	at cntm.r(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):47)
+12-20 14:11:11.256 10002 14171 E GCM     : 	at cnsy.a(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):1089)
+12-20 14:11:11.256 10002 14171 E GCM     : 	at fnfe.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):7)
+12-20 14:11:11.256 10002 14171 E GCM     : 	at brpn.b(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):16)
+12-20 14:11:11.256 10002 14171 E GCM     : 	at cnbs.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):5)
+12-20 14:11:11.256 10002 14171 E GCM     : 	at brqf.d(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):50)
+12-20 14:11:11.256 10002 14171 E GCM     : 	at brqf.c(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):27)
+12-20 14:11:11.256 10002 14171 E GCM     : 	at brqf.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):32)
+12-20 14:11:11.256 10002 14171 E GCM     : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+12-20 14:11:11.256 10002 14171 E GCM     : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+12-20 14:11:11.256 10002 14171 E GCM     : 	at brwi.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):8)
+12-20 14:11:11.256 10002 14171 E GCM     : 	at java.lang.Thread.run(Thread.java:919)
+12-20 14:11:11.289 16967 16967 E ogle.android.g: Unknown bits set in runtime_flags: 0x8000
+12-20 14:11:11.293 16967 16967 E ogle.android.g: Not starting debugger since process cannot load the jdwp agent.
+12-20 14:11:13.801 16967 17045 E VPerformance: Fail to get file list com.google.android.gm
+12-20 14:11:13.804 16967 17045 E VPerformance: Fail to get file list oat
+12-20 14:11:15.292 16967 17146 E GoogleApiManager: Failed to get service from broker. 
+12-20 14:11:15.292 16967 17146 E GoogleApiManager: java.lang.SecurityException: Unknown calling package name 'com.google.android.gms'.
+12-20 14:11:15.292 16967 17146 E GoogleApiManager: 	at android.os.Parcel.createException(Parcel.java:2085)
+12-20 14:11:15.292 16967 17146 E GoogleApiManager: 	at android.os.Parcel.readException(Parcel.java:2053)
+12-20 14:11:15.292 16967 17146 E GoogleApiManager: 	at android.os.Parcel.readException(Parcel.java:2001)
+12-20 14:11:15.292 16967 17146 E GoogleApiManager: 	at bqwc.a(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):36)
+12-20 14:11:15.292 16967 17146 E GoogleApiManager: 	at bqts.y(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):149)
+12-20 14:11:15.292 16967 17146 E GoogleApiManager: 	at bpzs.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):41)
+12-20 14:11:15.292 16967 17146 E GoogleApiManager: 	at android.os.Handler.handleCallback(Handler.java:883)
+12-20 14:11:15.292 16967 17146 E GoogleApiManager: 	at android.os.Handler.dispatchMessage(Handler.java:100)
+12-20 14:11:15.292 16967 17146 E GoogleApiManager: 	at dnak.mc(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):1)
+12-20 14:11:15.292 16967 17146 E GoogleApiManager: 	at dnak.dispatchMessage(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):5)
+12-20 14:11:15.292 16967 17146 E GoogleApiManager: 	at android.os.Looper.loop(Looper.java:230)
+12-20 14:11:15.292 16967 17146 E GoogleApiManager: 	at android.os.HandlerThread.run(HandlerThread.java:67)
+12-20 14:11:15.413 16967 17152 E NetdClient: querySockNetidForUid nid:0, uid:10199, command.cmdId:11, id:0
+12-20 14:11:16.124 16967 17152 I chatty  : uid=10199(com.google.android.gm) CronetNet identical 26 lines
+12-20 14:11:16.444 16967 17152 E NetdClient: querySockNetidForUid nid:0, uid:10199, command.cmdId:11, id:0
+12-20 14:11:16.540 13713 17160 E libEGL  : validate_display:93 error 3001 (EGL_NOT_INITIALIZED)
+12-20 14:11:17.536 15554 15954 E Cello   : [15954:NonCelloThread] item_query_handler.cc:65:CheckQueryAgainstInternalItemLocalProperty Querying on internal item local property key: pinned
+12-20 14:11:17.559 15554 16236 E Cello   : [16236:NonCelloThread] item_query_handler.cc:65:CheckQueryAgainstInternalItemLocalProperty Querying on internal item local property key: pinned
+12-20 14:11:17.583 15554 16495 E Cello   : [16495:NonCelloThread] item_query_handler.cc:65:CheckQueryAgainstInternalItemLocalProperty Querying on internal item local property key: pinned
+12-20 14:11:17.605 15554 16540 E Cello   : [16540:NonCelloThread] item_query_handler.cc:65:CheckQueryAgainstInternalItemLocalProperty Querying on internal item local property key: pinned
+12-20 14:11:17.625 15554 16597 E Cello   : [16597:NonCelloThread] item_query_handler.cc:65:CheckQueryAgainstInternalItemLocalProperty Querying on internal item local property key: pinned
+12-20 14:11:17.649 15554 16643 E Cello   : [16643:NonCelloThread] item_query_handler.cc:65:CheckQueryAgainstInternalItemLocalProperty Querying on internal item local property key: pinned
+12-20 14:11:17.662 15554 16666 E Cello   : [16666:NonCelloThread] item_query_handler.cc:65:CheckQueryAgainstInternalItemLocalProperty Querying on internal item local property key: pinned
+12-20 14:11:17.682 15554 16747 E Cello   : [16747:NonCelloThread] item_query_handler.cc:65:CheckQueryAgainstInternalItemLocalProperty Querying on internal item local property key: pinned
+12-20 14:11:17.706 15554 16555 E Cello   : [16555:NonCelloThread] item_query_handler.cc:65:CheckQueryAgainstInternalItemLocalProperty Querying on internal item local property key: pinned
+12-20 14:11:17.731 15554 16752 E Cello   : [16752:NonCelloThread] item_query_handler.cc:65:CheckQueryAgainstInternalItemLocalProperty Querying on internal item local property key: pinned
+12-20 14:11:17.751 15554 16308 E Cello   : [16308:NonCelloThread] item_query_handler.cc:65:CheckQueryAgainstInternalItemLocalProperty Querying on internal item local property key: pinned
+12-20 14:11:17.769 15554 16633 E Cello   : [16633:NonCelloThread] item_query_handler.cc:65:CheckQueryAgainstInternalItemLocalProperty Querying on internal item local property key: pinned
+12-20 14:11:17.789 15554 15956 E Cello   : [15956:NonCelloThread] item_query_handler.cc:65:CheckQueryAgainstInternalItemLocalProperty Querying on internal item local property key: pinned
+12-20 14:11:20.018 15554 16540 E Cello   : [16540:NonCelloThread] item_query_handler.cc:65:CheckQueryAgainstInternalItemLocalProperty Querying on internal item local property key: pinned
+12-20 14:11:22.251 16365 16613 E NetdClient: querySockNetidForUid nid:0, uid:10833, command.cmdId:11, id:0
+12-20 14:11:25.560 10002 16966 E GCM     : Failed to addOrUpdate message. [CONTEXT service_id=457 ]
+12-20 14:11:25.560 10002 16966 E GCM     : com.google.android.gms.leveldb.LevelDbCorruptionException: Corruption: not an sstable (bad magic number)
+12-20 14:11:25.560 10002 16966 E GCM     : 	at com.google.android.gms.leveldb.LevelDb.nativePut(Native Method)
+12-20 14:11:25.560 10002 16966 E GCM     : 	at com.google.android.gms.leveldb.LevelDb.put(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):6)
+12-20 14:11:25.560 10002 16966 E GCM     : 	at codm.i(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):52)
+12-20 14:11:25.560 10002 16966 E GCM     : 	at cnyl.p(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):154)
+12-20 14:11:25.560 10002 16966 E GCM     : 	at cnyg.g(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):73)
+12-20 14:11:25.560 10002 16966 E GCM     : 	at cntm.r(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):47)
+12-20 14:11:25.560 10002 16966 E GCM     : 	at cnsy.a(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):1089)
+12-20 14:11:25.560 10002 16966 E GCM     : 	at fnfe.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):7)
+12-20 14:11:25.560 10002 16966 E GCM     : 	at brpn.b(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):16)
+12-20 14:11:25.560 10002 16966 E GCM     : 	at cnbs.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):5)
+12-20 14:11:25.560 10002 16966 E GCM     : 	at brqf.d(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):50)
+12-20 14:11:25.560 10002 16966 E GCM     : 	at brqf.c(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):27)
+12-20 14:11:25.560 10002 16966 E GCM     : 	at brqf.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):32)
+12-20 14:11:25.560 10002 16966 E GCM     : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+12-20 14:11:25.560 10002 16966 E GCM     : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+12-20 14:11:25.560 10002 16966 E GCM     : 	at brwi.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):8)
+12-20 14:11:25.560 10002 16966 E GCM     : 	at java.lang.Thread.run(Thread.java:919)
+12-20 14:11:27.616 18834 17365 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:11:29.199 14562 14942 E NetdClient: querySockNetidForUid nid:0, uid:10601, command.cmdId:11, id:0
+12-20 14:11:29.267 14562 14912 E NetdClient: querySockNetidForUid nid:0, uid:10601, command.cmdId:11, id:0
+12-20 14:11:29.272 14562 14895 E NetdClient: querySockNetidForUid nid:0, uid:10601, command.cmdId:11, id:0
+12-20 14:11:29.288 14562 14900 E NetdClient: querySockNetidForUid nid:0, uid:10601, command.cmdId:11, id:0
+12-20 14:11:31.501 15178 15531 E fb4a.GraphServiceQueryExecutor: query error
+12-20 14:11:31.501 15178 15531 E fb4a.GraphServiceQueryExecutor: X.B8S: TigonError(error=TransientError, errorDomain=TigonLigerErrorDomain, domainErrorCode=3, analyticsDetail="AsyncSocketException: connect timed out after 29998ms, type = Timed out"), queryName=AutofillMigrateCreditCardMutation
+12-20 14:11:31.501 15178 15531 E fb4a.GraphServiceQueryExecutor: 	at X.5ak.onError(:68)
+12-20 14:11:31.501 15178 15531 E fb4a.GraphServiceQueryExecutor: 	at X.28N.onError(:251)
+12-20 14:11:31.501 15178 15531 E fb4a.GraphServiceQueryExecutor: 	at com.facebook.common.jniexecutors.NativeRunnable.nativeRun(Native Method)
+12-20 14:11:31.501 15178 15531 E fb4a.GraphServiceQueryExecutor: 	at com.facebook.common.jniexecutors.NativeRunnable.runNativeDirectly(:0)
+12-20 14:11:31.501 15178 15531 E fb4a.GraphServiceQueryExecutor: 	at com.facebook.common.jniexecutors.PooledNativeRunnable.run(:15)
+12-20 14:11:31.501 15178 15531 E fb4a.GraphServiceQueryExecutor: 	at X.1FI.execute(:0)
+12-20 14:11:31.501 15178 15531 E fb4a.GraphServiceQueryExecutor: 	at com.facebook.common.jniexecutors.NativeRunnable.nativeRun(Native Method)
+12-20 14:11:31.501 15178 15531 E fb4a.GraphServiceQueryExecutor: 	at com.facebook.common.jniexecutors.NativeRunnable.runNativeDirectly(:0)
+12-20 14:11:31.501 15178 15531 E fb4a.GraphServiceQueryExecutor: 	at com.facebook.common.jniexecutors.PooledNativeRunnable.run(:15)
+12-20 14:11:31.501 15178 15531 E fb4a.GraphServiceQueryExecutor: 	at X.1C7.run(:2)
+12-20 14:11:31.501 15178 15531 E fb4a.GraphServiceQueryExecutor: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+12-20 14:11:31.501 15178 15531 E fb4a.GraphServiceQueryExecutor: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+12-20 14:11:31.501 15178 15531 E fb4a.GraphServiceQueryExecutor: 	at X.1CF.run(:3)
+12-20 14:11:31.501 15178 15531 E fb4a.GraphServiceQueryExecutor: 	at X.1CM.run(:17)
+12-20 14:11:31.501 15178 15531 E fb4a.GraphServiceQueryExecutor: 	at java.lang.Thread.run(Thread.java:919)
+12-20 14:11:33.955 18834 17479 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:11:37.534 18834 17499 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:11:41.634 18834 17508 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:11:43.805 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:11:45.216 18834 17515 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:11:49.309 18834 17519 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:11:49.933 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:11:49.946 14602 14828 I chatty  : uid=10192(com.google.android.youtube) CronetNet identical 13 lines
+12-20 14:11:49.950 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:11:50.208 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:11:50.513 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:11:53.828 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:11:54.133 13713 13937 I chatty  : uid=10098(com.google.android.apps.youtube.music) CronetNet identical 19 lines
+12-20 14:11:54.138 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:11:54.423 18834 17527 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:11:54.444 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:11:59.226 14562 14942 E NetdClient: querySockNetidForUid nid:0, uid:10601, command.cmdId:11, id:0
+12-20 14:11:59.274 14562 14912 E NetdClient: querySockNetidForUid nid:0, uid:10601, command.cmdId:11, id:0
+12-20 14:11:59.280 14562 14895 E NetdClient: querySockNetidForUid nid:0, uid:10601, command.cmdId:11, id:0
+12-20 14:11:59.308 14562 14900 E NetdClient: querySockNetidForUid nid:0, uid:10601, command.cmdId:11, id:0
+12-20 14:12:00.197 15650 15951 E memtrack: Couldn't load memtrack module
+12-20 14:12:02.239 15178 15612 E fb4a.GraphServiceObserverHolder: TigonError(error=TransientError, errorDomain=TigonLigerErrorDomain, domainErrorCode=6, analyticsDetail="ingress timeout, streamID=1, timeout=60000ms"), queryName=NotesStatusQuery
+12-20 14:12:02.416 15178 15757 E fb4a.GraphServiceQueryExecutor: query error
+12-20 14:12:02.416 15178 15757 E fb4a.GraphServiceQueryExecutor: X.B8S: TigonError(error=TransientError, errorDomain=TigonLigerErrorDomain, domainErrorCode=6, analyticsDetail="ingress timeout, streamID=3, timeout=60000ms"), queryName=FBApplicationShortcutsConfigurationQuery
+12-20 14:12:02.416 15178 15757 E fb4a.GraphServiceQueryExecutor: 	at X.5ak.onError(:68)
+12-20 14:12:02.416 15178 15757 E fb4a.GraphServiceQueryExecutor: 	at X.28N.onError(:251)
+12-20 14:12:02.416 15178 15757 E fb4a.GraphServiceQueryExecutor: 	at com.facebook.common.jniexecutors.NativeRunnable.nativeRun(Native Method)
+12-20 14:12:02.416 15178 15757 E fb4a.GraphServiceQueryExecutor: 	at com.facebook.common.jniexecutors.NativeRunnable.runNativeDirectly(:0)
+12-20 14:12:02.416 15178 15757 E fb4a.GraphServiceQueryExecutor: 	at com.facebook.common.jniexecutors.PooledNativeRunnable.run(:15)
+12-20 14:12:02.416 15178 15757 E fb4a.GraphServiceQueryExecutor: 	at X.1FI.execute(:0)
+12-20 14:12:02.416 15178 15757 E fb4a.GraphServiceQueryExecutor: 	at com.facebook.common.jniexecutors.NativeRunnable.nativeRun(Native Method)
+12-20 14:12:02.416 15178 15757 E fb4a.GraphServiceQueryExecutor: 	at com.facebook.common.jniexecutors.NativeRunnable.runNativeDirectly(:0)
+12-20 14:12:02.416 15178 15757 E fb4a.GraphServiceQueryExecutor: 	at com.facebook.common.jniexecutors.PooledNativeRunnable.run(:15)
+12-20 14:12:02.416 15178 15757 E fb4a.GraphServiceQueryExecutor: 	at X.1C7.run(:2)
+12-20 14:12:02.416 15178 15757 E fb4a.GraphServiceQueryExecutor: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+12-20 14:12:02.416 15178 15757 E fb4a.GraphServiceQueryExecutor: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+12-20 14:12:02.416 15178 15757 E fb4a.GraphServiceQueryExecutor: 	at X.1CF.run(:3)
+12-20 14:12:02.416 15178 15757 E fb4a.GraphServiceQueryExecutor: 	at X.1CM.run(:17)
+12-20 14:12:02.416 15178 15757 E fb4a.GraphServiceQueryExecutor: 	at java.lang.Thread.run(Thread.java:919)
+12-20 14:12:03.327 15178 15631 E fb4a.GraphServiceQueryExecutor: query error
+12-20 14:12:03.327 15178 15631 E fb4a.GraphServiceQueryExecutor: X.B8S: TigonError(error=TransientError, errorDomain=TigonLigerErrorDomain, domainErrorCode=6, analyticsDetail="ingress timeout, streamID=7, timeout=60000ms"), queryName=USFSettingsCacheQuery
+12-20 14:12:03.327 15178 15631 E fb4a.GraphServiceQueryExecutor: 	at X.5ak.onError(:68)
+12-20 14:12:03.327 15178 15631 E fb4a.GraphServiceQueryExecutor: 	at X.28N.onError(:251)
+12-20 14:12:03.327 15178 15631 E fb4a.GraphServiceQueryExecutor: 	at com.facebook.common.jniexecutors.NativeRunnable.nativeRun(Native Method)
+12-20 14:12:03.327 15178 15631 E fb4a.GraphServiceQueryExecutor: 	at com.facebook.common.jniexecutors.NativeRunnable.runNativeDirectly(:0)
+12-20 14:12:03.327 15178 15631 E fb4a.GraphServiceQueryExecutor: 	at com.facebook.common.jniexecutors.PooledNativeRunnable.run(:15)
+12-20 14:12:03.327 15178 15631 E fb4a.GraphServiceQueryExecutor: 	at X.1FI.execute(:0)
+12-20 14:12:03.327 15178 15631 E fb4a.GraphServiceQueryExecutor: 	at com.facebook.common.jniexecutors.NativeRunnable.nativeRun(Native Method)
+12-20 14:12:03.327 15178 15631 E fb4a.GraphServiceQueryExecutor: 	at com.facebook.common.jniexecutors.NativeRunnable.runNativeDirectly(:0)
+12-20 14:12:03.327 15178 15631 E fb4a.GraphServiceQueryExecutor: 	at com.facebook.common.jniexecutors.PooledNativeRunnable.run(:15)
+12-20 14:12:03.327 15178 15631 E fb4a.GraphServiceQueryExecutor: 	at X.1C7.run(:2)
+12-20 14:12:03.327 15178 15631 E fb4a.GraphServiceQueryExecutor: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+12-20 14:12:03.327 15178 15631 E fb4a.GraphServiceQueryExecutor: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+12-20 14:12:03.327 15178 15631 E fb4a.GraphServiceQueryExecutor: 	at X.1CF.run(:3)
+12-20 14:12:03.327 15178 15631 E fb4a.GraphServiceQueryExecutor: 	at X.1CM.run(:17)
+12-20 14:12:03.327 15178 15631 E fb4a.GraphServiceQueryExecutor: 	at java.lang.Thread.run(Thread.java:919)
+12-20 14:12:05.486 15178 15613 E HQSession.cpp: Connection closed with error err=Transport error: 0x1 msg=Error on socket write Operation not permitted, Operation not permitted proto=, client CID=, server CID=, local=<uninitialized address>, <uninitialized address>=upstream, drain=none
+12-20 14:12:05.491 15178 15613 E NetdClient: querySockNetidForUid nid:0, uid:11086, command.cmdId:11, id:0
+12-20 14:12:05.642 15178 15613 E NetdClient: querySockNetidForUid nid:0, uid:11086, command.cmdId:11, id:0
+12-20 14:12:13.402 18834 17551 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:12:16.193 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:12:16.212 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:12:16.519 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:12:16.823 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:12:20.964 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:12:21.064 18834 17570 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:12:21.603 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:12:21.604 14602 14828 I chatty  : uid=10192(com.google.android.youtube) CronetNet identical 11 lines
+12-20 14:12:21.606 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:12:23.171 10129 10199 E msys    : E[N mns:TigonMNS]onResolverSuccess(519)=>Cache refresh succeeded with system DNS resolver. IP count: 2
+12-20 14:12:24.122 18834 17574 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:12:25.444 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:12:25.446 13713 13937 I chatty  : uid=10098(com.google.android.apps.youtube.music) CronetNet identical 23 lines
+12-20 14:12:25.448 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:12:27.200 18834 17578 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:12:29.258 14562 14942 E NetdClient: querySockNetidForUid nid:0, uid:10601, command.cmdId:11, id:0
+12-20 14:12:29.288 14562 14895 E NetdClient: querySockNetidForUid nid:0, uid:10601, command.cmdId:11, id:0
+12-20 14:12:29.288 14562 14912 E NetdClient: querySockNetidForUid nid:0, uid:10601, command.cmdId:11, id:0
+12-20 14:12:29.330 14562 14900 E NetdClient: querySockNetidForUid nid:0, uid:10601, command.cmdId:11, id:0
+12-20 14:12:37.944 18834 17588 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:12:47.158 18834 17595 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:12:47.844 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:12:47.846 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:12:48.667 18834 17595 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:12:49.598 10002 17553 E Icing   : Failed to remove thing with error code :error uri not found
+12-20 14:12:49.598 10002 17553 E Icing   : Failed to remove thing with error code :error uri not found
+12-20 14:12:51.259 18834 17603 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:12:52.324 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:12:52.967 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:12:56.804 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:12:56.808 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: Failed to fetch or parse discovery doc: https://onenote.officeapps.live.com/hosting/discovery
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: java.net.SocketTimeoutException: failed to connect to onenote.officeapps.live.com/52.108.9.12 (port 443) from /10.5.219.20 (port 42838) after 30000ms
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at libcore.io.IoBridge.connectErrno(IoBridge.java:191)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at libcore.io.IoBridge.connect(IoBridge.java:135)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at java.net.PlainSocketImpl.socketConnect(PlainSocketImpl.java:142)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at java.net.AbstractPlainSocketImpl.doConnect(AbstractPlainSocketImpl.java:390)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at java.net.AbstractPlainSocketImpl.connectToAddress(AbstractPlainSocketImpl.java:230)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at java.net.AbstractPlainSocketImpl.connect(AbstractPlainSocketImpl.java:212)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at java.net.SocksSocketImpl.connect(SocksSocketImpl.java:436)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at java.net.Socket.connect(Socket.java:621)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.Platform.connectSocket(Platform.java:182)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:145)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:116)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:186)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:128)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:97)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:289)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:232)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:465)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:131)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:90)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:30)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at kj1.k.a(Unknown Source:8)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at kj1.c$d.v(Unknown Source:137)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at kj1.c$d.u(Unknown Source:1)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at kj1.c.h(Unknown Source:2)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at kj1.c.get(Unknown Source:7)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at com.microsoft.office.outlook.previewer.FixedWacJsAssetRequestClient.getBootJsLinks(Unknown Source:27)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at com.microsoft.office.outlook.previewer.FixedWacJsAssetRequestClient.prefetchBootJs(Unknown Source:0)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at com.microsoft.office.outlook.previewer.FixedWacJsAssetRequestClient.access$prefetchBootJs(Unknown Source:0)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at com.microsoft.office.outlook.previewer.FixedWacJsAssetRequestClient$prefetchJS$1$1$bootLinksJob$1.invokeSuspend(Unknown Source:32)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at kotlin.coroutines.jvm.internal.a.resumeWith(Unknown Source:10)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at kotlinx.coroutines.k.run(Unknown Source:128)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at com.microsoft.office.outlook.executors.PrioritizingRunnable.run(Unknown Source:7)
+12-20 14:12:59.276 14562 14942 E WacJsAssetRequestClient: 	at java.lang.Thread.run(Thread.java:919)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: Failed to fetch or parse manifest: https://powerpoint.officeapps.live.com/pods/StaticLoad.aspx?wx=x&wv=e&scenario=previewer&uihost=OutlookMobileAndroid&ui=en-US
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: java.net.SocketTimeoutException: failed to connect to powerpoint.officeapps.live.com/52.108.9.12 (port 443) from /10.5.219.20 (port 42840) after 30000ms
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at libcore.io.IoBridge.connectErrno(IoBridge.java:191)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at libcore.io.IoBridge.connect(IoBridge.java:135)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at java.net.PlainSocketImpl.socketConnect(PlainSocketImpl.java:142)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at java.net.AbstractPlainSocketImpl.doConnect(AbstractPlainSocketImpl.java:390)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at java.net.AbstractPlainSocketImpl.connectToAddress(AbstractPlainSocketImpl.java:230)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at java.net.AbstractPlainSocketImpl.connect(AbstractPlainSocketImpl.java:212)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at java.net.SocksSocketImpl.connect(SocksSocketImpl.java:436)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at java.net.Socket.connect(Socket.java:621)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.Platform.connectSocket(Platform.java:182)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:145)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:116)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:186)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:128)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:97)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:289)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:232)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:465)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:131)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:90)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:30)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at kj1.k.a(Unknown Source:8)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at kj1.c$d.v(Unknown Source:137)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at kj1.c$d.u(Unknown Source:1)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at kj1.c.h(Unknown Source:2)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at kj1.c.get(Unknown Source:7)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at com.microsoft.office.outlook.previewer.FixedWacJsAssetRequestClient.fetchLinksInManifest(Unknown Source:15)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at com.microsoft.office.outlook.previewer.FixedWacJsAssetRequestClient.access$fetchLinksInManifest(Unknown Source:0)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at com.microsoft.office.outlook.previewer.FixedWacJsAssetRequestClient$prefetchPreviewerJs$jobs$1$1.invokeSuspend(Unknown Source:41)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at kotlin.coroutines.jvm.internal.a.resumeWith(Unknown Source:10)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at kotlinx.coroutines.k.run(Unknown Source:128)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at com.microsoft.office.outlook.executors.PrioritizingRunnable.run(Unknown Source:7)
+12-20 14:12:59.299 14562 14895 E WacJsAssetRequestClient: 	at java.lang.Thread.run(Thread.java:919)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: Failed to fetch or parse manifest: https://excel.officeapps.live.com/x/StaticLoad.aspx?wx=x&wv=e&usescript=1&mode=previewer&uihost=OutlookMobileAndroid&ui=en-US
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: java.net.SocketTimeoutException: failed to connect to excel.officeapps.live.com/52.108.8.12 (port 443) from /10.5.219.20 (port 41510) after 30000ms
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at libcore.io.IoBridge.connectErrno(IoBridge.java:191)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at libcore.io.IoBridge.connect(IoBridge.java:135)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at java.net.PlainSocketImpl.socketConnect(PlainSocketImpl.java:142)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at java.net.AbstractPlainSocketImpl.doConnect(AbstractPlainSocketImpl.java:390)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at java.net.AbstractPlainSocketImpl.connectToAddress(AbstractPlainSocketImpl.java:230)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at java.net.AbstractPlainSocketImpl.connect(AbstractPlainSocketImpl.java:212)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at java.net.SocksSocketImpl.connect(SocksSocketImpl.java:436)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at java.net.Socket.connect(Socket.java:621)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.Platform.connectSocket(Platform.java:182)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:145)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:116)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:186)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:128)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:97)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:289)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:232)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:465)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:131)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:90)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:30)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at kj1.k.a(Unknown Source:8)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at kj1.c$d.v(Unknown Source:137)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at kj1.c$d.u(Unknown Source:1)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at kj1.c.h(Unknown Source:2)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at kj1.c.get(Unknown Source:7)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at com.microsoft.office.outlook.previewer.FixedWacJsAssetRequestClient.fetchLinksInManifest(Unknown Source:15)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at com.microsoft.office.outlook.previewer.FixedWacJsAssetRequestClient.access$fetchLinksInManifest(Unknown Source:0)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at com.microsoft.office.outlook.previewer.FixedWacJsAssetRequestClient$prefetchPreviewerJs$jobs$1$1.invokeSuspend(Unknown Source:41)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at kotlin.coroutines.jvm.internal.a.resumeWith(Unknown Source:10)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at kotlinx.coroutines.k.run(Unknown Source:128)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at com.microsoft.office.outlook.executors.PrioritizingRunnable.run(Unknown Source:7)
+12-20 14:12:59.316 14562 14912 E WacJsAssetRequestClient: 	at java.lang.Thread.run(Thread.java:919)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: Failed to fetch or parse manifest: https://word-edit.officeapps.live.com/we/StaticLoad.aspx?wx=w&wv=e&usescript=1&scenario=previewer&ui=en-US
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: java.net.SocketTimeoutException: failed to connect to word-edit.officeapps.live.com/52.108.9.12 (port 443) from /10.5.219.20 (port 42842) after 30000ms
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at libcore.io.IoBridge.connectErrno(IoBridge.java:191)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at libcore.io.IoBridge.connect(IoBridge.java:135)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at java.net.PlainSocketImpl.socketConnect(PlainSocketImpl.java:142)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at java.net.AbstractPlainSocketImpl.doConnect(AbstractPlainSocketImpl.java:390)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at java.net.AbstractPlainSocketImpl.connectToAddress(AbstractPlainSocketImpl.java:230)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at java.net.AbstractPlainSocketImpl.connect(AbstractPlainSocketImpl.java:212)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at java.net.SocksSocketImpl.connect(SocksSocketImpl.java:436)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at java.net.Socket.connect(Socket.java:621)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.Platform.connectSocket(Platform.java:182)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.io.RealConnection.connectSocket(RealConnection.java:145)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.io.RealConnection.connect(RealConnection.java:116)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.http.StreamAllocation.findConnection(StreamAllocation.java:186)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.http.StreamAllocation.findHealthyConnection(StreamAllocation.java:128)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.http.StreamAllocation.newStream(StreamAllocation.java:97)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.http.HttpEngine.connect(HttpEngine.java:289)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.http.HttpEngine.sendRequest(HttpEngine.java:232)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:465)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.huc.HttpURLConnectionImpl.connect(HttpURLConnectionImpl.java:131)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.huc.DelegatingHttpsURLConnection.connect(DelegatingHttpsURLConnection.java:90)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at com.android.okhttp.internal.huc.HttpsURLConnectionImpl.connect(HttpsURLConnectionImpl.java:30)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at kj1.k.a(Unknown Source:8)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at kj1.c$d.v(Unknown Source:137)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at kj1.c$d.u(Unknown Source:1)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at kj1.c.h(Unknown Source:2)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at kj1.c.get(Unknown Source:7)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at com.microsoft.office.outlook.previewer.FixedWacJsAssetRequestClient.fetchLinksInManifest(Unknown Source:15)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at com.microsoft.office.outlook.previewer.FixedWacJsAssetRequestClient.access$fetchLinksInManifest(Unknown Source:0)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at com.microsoft.office.outlook.previewer.FixedWacJsAssetRequestClient$prefetchPreviewerJs$jobs$1$1.invokeSuspend(Unknown Source:41)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at kotlin.coroutines.jvm.internal.a.resumeWith(Unknown Source:10)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at kotlinx.coroutines.k.run(Unknown Source:128)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at com.microsoft.office.outlook.executors.PrioritizingRunnable.run(Unknown Source:7)
+12-20 14:12:59.344 14562 14900 E WacJsAssetRequestClient: 	at java.lang.Thread.run(Thread.java:919)
+12-20 14:13:16.719 17619 17619 E ppmanager:pnsv: Not starting debugger since process cannot load the jdwp agent.
+12-20 14:13:16.983 17619 17641 E ActivityThread: Failed to find provider info for com.samsung.android.mdx.windowslink.Tile.Provider
+12-20 14:13:17.035 17653 17653 E soft.appmanage: Not starting debugger since process cannot load the jdwp agent.
+12-20 14:13:17.093 17619 17619 E ActivityThread: Failed to find provider info for com.microsoft.yourphonecompanion.contentprovider.featureoverride
+12-20 14:13:17.337 17653 17653 E ActivityThread: Failed to find provider info for com.microsoft.yourphonecompanion.contentprovider.featureoverride
+12-20 14:13:17.374 17653 17723 E ActivityThread: Failed to find provider info for com.samsung.android.mdx.windowslink.Tile.Provider
+12-20 14:13:17.624 17619 17651 E VPerformance: Fail to get file list com.microsoft.appmanager
+12-20 14:13:17.624 17619 17651 E VPerformance: Fail to get file list oat
+12-20 14:13:18.248 17653 17800 E VPerformance: Fail to get file list com.microsoft.appmanager
+12-20 14:13:18.248 17653 17800 E VPerformance: Fail to get file list oat
+12-20 14:13:19.167 17653 17839 E NetdClient: querySockNetidForUid nid:0, uid:10554, command.cmdId:11, id:0
+12-20 14:13:19.210 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:13:19.212 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:13:19.422 18834 17845 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:13:20.099 17619 17847 E NetdClient: querySockNetidForUid nid:0, uid:10554, command.cmdId:11, id:0
+12-20 14:13:20.438 17653 17704 E NetdClient: querySockNetidForUid nid:0, uid:10554, command.cmdId:11, id:0
+12-20 14:13:23.003 18834 17854 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:13:23.684 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:13:24.326 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:13:28.174 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:13:28.178 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:13:28.488 15252 17861 E NetdClient: querySockNetidForUid nid:0, uid:11047, command.cmdId:11, id:0
+12-20 14:13:28.746 15252 17862 E NetdClient: querySockNetidForUid nid:0, uid:11047, command.cmdId:11, id:0
+12-20 14:13:34.775 18834 17869 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:13:38.874 18834 17874 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:13:42.451 18834 17879 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:13:43.114 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:13:43.133 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:13:43.439 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:13:43.752 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:13:47.112 18834 17888 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:13:50.564 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:13:50.565 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:13:50.649 18834 17895 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:13:53.727 18834 17899 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:13:54.811 10002 17598 E GCM     : Failed to addOrUpdate message. [CONTEXT service_id=457 ]
+12-20 14:13:54.811 10002 17598 E GCM     : com.google.android.gms.leveldb.LevelDbCorruptionException: Corruption: not an sstable (bad magic number)
+12-20 14:13:54.811 10002 17598 E GCM     : 	at com.google.android.gms.leveldb.LevelDb.nativePut(Native Method)
+12-20 14:13:54.811 10002 17598 E GCM     : 	at com.google.android.gms.leveldb.LevelDb.put(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):6)
+12-20 14:13:54.811 10002 17598 E GCM     : 	at codm.i(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):52)
+12-20 14:13:54.811 10002 17598 E GCM     : 	at cnyl.p(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):154)
+12-20 14:13:54.811 10002 17598 E GCM     : 	at cnyg.g(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):73)
+12-20 14:13:54.811 10002 17598 E GCM     : 	at cntm.r(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):47)
+12-20 14:13:54.811 10002 17598 E GCM     : 	at cnsy.a(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):1089)
+12-20 14:13:54.811 10002 17598 E GCM     : 	at fnfe.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):7)
+12-20 14:13:54.811 10002 17598 E GCM     : 	at brpn.b(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):16)
+12-20 14:13:54.811 10002 17598 E GCM     : 	at cnbs.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):5)
+12-20 14:13:54.811 10002 17598 E GCM     : 	at brqf.d(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):50)
+12-20 14:13:54.811 10002 17598 E GCM     : 	at brqf.c(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):27)
+12-20 14:13:54.811 10002 17598 E GCM     : 	at brqf.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):32)
+12-20 14:13:54.811 10002 17598 E GCM     : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+12-20 14:13:54.811 10002 17598 E GCM     : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+12-20 14:13:54.811 10002 17598 E GCM     : 	at brwi.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):8)
+12-20 14:13:54.811 10002 17598 E GCM     : 	at java.lang.Thread.run(Thread.java:919)
+12-20 14:13:55.169 16150 16290 E NetdClient: querySockNetidForUid nid:0, uid:10198, command.cmdId:11, id:0
+12-20 14:13:55.177 16150 16290 E NetdClient: querySockNetidForUid nid:0, uid:10198, command.cmdId:11, id:0
+12-20 14:13:55.684 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:13:55.689 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:13:56.216 16150 16290 E NetdClient: querySockNetidForUid nid:0, uid:10198, command.cmdId:11, id:0
+12-20 14:13:56.374 16150 16290 E NetdClient: querySockNetidForUid nid:0, uid:10198, command.cmdId:11, id:0
+12-20 14:13:56.577 10002 17872 E GCM     : Failed to addOrUpdate message. [CONTEXT service_id=457 ]
+12-20 14:13:56.577 10002 17872 E GCM     : com.google.android.gms.leveldb.LevelDbCorruptionException: Corruption: not an sstable (bad magic number)
+12-20 14:13:56.577 10002 17872 E GCM     : 	at com.google.android.gms.leveldb.LevelDb.nativePut(Native Method)
+12-20 14:13:56.577 10002 17872 E GCM     : 	at com.google.android.gms.leveldb.LevelDb.put(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):6)
+12-20 14:13:56.577 10002 17872 E GCM     : 	at codm.i(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):52)
+12-20 14:13:56.577 10002 17872 E GCM     : 	at cnyl.p(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):154)
+12-20 14:13:56.577 10002 17872 E GCM     : 	at cnyg.g(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):73)
+12-20 14:13:56.577 10002 17872 E GCM     : 	at cntm.r(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):47)
+12-20 14:13:56.577 10002 17872 E GCM     : 	at cnsy.a(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):1089)
+12-20 14:13:56.577 10002 17872 E GCM     : 	at fnfe.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):7)
+12-20 14:13:56.577 10002 17872 E GCM     : 	at brpn.b(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):16)
+12-20 14:13:56.577 10002 17872 E GCM     : 	at cnbs.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):5)
+12-20 14:13:56.577 10002 17872 E GCM     : 	at brqf.d(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):50)
+12-20 14:13:56.577 10002 17872 E GCM     : 	at brqf.c(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):27)
+12-20 14:13:56.577 10002 17872 E GCM     : 	at brqf.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):32)
+12-20 14:13:56.577 10002 17872 E GCM     : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+12-20 14:13:56.577 10002 17872 E GCM     : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+12-20 14:13:56.577 10002 17872 E GCM     : 	at brwi.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):8)
+12-20 14:13:56.577 10002 17872 E GCM     : 	at java.lang.Thread.run(Thread.java:919)
+12-20 14:13:56.579 16150 16290 E NetdClient: querySockNetidForUid nid:0, uid:10198, command.cmdId:11, id:0
+12-20 14:13:56.585 16150 16290 I chatty  : uid=10198(com.android.chrome) NetworkService identical 6 lines
+12-20 14:13:56.586 16150 16290 E NetdClient: querySockNetidForUid nid:0, uid:10198, command.cmdId:11, id:0
+12-20 14:13:59.130 18045 18045 E ndroid.shoppin: Not starting debugger since process cannot load the jdwp agent.
+12-20 14:13:59.192 10002 10412 E NetdClient: querySockNetidForUid nid:0, uid:10177, command.cmdId:11, id:0
+12-20 14:13:59.323 10002 10412 E NetdClient: querySockNetidForUid nid:0, uid:10177, command.cmdId:11, id:0
+12-20 14:13:59.525 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:13:59.529 13713 13937 I chatty  : uid=10098(com.google.android.apps.youtube.music) CronetNet identical 25 lines
+12-20 14:13:59.530 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:14:00.259 18045 18138 E NetdClient: querySockNetidForUid nid:0, uid:10585, command.cmdId:11, id:0
+12-20 14:14:00.805 18045 18200 E NetdClient: querySockNetidForUid nid:0, uid:10585, command.cmdId:11, id:0
+12-20 14:14:00.808 18045 18215 E NetdClient: querySockNetidForUid nid:0, uid:10585, command.cmdId:11, id:0
+12-20 14:14:00.809 18045 18217 E NetdClient: querySockNetidForUid nid:0, uid:10585, command.cmdId:11, id:0
+12-20 14:14:00.947 18045 18152 E NetdClient: querySockNetidForUid nid:0, uid:10585, command.cmdId:11, id:0
+12-20 14:14:00.973 18045 18214 E NetdClient: querySockNetidForUid nid:0, uid:10585, command.cmdId:11, id:0
+12-20 14:14:01.441 18045 18178 E VPerformance: Fail to get file list in.amazon.mShop.android.shopping
+12-20 14:14:01.442 18045 18178 E VPerformance: Fail to get file list oat
+12-20 14:14:02.935 18834 18260 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:14:07.236 10002 17598 E GCM     : Failed to addOrUpdate message. [CONTEXT service_id=457 ]
+12-20 14:14:07.236 10002 17598 E GCM     : com.google.android.gms.leveldb.LevelDbCorruptionException: Corruption: not an sstable (bad magic number)
+12-20 14:14:07.236 10002 17598 E GCM     : 	at com.google.android.gms.leveldb.LevelDb.nativePut(Native Method)
+12-20 14:14:07.236 10002 17598 E GCM     : 	at com.google.android.gms.leveldb.LevelDb.put(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):6)
+12-20 14:14:07.236 10002 17598 E GCM     : 	at codm.i(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):52)
+12-20 14:14:07.236 10002 17598 E GCM     : 	at cnyl.p(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):154)
+12-20 14:14:07.236 10002 17598 E GCM     : 	at cnyg.g(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):73)
+12-20 14:14:07.236 10002 17598 E GCM     : 	at cntm.r(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):47)
+12-20 14:14:07.236 10002 17598 E GCM     : 	at cnsy.a(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):1089)
+12-20 14:14:07.236 10002 17598 E GCM     : 	at fnfe.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):7)
+12-20 14:14:07.236 10002 17598 E GCM     : 	at brpn.b(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):16)
+12-20 14:14:07.236 10002 17598 E GCM     : 	at cnbs.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):5)
+12-20 14:14:07.236 10002 17598 E GCM     : 	at brqf.d(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):50)
+12-20 14:14:07.236 10002 17598 E GCM     : 	at brqf.c(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):27)
+12-20 14:14:07.236 10002 17598 E GCM     : 	at brqf.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):32)
+12-20 14:14:07.236 10002 17598 E GCM     : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+12-20 14:14:07.236 10002 17598 E GCM     : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+12-20 14:14:07.236 10002 17598 E GCM     : 	at brwi.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):8)
+12-20 14:14:07.236 10002 17598 E GCM     : 	at java.lang.Thread.run(Thread.java:919)
+12-20 14:14:14.884 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:14:14.886 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:14:21.924 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:14:21.925 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:14:25.496 18834 18282 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:14:27.044 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:14:27.049 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:14:30.884 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:14:30.888 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:14:31.613 18834 18285 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:14:32.519 10002 17872 E GCM     : Failed to addOrUpdate message. [CONTEXT service_id=457 ]
+12-20 14:14:32.519 10002 17872 E GCM     : com.google.android.gms.leveldb.LevelDbCorruptionException: Corruption: not an sstable (bad magic number)
+12-20 14:14:32.519 10002 17872 E GCM     : 	at com.google.android.gms.leveldb.LevelDb.nativePut(Native Method)
+12-20 14:14:32.519 10002 17872 E GCM     : 	at com.google.android.gms.leveldb.LevelDb.put(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):6)
+12-20 14:14:32.519 10002 17872 E GCM     : 	at codm.i(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):52)
+12-20 14:14:32.519 10002 17872 E GCM     : 	at cnyl.p(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):154)
+12-20 14:14:32.519 10002 17872 E GCM     : 	at cnyg.g(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):73)
+12-20 14:14:32.519 10002 17872 E GCM     : 	at cntm.r(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):47)
+12-20 14:14:32.519 10002 17872 E GCM     : 	at cnsy.a(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):1089)
+12-20 14:14:32.519 10002 17872 E GCM     : 	at fnfe.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):7)
+12-20 14:14:32.519 10002 17872 E GCM     : 	at brpn.b(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):16)
+12-20 14:14:32.519 10002 17872 E GCM     : 	at cnbs.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):5)
+12-20 14:14:32.519 10002 17872 E GCM     : 	at brqf.d(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):50)
+12-20 14:14:32.519 10002 17872 E GCM     : 	at brqf.c(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):27)
+12-20 14:14:32.519 10002 17872 E GCM     : 	at brqf.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):32)
+12-20 14:14:32.519 10002 17872 E GCM     : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+12-20 14:14:32.519 10002 17872 E GCM     : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+12-20 14:14:32.519 10002 17872 E GCM     : 	at brwi.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):8)
+12-20 14:14:32.519 10002 17872 E GCM     : 	at java.lang.Thread.run(Thread.java:919)
+12-20 14:14:36.219 18834 18294 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:14:39.418 18834 18300 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:14:43.385 18834 18305 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:14:45.464 10002 18291 E GCM     : Failed to addOrUpdate message. [CONTEXT service_id=457 ]
+12-20 14:14:45.464 10002 18291 E GCM     : com.google.android.gms.leveldb.LevelDbCorruptionException: Corruption: not an sstable (bad magic number)
+12-20 14:14:45.464 10002 18291 E GCM     : 	at com.google.android.gms.leveldb.LevelDb.nativePut(Native Method)
+12-20 14:14:45.464 10002 18291 E GCM     : 	at com.google.android.gms.leveldb.LevelDb.put(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):6)
+12-20 14:14:45.464 10002 18291 E GCM     : 	at codm.i(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):52)
+12-20 14:14:45.464 10002 18291 E GCM     : 	at cnyl.p(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):154)
+12-20 14:14:45.464 10002 18291 E GCM     : 	at cnyg.g(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):73)
+12-20 14:14:45.464 10002 18291 E GCM     : 	at cntm.r(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):47)
+12-20 14:14:45.464 10002 18291 E GCM     : 	at cnsy.a(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):1089)
+12-20 14:14:45.464 10002 18291 E GCM     : 	at fnfe.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):7)
+12-20 14:14:45.464 10002 18291 E GCM     : 	at brpn.b(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):16)
+12-20 14:14:45.464 10002 18291 E GCM     : 	at cnbs.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):5)
+12-20 14:14:45.464 10002 18291 E GCM     : 	at brqf.d(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):50)
+12-20 14:14:45.464 10002 18291 E GCM     : 	at brqf.c(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):27)
+12-20 14:14:45.464 10002 18291 E GCM     : 	at brqf.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):32)
+12-20 14:14:45.464 10002 18291 E GCM     : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+12-20 14:14:45.464 10002 18291 E GCM     : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+12-20 14:14:45.464 10002 18291 E GCM     : 	at brwi.run(:com.google.android.gms@264832013@26.48.32 (100400-1038320082):8)
+12-20 14:14:45.464 10002 18291 E GCM     : 	at java.lang.Thread.run(Thread.java:919)
+12-20 14:14:46.244 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:14:46.246 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:14:49.536 18834 18315 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:14:53.284 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:14:53.286 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:14:55.167 18834 18324 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:14:58.405 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:14:58.409 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:15:01.303 18834 18328 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:15:02.243 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:15:02.248 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:15:04.892 18834 18331 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:15:14.573 16041 16114 E NetdClient: querySockNetidForUid nid:0, uid:10641, command.cmdId:11, id:0
+12-20 14:15:14.886 16041 16114 E NetdClient: querySockNetidForUid nid:0, uid:10641, command.cmdId:11, id:0
+12-20 14:15:14.943 16041 16114 E NetdClient: querySockNetidForUid nid:0, uid:10641, command.cmdId:11, id:0
+12-20 14:15:17.604 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:15:17.605 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:15:19.226 18834 18339 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:15:22.368 18834 18343 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:15:24.644 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:15:24.645 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:15:26.910 18834 18348 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:15:29.764 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:15:29.768 14602 14828 I chatty  : uid=10192(com.google.android.youtube) CronetNet identical 13 lines
+12-20 14:15:29.769 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:15:33.604 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:15:33.608 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:15:33.831 16365 16613 E NetdClient: querySockNetidForUid nid:0, uid:10833, command.cmdId:11, id:0
+12-20 14:15:37.652 18834 18357 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:15:42.270 18834 18363 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:15:46.364 18834 18371 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:15:48.964 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:15:48.966 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:15:49.941 18834 18374 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:15:50.255 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:15:50.268 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:15:50.284 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:15:50.596 14602 14828 I chatty  : uid=10192(com.google.android.youtube) CronetNet identical 10 lines
+12-20 14:15:50.852 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:15:55.070 18834 18383 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:15:56.003 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:15:56.004 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:16:01.725 18834 18388 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:16:03.311 23353 23461 E NetdClient: querySockNetidForUid nid:0, uid:10064, command.cmdId:11, id:0
+12-20 14:16:11.800 14562 14899 E NetdClient: querySockNetidForUid nid:0, uid:10601, command.cmdId:11, id:0
+12-20 14:16:18.622 18834 18399 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:16:20.324 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:16:20.325 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:16:21.604 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:16:21.608 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:16:22.244 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:16:23.108 10129 10199 E msys    : E[N mns:TigonMNS]onResolverSuccess(519)=>Cache refresh succeeded with system DNS resolver. IP count: 2
+12-20 14:16:25.273 18834 18403 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:16:31.928 18834 18406 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:16:38.151 18834 18411 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:16:42.990 18834 18415 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:16:43.116 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:16:43.135 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:16:43.273 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:16:43.585 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:16:46.067 18834 18424 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:16:48.829 18834 18427 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:16:51.684 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:16:51.686 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:16:52.964 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:16:52.967 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:16:53.433 18834 18434 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:16:53.604 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:16:54.182 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:16:54.494 13713 13937 I chatty  : uid=10098(com.google.android.apps.youtube.music) CronetNet identical 18 lines
+12-20 14:16:54.804 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:17:14.724 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:17:14.726 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:17:14.775 18834 18465 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:17:20.573 18834 18473 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:17:22.083 18834 18473 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:17:23.043 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:17:23.045 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:17:24.324 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:17:24.327 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:17:24.662 18834 18479 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:17:24.963 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:17:25.603 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:17:26.243 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:17:27.737 18834 18485 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:17:36.441 18834 18498 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:17:41.050 18834 18503 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:17:46.084 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:17:46.086 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:17:48.737 18834 18510 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:17:55.684 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:17:56.323 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:17:56.964 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:17:57.603 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:18:17.444 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:18:17.445 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:18:24.924 18834 18516 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:18:27.043 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:18:27.046 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:18:27.683 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:18:28.323 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:18:28.963 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:18:29.686 18834 18520 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:18:32.762 18834 18524 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:18:35.611 18834 18527 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:18:43.004 18834 18536 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:18:43.486 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:18:43.503 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:18:43.816 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:18:44.123 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:18:48.804 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:18:48.805 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:18:58.404 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:18:59.044 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:18:59.684 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:19:00.323 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:19:11.165 18834 18553 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:19:15.054 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:19:15.439 18834 18567 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:19:15.683 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:19:20.164 13713 13937 I chatty  : uid=10098(com.google.android.apps.youtube.music) CronetNet identical 2 lines
+12-20 14:19:20.165 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:19:22.428 18834 18571 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:19:29.765 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:19:29.768 14602 14828 I chatty  : uid=10192(com.google.android.youtube) CronetNet identical 13 lines
+12-20 14:19:30.404 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:19:31.684 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:19:31.685 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:19:34.209 18834 18576 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:19:38.302 18834 18584 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:19:43.117 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:19:43.731 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:19:46.404 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:19:47.044 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:19:47.344 18604 18604 E ndroid.verifie: Not starting debugger since process cannot load the jdwp agent.
+12-20 14:19:47.648 18604 18640 E VPerformance: Fail to get file list com.google.android.verifier
+12-20 14:19:47.648 18604 18640 E VPerformance: Fail to get file list com.google.android.verifier
+12-20 14:19:47.649 18604 18640 E VPerformance: Fail to get file list oat
+12-20 14:19:51.195 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:19:51.215 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:19:51.228 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:19:51.488 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:19:51.525 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:19:51.527 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:19:51.535 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:19:51.804 14602 14828 E NetdClient: querySockNetidForUid nid:0, uid:10192, command.cmdId:11, id:0
+12-20 14:19:53.774 18834 18839 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:20:00.319 18834 18958 E NetdClient: querySockNetidForUid nid:0, uid:10488, command.cmdId:11, id:0
+12-20 14:20:01.509 18985 18985 E stributor.debu: Unknown bits set in runtime_flags: 0x8000
+12-20 14:20:02.247 18985 19017 E VPerformance: Fail to get file list com.routidrow.distributor.debug
+12-20 14:20:03.043 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:20:03.044 13713 13937 E NetdClient: querySockNetidForUid nid:0, uid:10098, command.cmdId:11, id:0
+12-20 14:20:03.511 10002 10412 E NetdClient: querySockNetidForUid nid:0, uid:10177, command.cmdId:11, id:0
+12-20 14:20:03.640 10002 10412 E NetdClient: querySockNetidForUid nid:0, uid:10177, command.cmdId:11, id:0
+12-20 14:20:08.593 19069 19069 E libc    : Access denied finding property "ro.vendor.net.upload.benchmark.default"

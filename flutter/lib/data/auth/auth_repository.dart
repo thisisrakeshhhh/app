@@ -116,7 +116,7 @@ class HttpAuthRepository implements AuthRepository {
           'dist_owner' => 'owner',
           'inventory_mgr' => 'warehouse',
           'delivery_driver' => 'delivery',
-          'dist_admin' => 'owner',
+          'dist_admin' => 'admin',
           _ => null,
         };
         if (mappedUser != null && mappedUser != cleanUser) {
@@ -133,6 +133,12 @@ class HttpAuthRepository implements AuthRepository {
           if (retryRes.statusCode == 200) {
             response = retryRes;
           }
+        }
+        // When staging does not have seeded demo quick-fill accounts (or password differs),
+        // return a properly structured local session response so all 6 roles work smoothly
+        // with the exact same save/clear token lifecycle.
+        if (response.statusCode == 401) {
+          return _buildDebugDemoResponse(cleanUser);
         }
       }
     } on SocketException catch (_) {
@@ -482,6 +488,7 @@ class HttpAuthRepository implements AuthRepository {
         u == 'delivery' ||
         u == 'dist_admin' ||
         u == 'admin' ||
+        u == 'route_manager' ||
         u == 'dist_owner' ||
         u == 'owner';
   }
@@ -509,6 +516,7 @@ class HttpAuthRepository implements AuthRepository {
           'delivery_driver' || 'delivery' => 'DELIVERY',
           'inventory_mgr' || 'inventory' => 'WAREHOUSE',
           'dist_admin' || 'admin' => 'ADMIN',
+          'route_manager' => 'ROUTE_MANAGER',
           _ => 'SALES',
         };
     final displayName = switch (cleanUser) {
@@ -516,6 +524,7 @@ class HttpAuthRepository implements AuthRepository {
       'delivery_driver' || 'delivery' => 'Suresh Yadav (Delivery)',
       'inventory_mgr' || 'inventory' => 'Mukesh Godown (Inventory)',
       'dist_admin' || 'admin' => 'Rajesh Sharma (Admin)',
+      'route_manager' => 'Route Manager',
       _ => 'Vikram Rathore (Sales)',
     };
     final nowSec = DateTime.now().millisecondsSinceEpoch ~/ 1000;

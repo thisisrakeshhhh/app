@@ -141,9 +141,9 @@ void main() {
       expect(find.textContaining('Manoj Kumar'), findsOneWidget);
       expect(find.text('+ Add SKU'), findsOneWidget);
 
-      // KPI card checks
+      // KPI card checks (Inventory role MUST NOT see financial valuation/pricing)
       expect(find.text('Godown Stock'), findsWidgets);
-      expect(find.text('Stock Valuation'), findsOneWidget);
+      expect(find.text('Stock Valuation'), findsNothing);
       expect(find.text('Loaded in Van'), findsOneWidget);
       expect(find.text('Expiry Radar'), findsOneWidget);
     });
@@ -169,7 +169,7 @@ void main() {
 
       // Search bar and Adjust buttons
       expect(find.byType(TextField), findsOneWidget);
-      expect(find.text('Adjust Stock'), findsWidgets);
+      expect(find.text('Adjust'), findsWidgets);
       expect(find.byIcon(Icons.edit_outlined), findsWidgets);
       expect(find.byIcon(Icons.delete_outline), findsWidgets);
 
@@ -181,12 +181,12 @@ void main() {
       expect(find.text('Expired'), findsOneWidget);
       expect(find.text('Expiring <60d'), findsOneWidget);
 
-      // Tapping Analytics tab switches view
+      // Tapping Analytics tab switches view (Inventory sees volume only, NOT valuation/prices)
       await tester.tap(find.text('Analytics'));
       await tester.pumpAndSettle();
 
-      expect(find.text('TOTAL GODOWN STOCK VALUATION'), findsOneWidget);
-      expect(find.text('Stock Valuation by Category (श्रेणी अनुसार मूल्य)'), findsOneWidget);
+      expect(find.text('TOTAL GODOWN STOCK VOLUME'), findsOneWidget);
+      expect(find.text('TOTAL GODOWN STOCK VALUATION'), findsNothing);
       expect(find.text('Reorder Threshold Alerts (पुनः ऑर्डर सूचनाएं)'), findsOneWidget);
     });
 
@@ -262,8 +262,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Catalog'), findsOneWidget);
 
-      // Manual CRUD: Tap Adjust Stock on first SKU
-      await tester.tap(find.text('Adjust Stock').first);
+      // Manual CRUD: Tap Adjust on first SKU
+      await tester.tap(find.text('Adjust').first);
       await tester.pumpAndSettle();
       expect(find.textContaining('Physical Stock Audit'), findsOneWidget);
       // Close dialog

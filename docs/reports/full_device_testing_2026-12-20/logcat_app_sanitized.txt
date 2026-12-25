@@ -1,0 +1,29 @@
+﻿--------- beginning of main
+12-20 17:19:38.354 29452 29452 E stributor.debu: Unknown bits set in runtime_flags: 0x8000
+12-20 17:19:39.415 29452 29505 E VPerformance: Fail to get file list com.routidrow.distributor.debug
+12-20 17:19:48.424 29452 29452 E NetdClient: querySockNetidForUid nid:0, uid:11106, command.cmdId:11, id:0
+12-20 17:19:48.462 29452 29452 E NetdClient: querySockNetidForUid nid:0, uid:11106, command.cmdId:11, id:0
+12-20 17:19:48.705 29452 29452 E NetdClient: querySockNetidForUid nid:0, uid:11106, command.cmdId:11, id:0
+12-20 17:19:48.717 29452 29452 I chatty  : uid=11106(com.routidrow.distributor.debug) identical 2 lines
+12-20 17:19:48.719 29452 29452 E NetdClient: querySockNetidForUid nid:0, uid:11106, command.cmdId:11, id:0
+12-20 17:19:50.062 29452 29452 E libc    : Access denied finding property "ro.vendor.scroll.preobtain.enable"
+12-20 17:19:50.997 29452 30037 E NetdClient: querySockNetidForUid nid:0, uid:11106, command.cmdId:11, id:0
+12-20 17:19:51.002 29452 30038 E NetdClient: querySockNetidForUid nid:0, uid:11106, command.cmdId:11, id:0
+12-20 17:19:51.634 29452 29452 E GoogleMapController: Cannot enable MyLocation layer as location permissions are not granted
+12-20 17:19:52.781 29452 30345 E NetdClient: querySockNetidForUid nid:0, uid:11106, command.cmdId:11, id:0
+12-20 17:19:52.783 29452 30344 E NetdClient: querySockNetidForUid nid:0, uid:11106, command.cmdId:11, id:0
+12-20 17:19:52.878 29452 29452 E NetdClient: querySockNetidForUid nid:0, uid:11106, command.cmdId:11, id:0
+12-20 17:19:53.181 29452 29452 E NetdClient: querySockNetidForUid nid:0, uid:11106, command.cmdId:11, id:0
+12-20 17:19:56.385 29452 29452 E NetdClient: querySockNetidForUid nid:0, uid:11106, command.cmdId:11, id:0
+12-20 17:19:56.422 29452 29452 E libc    : Access denied finding property "ro.vendor.scroll.preobtain.enable"
+12-20 17:19:56.642 29452 29452 E GoogleMapController: Cannot enable MyLocation layer as location permissions are not granted
+12-20 17:19:57.326 29452 30375 E NetdClient: querySockNetidForUid nid:0, uid:11106, command.cmdId:11, id:0
+12-20 17:19:57.327 29452 30358 E NetdClient: querySockNetidForUid nid:0, uid:11106, command.cmdId:11, id:0
+12-20 17:19:57.327 29452 30345 E NetdClient: querySockNetidForUid nid:0, uid:11106, command.cmdId:11, id:0
+12-20 17:20:19.260 29452 29452 E NetdClient: querySockNetidForUid nid:0, uid:11106, command.cmdId:11, id:0
+12-20 17:20:19.272 29452 29452 E NetdClient: querySockNetidForUid nid:0, uid:11106, command.cmdId:11, id:0
+12-20 17:20:19.525 29452 29452 E NetdClient: querySockNetidForUid nid:0, uid:11106, command.cmdId:11, id:0
+12-20 17:20:19.778 29452 29452 E NetdClient: querySockNetidForUid nid:0, uid:11106, command.cmdId:11, id:0
+12-20 17:20:48.815 29452 29452 E NetdClient: querySockNetidForUid nid:0, uid:11106, command.cmdId:11, id:0
+12-20 17:20:49.101 29452 29452 I chatty  : uid=11106(com.routidrow.distributor.debug) identical 2 lines
+12-20 17:20:49.354 29452 29452 E NetdClient: querySockNetidForUid nid:0, uid:11106, command.cmdId:11, id:0

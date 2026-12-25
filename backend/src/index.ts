@@ -15,6 +15,7 @@ import { governanceRouter } from './governance';
 import { operatingRouter } from './operating';
 import { warehouseRouter } from './warehouse';
 import { plannedRoutesRouter } from './planned-routes';
+import { rolesRouter } from './roles';
 import { syncRouter } from './sync';
 
 type Bindings = {
@@ -437,7 +438,7 @@ app.get('/retailers', authMiddleware, async (c) => {
     }
     query += ' AND id = ?';
     params.push(retailerId);
-  } else if (!['OWNER', 'ADMIN', 'SALES_MANAGER', 'ACCOUNTANT', 'WAREHOUSE', 'DELIVERY'].includes(normRole)) {
+  } else if (!['OWNER', 'ADMIN', 'SALES_MANAGER', 'ACCOUNTANT', 'WAREHOUSE', 'DELIVERY', 'ROUTE_MANAGER'].includes(normRole)) {
     return c.json({ error: 'Permission denied: unauthorized role' }, 403);
   }
 
@@ -795,7 +796,15 @@ app.post('/orders', authMiddleware, async (c) => {
       );
     }
 
+    try {
     await c.env.DB.batch(statements);
+  } catch (err: any) {
+    const msg = String(err?.message || err);
+    if (msg.includes('DUPLICATE_RETAILER_PHONE')) {
+      return c.json({ error: 'A retailer with this contact number already exists in this organization' }, 409);
+    }
+    throw err;
+  }
     return c.json({ success: true, orderId: order.id });
   } catch (e: any) {
     console.error(JSON.stringify({ event: 'order_creation_rejected', error: e?.message || String(e) }));
@@ -1078,7 +1087,15 @@ app.post('/orders/:id/approve', authMiddleware, async (c) => {
   }
 
   try {
+    try {
     await c.env.DB.batch(statements);
+  } catch (err: any) {
+    const msg = String(err?.message || err);
+    if (msg.includes('DUPLICATE_RETAILER_PHONE')) {
+      return c.json({ error: 'A retailer with this contact number already exists in this organization' }, 409);
+    }
+    throw err;
+  }
     return c.json({ success: true });
   } catch (e: any) {
     const current = await c.env.DB.prepare('SELECT status FROM orders WHERE id = ?')
@@ -1131,7 +1148,15 @@ app.post('/orders/:id/reject', authMiddleware, async (c) => {
   ];
 
   try {
+    try {
     await c.env.DB.batch(statements);
+  } catch (err: any) {
+    const msg = String(err?.message || err);
+    if (msg.includes('DUPLICATE_RETAILER_PHONE')) {
+      return c.json({ error: 'A retailer with this contact number already exists in this organization' }, 409);
+    }
+    throw err;
+  }
     return c.json({ success: true });
   } catch (e: any) {
     const current = await c.env.DB.prepare('SELECT status FROM orders WHERE id = ?')
@@ -1215,7 +1240,15 @@ app.post('/orders/:id/pick-item', authMiddleware, async (c) => {
     );
   }
 
-  await c.env.DB.batch(statements);
+  try {
+    await c.env.DB.batch(statements);
+  } catch (err: any) {
+    const msg = String(err?.message || err);
+    if (msg.includes('DUPLICATE_RETAILER_PHONE')) {
+      return c.json({ error: 'A retailer with this contact number already exists in this organization' }, 409);
+    }
+    throw err;
+  }
   return c.json({ success: true });
 });
 
@@ -1259,7 +1292,15 @@ app.post('/orders/:id/pack', authMiddleware, async (c) => {
   ];
 
   try {
+    try {
     await c.env.DB.batch(statements);
+  } catch (err: any) {
+    const msg = String(err?.message || err);
+    if (msg.includes('DUPLICATE_RETAILER_PHONE')) {
+      return c.json({ error: 'A retailer with this contact number already exists in this organization' }, 409);
+    }
+    throw err;
+  }
     return c.json({ success: true });
   } catch (e: any) {
     const current = await c.env.DB.prepare('SELECT status FROM orders WHERE id = ?')
@@ -1332,7 +1373,15 @@ app.post('/orders/:id/dispatch', authMiddleware, async (c) => {
   }
 
   try {
+    try {
     await c.env.DB.batch(statements);
+  } catch (err: any) {
+    const msg = String(err?.message || err);
+    if (msg.includes('DUPLICATE_RETAILER_PHONE')) {
+      return c.json({ error: 'A retailer with this contact number already exists in this organization' }, 409);
+    }
+    throw err;
+  }
     return c.json({ success: true, otpGenerated: false });
   } catch (e: any) {
     const current = await c.env.DB.prepare('SELECT status FROM orders WHERE id = ?')
@@ -1666,7 +1715,15 @@ app.post('/orders/:id/deliver', authMiddleware, async (c) => {
   }
 
   try {
+    try {
     await c.env.DB.batch(statements);
+  } catch (err: any) {
+    const msg = String(err?.message || err);
+    if (msg.includes('DUPLICATE_RETAILER_PHONE')) {
+      return c.json({ error: 'A retailer with this contact number already exists in this organization' }, 409);
+    }
+    throw err;
+  }
     return c.json({ success: true, status: finalStatus, invoiceId, deliveredAmountPaise });
   } catch (e: any) {
     const current = await c.env.DB.prepare('SELECT status FROM orders WHERE id = ?')
@@ -1772,7 +1829,15 @@ app.post('/orders/:id/delivery-failed', authMiddleware, async (c) => {
   }
 
   try {
+    try {
     await c.env.DB.batch(statements);
+  } catch (err: any) {
+    const msg = String(err?.message || err);
+    if (msg.includes('DUPLICATE_RETAILER_PHONE')) {
+      return c.json({ error: 'A retailer with this contact number already exists in this organization' }, 409);
+    }
+    throw err;
+  }
     return c.json({ success: true, status: 'DELIVERY_FAILED', reason, rescheduledDate });
   } catch (e: any) {
     const current = await c.env.DB.prepare('SELECT status FROM orders WHERE id = ?')
@@ -1887,7 +1952,15 @@ app.post('/orders/:id/retry-delivery', authMiddleware, async (c) => {
     )
   ];
 
-  await c.env.DB.batch(statements);
+  try {
+    await c.env.DB.batch(statements);
+  } catch (err: any) {
+    const msg = String(err?.message || err);
+    if (msg.includes('DUPLICATE_RETAILER_PHONE')) {
+      return c.json({ error: 'A retailer with this contact number already exists in this organization' }, 409);
+    }
+    throw err;
+  }
   return c.json({
     success: true,
     status: 'OUT_FOR_DELIVERY',
@@ -2061,7 +2134,15 @@ app.post('/warehouse/undelivered-goods/:id/acknowledge', authMiddleware, async (
     );
   }
 
-  await c.env.DB.batch(statements);
+  try {
+    await c.env.DB.batch(statements);
+  } catch (err: any) {
+    const msg = String(err?.message || err);
+    if (msg.includes('DUPLICATE_RETAILER_PHONE')) {
+      return c.json({ error: 'A retailer with this contact number already exists in this organization' }, 409);
+    }
+    throw err;
+  }
   return c.json({ success: true, status, saleableQuantity, damagedQuantity, shortageQuantity });
 });
 
@@ -2156,7 +2237,15 @@ app.post('/products', authMiddleware, async (c) => {
     ).bind(crypto.randomUUID(), user.company_id, user.sub, 'PRODUCT_CREATED', id, `Product: ${name}, Price: ${pricePaise}, Stock: ${stockQuantity}`, now)
   ];
 
-  await c.env.DB.batch(statements);
+  try {
+    await c.env.DB.batch(statements);
+  } catch (err: any) {
+    const msg = String(err?.message || err);
+    if (msg.includes('DUPLICATE_RETAILER_PHONE')) {
+      return c.json({ error: 'A retailer with this contact number already exists in this organization' }, 409);
+    }
+    throw err;
+  }
   return c.json({
     success: true,
     product: { id, name, hindiName, category, pricePaise, mrpPaise, stockQuantity, reservedQuantity: 0, unit, sku, barcode, imageUrl, productImageKey, tracksExpiry, isActive: true }
@@ -2189,7 +2278,15 @@ app.delete('/products/:id', authMiddleware, async (c) => {
         'INSERT INTO audit_logs (id, company_id, user_id, action, entity_id, details, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?)'
       ).bind(crypto.randomUUID(), user.company_id, user.sub, 'PRODUCT_DELETED', id, `Deleted product: ${existing.name}`, now)
     ];
+    try {
     await c.env.DB.batch(statements);
+  } catch (err: any) {
+    const msg = String(err?.message || err);
+    if (msg.includes('DUPLICATE_RETAILER_PHONE')) {
+      return c.json({ error: 'A retailer with this contact number already exists in this organization' }, 409);
+    }
+    throw err;
+  }
     return c.json({ success: true, message: `Product ${id} deleted successfully` });
   } catch (err: any) {
     // If foreign key constraint or any error prevents hard delete, perform soft delete
@@ -2233,7 +2330,15 @@ app.put('/products/:id', authMiddleware, async (c) => {
     ).bind(crypto.randomUUID(), user.company_id, user.sub, 'PRODUCT_UPDATED', id, `Updated product details. Active: ${isActive}`, now)
   ];
 
-  await c.env.DB.batch(statements);
+  try {
+    await c.env.DB.batch(statements);
+  } catch (err: any) {
+    const msg = String(err?.message || err);
+    if (msg.includes('DUPLICATE_RETAILER_PHONE')) {
+      return c.json({ error: 'A retailer with this contact number already exists in this organization' }, 409);
+    }
+    throw err;
+  }
   return c.json({ success: true });
 });
 
@@ -2322,7 +2427,15 @@ app.post('/inventory/adjust', authMiddleware, async (c) => {
     ).bind(crypto.randomUUID(), user.company_id, user.sub, 'STOCK_ADJUSTMENT', productId, `Change: ${changeQuantity}, Reason: ${reason}, NewStock: ${newStock}`, now)
   ];
 
-  await c.env.DB.batch(statements);
+  try {
+    await c.env.DB.batch(statements);
+  } catch (err: any) {
+    const msg = String(err?.message || err);
+    if (msg.includes('DUPLICATE_RETAILER_PHONE')) {
+      return c.json({ error: 'A retailer with this contact number already exists in this organization' }, 409);
+    }
+    throw err;
+  }
   return c.json({ success: true, adjustmentId: adjId, newStockQuantity: newStock });
 });
 
@@ -2374,7 +2487,15 @@ app.post('/retailers', authMiddleware, async (c) => {
     ).bind(crypto.randomUUID(), user.company_id, user.sub, 'RETAILER_CREATED', id, `Retailer: ${name}, Beat: ${beatId}, Limit: ${creditLimitPaise}, Lat: ${latitude}, Lng: ${longitude}`, now)
   ];
 
-  await c.env.DB.batch(statements);
+  try {
+    await c.env.DB.batch(statements);
+  } catch (err: any) {
+    const msg = String(err?.message || err);
+    if (msg.includes('DUPLICATE_RETAILER_PHONE')) {
+      return c.json({ error: 'A retailer with this contact number already exists in this organization' }, 409);
+    }
+    throw err;
+  }
   return c.json({
     success: true,
     retailer: { id, name, beatId, address, contactNumber, creditLimitPaise, outstandingAmountPaise: 0, isActive: true, paymentTermsDays, latitude, longitude }
@@ -2427,21 +2548,34 @@ app.put('/retailers/:id', authMiddleware, async (c) => {
     ).bind(crypto.randomUUID(), user.company_id, user.sub, 'RETAILER_UPDATED', id, `Updated retailer ${name}. Active: ${isActive}`, now)
   ];
 
-  await c.env.DB.batch(statements);
+  try {
+    await c.env.DB.batch(statements);
+  } catch (err: any) {
+    const msg = String(err?.message || err);
+    if (msg.includes('DUPLICATE_RETAILER_PHONE')) {
+      return c.json({ error: 'A retailer with this contact number already exists in this organization' }, 409);
+    }
+    throw err;
+  }
   return c.json({ success: true });
 });
 
 app.get('/employees', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (normalizeRole(user.role) !== 'OWNER') {
-    return c.json({ error: 'Permission denied: owner role required' }, 403);
+  if (!['OWNER', 'ADMIN', 'ROUTE_MANAGER'].includes(normalizeRole(user.role))) {
+    return c.json({ error: 'Permission denied: owner, admin, or route manager role required' }, 403);
   }
 
   const { results } = await c.env.DB.prepare(
-    `SELECT u.id, u.username, u.full_name AS fullName, u.role, u.is_active AS isActive,
-            (SELECT GROUP_CONCAT(beat_id) FROM user_beat_assignments WHERE user_id = u.id AND company_id = u.company_id) AS assignedBeats
-     FROM users u WHERE u.company_id = ? ORDER BY u.full_name ASC`
-  ).bind(user.company_id).all();
+    `SELECT u.id, u.username, u.full_name AS fullName,
+            COALESCE(om.role, u.role) AS role,
+            (CASE WHEN u.is_active = 1 AND COALESCE(om.is_active, u.is_active) = 1 THEN 1 ELSE 0 END) AS isActive,
+            (SELECT GROUP_CONCAT(beat_id) FROM user_beat_assignments WHERE user_id = u.id AND company_id = ?) AS assignedBeats
+     FROM users u
+     LEFT JOIN organization_memberships om ON om.user_id = u.id AND om.organization_id = ?
+     WHERE (om.organization_id = ? OR u.company_id = ?)
+     ORDER BY u.full_name ASC`
+  ).bind(user.company_id, user.company_id, user.company_id, user.company_id).all();
 
   const formatted = results.map((r: any) => ({
     id: r.id,
@@ -2519,7 +2653,15 @@ app.post('/employees', authMiddleware, async (c) => {
   }
 
   try {
+    try {
     await c.env.DB.batch(statements);
+  } catch (err: any) {
+    const msg = String(err?.message || err);
+    if (msg.includes('DUPLICATE_RETAILER_PHONE')) {
+      return c.json({ error: 'A retailer with this contact number already exists in this organization' }, 409);
+    }
+    throw err;
+  }
     return c.json({ success: true, employee: { id, username, fullName, role, isActive: true, assignedBeats: beatId ? [beatId] : [] } });
   } catch (e: any) {
     if (e.message && e.message.includes('UNIQUE constraint')) {
@@ -2542,19 +2684,26 @@ app.put('/employees/:id/deactivate', authMiddleware, async (c) => {
 
   const now = Date.now();
   const statements = [
-    c.env.DB.prepare('UPDATE users SET is_active = 0 WHERE id = ? AND company_id = ?')
-      .bind(targetUserId, user.company_id),
+    // Deactivate ONLY the organization-specific membership; never globally disable a multi-org user.
     c.env.DB.prepare('UPDATE organization_memberships SET is_active = 0, membership_version = COALESCE(membership_version, 1) + 1 WHERE organization_id = ? AND user_id = ?')
       .bind(user.company_id, targetUserId),
-    // Instantly revoke all active sessions for this employee
+    // Instantly revoke all active sessions for this employee in this organization
     c.env.DB.prepare('UPDATE sessions SET is_revoked = 1 WHERE user_id = ? AND company_id = ?')
       .bind(targetUserId, user.company_id),
     c.env.DB.prepare(
       'INSERT INTO audit_logs (id, company_id, user_id, action, entity_id, details, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?)'
-    ).bind(crypto.randomUUID(), user.company_id, user.sub, 'EMPLOYEE_DEACTIVATED', targetUserId, 'Deactivated and sessions revoked', now)
+    ).bind(crypto.randomUUID(), user.company_id, user.sub, 'EMPLOYEE_DEACTIVATED', targetUserId, 'Organization membership deactivated and sessions revoked', now)
   ];
 
-  await c.env.DB.batch(statements);
+  try {
+    await c.env.DB.batch(statements);
+  } catch (err: any) {
+    const msg = String(err?.message || err);
+    if (msg.includes('DUPLICATE_RETAILER_PHONE')) {
+      return c.json({ error: 'A retailer with this contact number already exists in this organization' }, 409);
+    }
+    throw err;
+  }
   return c.json({ success: true });
 });
 
@@ -2596,7 +2745,15 @@ app.put('/employees/:id/reset-password', authMiddleware, async (c) => {
     ).bind(crypto.randomUUID(), user.company_id, user.sub, 'EMPLOYEE_PASSWORD_RESET', targetUserId, `Password reset by ${user.role} and active sessions revoked`, now)
   ];
 
-  await c.env.DB.batch(statements);
+  try {
+    await c.env.DB.batch(statements);
+  } catch (err: any) {
+    const msg = String(err?.message || err);
+    if (msg.includes('DUPLICATE_RETAILER_PHONE')) {
+      return c.json({ error: 'A retailer with this contact number already exists in this organization' }, 409);
+    }
+    throw err;
+  }
   return c.json({ success: true, message: 'Password reset and sessions revoked successfully' });
 });
 
@@ -3171,7 +3328,15 @@ app.post('/van-sales/orders', authMiddleware, async (c) => {
   );
 
   try {
+    try {
     await c.env.DB.batch(statements);
+  } catch (err: any) {
+    const msg = String(err?.message || err);
+    if (msg.includes('DUPLICATE_RETAILER_PHONE')) {
+      return c.json({ error: 'A retailer with this contact number already exists in this organization' }, 409);
+    }
+    throw err;
+  }
     return c.json(responsePayload);
   } catch (e: any) {
     console.error(JSON.stringify({ event: 'van_sale_execution_failed', error: e?.message || String(e) }));
@@ -3543,7 +3708,15 @@ app.post('/van-sales/orders/:id/confirm', authMiddleware, async (c) => {
 
   // 8. Execute batch atomically
   try {
+    try {
     await c.env.DB.batch(statements);
+  } catch (err: any) {
+    const msg = String(err?.message || err);
+    if (msg.includes('DUPLICATE_RETAILER_PHONE')) {
+      return c.json({ error: 'A retailer with this contact number already exists in this organization' }, 409);
+    }
+    throw err;
+  }
     return c.json(responsePayload);
   } catch (e: any) {
     const errMsg = e?.message || String(e);
@@ -3811,6 +3984,7 @@ app.route('/', governanceRouter(authMiddleware));
 app.route('/', operatingRouter(authMiddleware));
 app.route('/warehouse', warehouseRouter(authMiddleware));
 app.route('/planned-routes', plannedRoutesRouter(authMiddleware));
+app.route('/roles', rolesRouter(authMiddleware));
 app.route('/', syncRouter(authMiddleware));
 
 export default app;

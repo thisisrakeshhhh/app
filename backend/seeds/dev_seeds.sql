@@ -19,6 +19,7 @@ VALUES
   ('user_warehouse', 'comp_1', 'warehouse', '$2b$10$5qNkxkfpmB3mQrKeAd6wC.wa8sprQau53l3h3VMiIw3fCu9F.f/w2', 'Manoj Kumar', 'WAREHOUSE_MANAGER', 1, 1726243200000),
   ('user_delivery', 'comp_1', 'delivery', '$2b$10$5qNkxkfpmB3mQrKeAd6wC.wa8sprQau53l3h3VMiIw3fCu9F.f/w2', 'Suresh Yadav', 'DELIVERY_EXECUTIVE', 1, 1726243200000),
   ('user_delivery_2', 'comp_1', 'delivery2', '$2b$10$5qNkxkfpmB3mQrKeAd6wC.wa8sprQau53l3h3VMiIw3fCu9F.f/w2', 'Ramesh Singh', 'DELIVERY_EXECUTIVE', 1, 1726243200000),
+  ('user_route_manager', 'comp_1', 'route_manager', '$2b$10$5qNkxkfpmB3mQrKeAd6wC.wa8sprQau53l3h3VMiIw3fCu9F.f/w2', 'Route Manager', 'ROUTE_MANAGER', 1, 1726243200000),
   ('user_disabled', 'comp_1', 'disabled', '$2b$10$5qNkxkfpmB3mQrKeAd6wC.wa8sprQau53l3h3VMiIw3fCu9F.f/w2', 'Disabled Employee', 'SALESPERSON', 0, 1726243200000),
   -- Company 2 users for cross-company tests
   ('user_owner_comp2', 'comp_2', 'owner_comp2', '$2b$10$5qNkxkfpmB3mQrKeAd6wC.wa8sprQau53l3h3VMiIw3fCu9F.f/w2', 'Owner Two', 'OWNER', 1, 1726243200000),

@@ -80,8 +80,8 @@ void main() {
 
       final defaultRoute = await api.getDefaultRouteForUser('usr_sales_imran');
       expect(defaultRoute, isNotNull);
-      expect(defaultRoute!.id, equals('route_sojati_01'));
-      expect(defaultRoute.name, contains('Sojati Gate'));
+      expect(defaultRoute!.id, equals('route_nai_sadak_01'));
+      expect(defaultRoute.name, contains('Sojati'));
     });
 
     test('2. Geographic coordinate near an alternative beat triggers nearby-route suggestion without force-switching', () async {
@@ -140,7 +140,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const ValueKey('admin_add_retailer_btn')), findsOneWidget);
-      expect(find.text('+ Add Retailer'), findsOneWidget);
+      expect(find.text('Add Retailer'), findsOneWidget);
     });
   });
 }

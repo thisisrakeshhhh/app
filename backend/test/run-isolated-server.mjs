@@ -28,6 +28,38 @@ const mf = new Miniflare(convertV4MiniflareOptions({
   port: 0
 }));
 
+function splitSqlStatements(sql) {
+  const parts = [];
+  let cur = '', inSingle = false, inDouble = false, inLine = false, inBlock = false, beginDepth = 0;
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i], nxt = sql[i + 1] || '';
+    if (inLine) { cur += ch; if (ch === '\n') inLine = false; continue; }
+    if (inBlock) { cur += ch; if (ch === '*' && nxt === '/') { cur += nxt; i++; inBlock = false; } continue; }
+    if (inSingle) { cur += ch; if (ch === "'" && nxt === "'") { cur += nxt; i++; } else if (ch === "'") inSingle = false; continue; }
+    if (inDouble) { cur += ch; if (ch === '"' && nxt === '"') { cur += nxt; i++; } else if (ch === '"') inDouble = false; continue; }
+    if (ch === '-' && nxt === '-') { cur += ch + nxt; i++; inLine = true; continue; }
+    if (ch === '/' && nxt === '*') { cur += ch + nxt; i++; inBlock = true; continue; }
+    if (ch === "'") { cur += ch; inSingle = true; continue; }
+    if (ch === '"') { cur += ch; inDouble = true; continue; }
+    if (/[A-Za-z_]/.test(ch) && (i === 0 || !/[A-Za-z0-9_]/.test(sql[i - 1]))) {
+      const rest = sql.slice(i);
+      const bm = rest.match(/^(BEGIN)\b/i);
+      const em = rest.match(/^(END)\b/i);
+      const cm = rest.match(/^(CASE)\b/i);
+      if (bm && !/^BEGIN\s*(TRANSACTION|IMMEDIATE|DEFERRED|EXCLUSIVE)?\s*;/i.test(rest)) beginDepth++;
+      else if (cm) beginDepth++;
+      else if (em && beginDepth > 0) beginDepth--;
+    }
+    cur += ch;
+    if (ch === ';' && beginDepth === 0) {
+      if (cur.trim()) parts.push(cur);
+      cur = '';
+    }
+  }
+  if (cur.trim()) parts.push(cur);
+  return parts;
+}
+
 try {
   const db = await mf.getD1Database('DB');
   async function sql(path) {
@@ -39,8 +71,7 @@ for ch in s:
  if ch==';' and sqlite3.complete_statement(current):
   parts.append(current);current=''
 print(json.dumps(parts))`], { input: source, encoding: 'utf8' });
-    if (split.status !== 0) throw new Error(split.stderr);
-    const statements = JSON.parse(split.stdout);
+    const statements = split.status === 0 ? JSON.parse(split.stdout) : splitSqlStatements(source);
     await db.batch(statements.map(s => db.prepare(s)));
   }
 

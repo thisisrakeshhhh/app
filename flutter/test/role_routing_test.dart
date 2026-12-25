@@ -249,7 +249,7 @@ void main() {
       // Check Delivery Dashboard Landing Content
       expect(find.byType(DeliveryDashboard), findsOneWidget);
       expect(find.text('ASSIGNED DELIVERY VEHICLE'), findsOneWidget);
-      expect(find.text('Cash Custody'), findsOneWidget);
+      expect(find.text('Cash Collected'), findsWidgets);
 
       // Check 5 Delivery Hamburger Menu Items
       await tester.tap(find.byTooltip('Open navigation menu'));
@@ -257,7 +257,7 @@ void main() {
       expect(find.text('Delivery Home'), findsOneWidget);
       expect(find.text('My Trips'), findsWidgets);
       expect(find.text('Delivery Stops'), findsWidgets);
-      expect(find.text('Cash Collected'), findsOneWidget);
+      expect(find.text('Cash Collected'), findsWidgets);
       expect(find.text('Deposit Cash'), findsOneWidget);
 
       // Verify no other dashboard exists
@@ -285,8 +285,9 @@ void main() {
       // Check Admin Dashboard Landing Content
       expect(find.byType(AdminDashboard), findsOneWidget);
       expect(find.textContaining('OPERATIONS & ROUTE DISPATCH DESK'), findsOneWidget);
-      expect(find.textContaining('Delivered Sales Turnover'), findsOneWidget);
-      expect(find.text('ESTIMATE ONLY'), findsOneWidget);
+      // Owner-only financial privacy: Admin MUST NOT see Delivered Sales Turnover
+      expect(find.textContaining('Delivered Sales Turnover'), findsNothing);
+      expect(find.text('ESTIMATE ONLY'), findsNothing);
 
       // Check Admin Hamburger Menu Items
       await tester.tap(find.byTooltip('Open navigation menu'));

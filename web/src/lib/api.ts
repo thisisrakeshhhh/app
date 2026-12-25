@@ -368,6 +368,36 @@ export async function serverApproveOrder(orderId: string) {
 }
 
 /**
+ * Live Server Mutation: Reject Order
+ */
+export async function serverRejectOrder(orderId: string, reason: string = 'Rejected by distributor admin') {
+  return await apiFetch<any>(`/orders/${orderId}/reject`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  });
+}
+
+/**
+ * Live Server Mutation: Submit Driver Cash Handover
+ */
+export async function serverCreateCashHandover(amountPaise: number, notes: string = 'Submitted via Web Admin Console') {
+  return await apiFetch<any>('/cash-handovers', {
+    method: 'POST',
+    body: JSON.stringify({ amountPaise, notes }),
+  });
+}
+
+/**
+ * Live Server Mutation: Acknowledge / Accept Driver Cash Handover
+ */
+export async function serverAcknowledgeHandover(handoverId: string, notes: string = 'Settled via Web Admin Console') {
+  return await apiFetch<any>(`/cash-handovers/${handoverId}/acknowledge`, {
+    method: 'POST',
+    body: JSON.stringify({ action: 'ACCEPT', notes }),
+  });
+}
+
+/**
  * Live Server Mutation: Pick Item & Pack Order
  */
 export async function serverPickAndPackOrder(orderId: string, productId: string, deliveryEmployeeId: string = 'user_delivery') {
@@ -399,12 +429,15 @@ export async function serverDispatchAndDeliver(
     body: JSON.stringify({ deliveryEmployeeId: 'user_delivery' }),
   }).catch(() => null);
 
-  // 2. Request OTP
+  // 2. Request OTP (fail honestly if server does not return an OTP; never fall back to a hardcoded code)
   const otpRes = await apiFetch<any>(`/orders/${orderId}/request-otp`, {
     method: 'POST',
-  }).catch(() => ({ debugOtp: '123456' }));
+  });
 
-  const otpCode = otpRes.debugOtp || '123456';
+  const otpCode = otpRes?.debugOtp;
+  if (!otpCode) {
+    throw new Error('OTP verification code required from retailer before completing delivery.');
+  }
 
   // 3. Confirm Delivery
   return await apiFetch(`/orders/${orderId}/deliver`, {

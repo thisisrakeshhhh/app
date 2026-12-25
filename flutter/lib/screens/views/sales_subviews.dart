@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:share_plus/share_plus.dart';
 import '../../domain/outbox/outbox_models.dart';
 import '../../l10n/app_strings.dart';
 import '../../models/models.dart';
 import '../../services/api_service.dart';
+import '../../services/auth_service.dart';
 import '../../theme/airbnb_theme.dart';
 import 'add_shop_sheet.dart';
 import 'shop_profile_screen.dart';
@@ -2350,14 +2353,206 @@ class _SalesProductsViewState extends State<SalesProductsView> {
   }
 }
 
-/// 4. Sales Visits View: Beat Visits & Stopwatch Tracker.
-class SalesVisitsView extends StatelessWidget {
+/// Helper returning current weekday code ('MON'..'SUN') in Asia/Kolkata (IST, UTC+05:30).
+String currentIstWeekdayCode([DateTime? now]) {
+  final utc = (now ?? DateTime.now()).toUtc();
+  final ist = utc.add(const Duration(hours: 5, minutes: 30));
+  const codes = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+  return codes[(ist.weekday - 1).clamp(0, 6)];
+}
+
+/// 4. Sales Visits View: Beat Visits, Stopwatch Tracker & Day-Wise Scheduled Stops.
+class SalesVisitsView extends StatefulWidget {
   final ApiService api;
-  const SalesVisitsView({super.key, required this.api});
+  final AuthService? authService;
+  const SalesVisitsView({super.key, required this.api, this.authService});
+
+  @override
+  State<SalesVisitsView> createState() => _SalesVisitsViewState();
+}
+
+class _SalesVisitsViewState extends State<SalesVisitsView> {
+  static const List<String> _weekDays = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+  late String _selectedDay;
+  bool _loadingSchedules = false;
+  bool _hasServerSchedules = false;
+  String? _scheduleNote;
+  /// retailerId -> set of scheduled weekdays across active published assigned routes
+  final Map<String, Set<String>> _retailerDays = {};
+  /// Saved stop sequence across assigned published routes
+  final Map<String, int> _retailerOrder = {};
+  final Set<String> _assignedRouteRetailerIds = {};
+  List<RetailerShop> _serverRetailers = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedDay = 'ALL';
+    _loadAssignedSchedules();
+  }
+
+  Future<void> _loadAssignedSchedules() async {
+    String? token;
+    try {
+      token = await widget.authService?.getValidAccessToken();
+    } catch (_) {}
+    if (token == null || token.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _hasServerSchedules = false;
+          _scheduleNote = 'Offline/demo mode: sign in with a server account to filter by weekly schedule.';
+        });
+      }
+      return;
+    }
+
+    if (mounted) setState(() => _loadingSchedules = true);
+    try {
+      final headers = {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'};
+      final base = widget.api.cloudflareUrl;
+      // Load real organization retailers from backend so server-assigned route IDs match real shop records
+      final retRes = await http.get(Uri.parse('$base/retailers'), headers: headers);
+      final loadedServerShops = <RetailerShop>[];
+      if (retRes.statusCode == 200) {
+        final retRaw = jsonDecode(retRes.body);
+        final retList = (retRaw is Map ? retRaw['retailers'] : retRaw) as List? ?? const [];
+        for (final r in retList.whereType<Map<String, dynamic>>()) {
+          loadedServerShops.add(
+            RetailerShop(
+              id: (r['id'] ?? '').toString(),
+              name: (r['name'] ?? '').toString(),
+              ownerName: (r['ownerName'] ?? r['owner_name'] ?? '').toString(),
+              phone: (r['contactNumber'] ?? r['contact_number'] ?? r['phone'] ?? '').toString(),
+              area: (r['area'] ?? r['beatId'] ?? r['beat_id'] ?? '').toString(),
+              address: (r['address'] ?? '').toString(),
+              latitude: (r['latitude'] as num?)?.toDouble(),
+              longitude: (r['longitude'] as num?)?.toDouble(),
+              routeId: (r['beatId'] ?? r['beat_id'])?.toString(),
+              creditLimitPaise: ((r['creditLimitPaise'] ?? r['credit_limit_paise']) as num?)?.toInt() ?? 0,
+              outstandingPaise: ((r['outstandingAmountPaise'] ?? r['outstanding_amount_paise']) as num?)?.toInt() ?? 0,
+            ),
+          );
+        }
+      }
+
+      final rRes = await http.get(Uri.parse('$base/planned-routes'), headers: headers);
+      if (rRes.statusCode != 200) {
+        throw Exception('Could not load assigned routes (HTTP ${rRes.statusCode})');
+      }
+      final raw = jsonDecode(rRes.body);
+      final list = (raw is Map ? raw['routes'] : raw) as List? ?? const [];
+      final activeRoutes = list.whereType<Map<String, dynamic>>().where((r) {
+        final st = (r['status'] ?? '').toString().toUpperCase();
+        return st != 'CANCELLED' && st != 'ARCHIVED' && st != 'DRAFT';
+      }).toList();
+
+      final newDays = <String, Set<String>>{};
+      final newOrder = <String, int>{};
+      final newAssignedIds = <String>{};
+      int seq = 0;
+
+      for (final route in activeRoutes) {
+        final rid = (route['id'] ?? '').toString();
+        if (rid.isEmpty) continue;
+        final dRes = await http.get(Uri.parse('$base/planned-routes/$rid'), headers: headers);
+        if (dRes.statusCode == 200) {
+          final dRaw = jsonDecode(dRes.body);
+          final stops = ((dRaw is Map ? dRaw['stops'] : null) as List?) ?? const [];
+          for (final stop in stops.whereType<Map<String, dynamic>>()) {
+            final retId = (stop['retailer_id'] ?? stop['retailerId'] ?? '').toString();
+            if (retId.isEmpty) continue;
+            newAssignedIds.add(retId);
+            newOrder.putIfAbsent(retId, () => seq++);
+            // Ensure real stop shop details are available even when GET /retailers returns empty for SALES role
+            if (!loadedServerShops.any((s) => s.id == retId)) {
+              loadedServerShops.add(
+                RetailerShop(
+                  id: retId,
+                  name: (stop['retailer_name'] ?? stop['name'] ?? retId).toString(),
+                  ownerName: '',
+                  phone: (stop['contact_number'] ?? stop['phone'] ?? '').toString(),
+                  area: (route['name'] ?? 'Assigned Route').toString(),
+                  address: (stop['address'] ?? '').toString(),
+                  latitude: (stop['latitude'] as num?)?.toDouble(),
+                  longitude: (stop['longitude'] as num?)?.toDouble(),
+                  routeId: rid,
+                  creditLimitPaise: 0,
+                  outstandingPaise: 0,
+                ),
+              );
+            }
+          }
+        }
+        final sRes = await http.get(Uri.parse('$base/planned-routes/$rid/schedules'), headers: headers);
+        if (sRes.statusCode == 200) {
+          final sRaw = jsonDecode(sRes.body);
+          final byRet = sRaw is Map ? sRaw['schedulesByRetailer'] : null;
+          if (byRet is Map) {
+            byRet.forEach((k, v) {
+              final List? rawDays = v is List ? v : (v is Map && v['days'] is List ? v['days'] as List : null);
+              if (rawDays != null) {
+                final days = rawDays
+                    .map((e) => e is Map ? (e['dayOfWeek'] ?? e['day_of_week'] ?? '').toString() : e.toString())
+                    .map((d) => d.toUpperCase())
+                    .where((d) => _weekDays.contains(d))
+                    .toSet();
+                if (days.isNotEmpty) {
+                  newDays.putIfAbsent(k.toString(), () => <String>{}).addAll(days);
+                  newAssignedIds.add(k.toString());
+                }
+              }
+            });
+          }
+        }
+      }
+
+      if (!mounted) return;
+      final todayIst = currentIstWeekdayCode();
+      setState(() {
+        _serverRetailers = loadedServerShops;
+        _retailerDays
+          ..clear()
+          ..addAll(newDays);
+        _retailerOrder
+          ..clear()
+          ..addAll(newOrder);
+        _assignedRouteRetailerIds
+          ..clear()
+          ..addAll(newAssignedIds);
+        _hasServerSchedules = true;
+        _selectedDay = todayIst;
+        _scheduleNote = activeRoutes.isEmpty
+            ? 'No active routes assigned to you yet.'
+            : 'Showing scheduled visits in Asia/Kolkata (IST) order.';
+        _loadingSchedules = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _hasServerSchedules = false;
+        _scheduleNote = e.toString().replaceFirst('Exception: ', '');
+        _loadingSchedules = false;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final retailers = api.retailers;
+    final todayIst = currentIstWeekdayCode();
+    final sourceRetailers = (_hasServerSchedules && _serverRetailers.isNotEmpty)
+        ? _serverRetailers
+        : widget.api.retailers;
+    List<RetailerShop> retailers;
+    if (_hasServerSchedules) {
+      retailers = sourceRetailers.where((s) {
+        if (!_assignedRouteRetailerIds.contains(s.id)) return false;
+        if (_selectedDay == 'ALL') return true;
+        return _retailerDays[s.id]?.contains(_selectedDay) ?? false;
+      }).toList()
+        ..sort((a, b) => (_retailerOrder[a.id] ?? 9999).compareTo(_retailerOrder[b.id] ?? 9999));
+    } else {
+      retailers = sourceRetailers;
+    }
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
@@ -2379,7 +2574,7 @@ class SalesVisitsView extends StatelessWidget {
                       const Text('Total Beat Time Logged', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Color(0xFFB2BEC3), fontSize: 11)),
                       const SizedBox(height: 4),
                       Text(
-                        api.totalBeatTimeSpentFormatted,
+                        widget.api.totalBeatTimeSpentFormatted,
                         style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900),
                       ),
                     ],
@@ -2397,48 +2592,118 @@ class SalesVisitsView extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 18),
-          const Text('Retailer Visit History', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 14),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ChoiceChip(
+                    label: const Text('All', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                    selected: _selectedDay == 'ALL',
+                    selectedColor: AirbnbTheme.coral.withValues(alpha: 0.16),
+                    onSelected: (_) => setState(() => _selectedDay = 'ALL'),
+                  ),
+                ),
+                ..._weekDays.map((day) {
+                  final isToday = day == todayIst;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      label: Text(
+                        isToday ? '$day (Today)' : day,
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                      ),
+                      selected: _selectedDay == day,
+                      selectedColor: AirbnbTheme.coral.withValues(alpha: 0.16),
+                      onSelected: (_) => setState(() => _selectedDay = day),
+                    ),
+                  );
+                }),
+              ],
+            ),
+          ),
+          if (_loadingSchedules) ...[
+            const SizedBox(height: 6),
+            const LinearProgressIndicator(minHeight: 2, color: AirbnbTheme.coral),
+          ],
+          if (_scheduleNote != null) ...[
+            const SizedBox(height: 6),
+            Text(_scheduleNote!, style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey)),
+          ],
+          const SizedBox(height: 14),
+          Text(
+            _selectedDay == 'ALL'
+                ? 'Retailer Visit History (${retailers.length})'
+                : 'Scheduled Visits — $_selectedDay (${retailers.length})',
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+          ),
           const SizedBox(height: 10),
-          ...retailers.map((shop) {
-            final isCheckedIn = shop.isCheckedIn;
-            return Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(12),
+          if (retailers.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: isCheckedIn ? AirbnbTheme.coral : AirbnbTheme.border),
+                border: Border.all(color: AirbnbTheme.border),
               ),
-              child: Row(
-                children: [
-                  Icon(
-                    isCheckedIn ? Icons.timer : (shop.visitedToday ? Icons.check_circle : Icons.schedule),
-                    color: isCheckedIn ? AirbnbTheme.coral : (shop.visitedToday ? AirbnbTheme.success : AirbnbTheme.grey),
-                    size: 22,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(shop.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                        Text('${shop.area} • ${shop.visitCountToday} visit(s) today', style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey)),
-                      ],
-                    ),
-                  ),
-                  Text(
-                    isCheckedIn ? shop.activeVisitFormatted : shop.totalTimeSpentFormatted,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13,
-                      color: isCheckedIn ? AirbnbTheme.coral : AirbnbTheme.dark,
-                    ),
-                  ),
-                ],
+              child: Text(
+                _selectedDay == 'ALL'
+                    ? 'No visits assigned yet.'
+                    : 'No visits scheduled for $_selectedDay.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: AirbnbTheme.grey, fontWeight: FontWeight.w600),
               ),
-            );
-          }),
+            )
+          else
+            ...retailers.map((shop) {
+              final isCheckedIn = shop.isCheckedIn;
+              final days = _retailerDays[shop.id];
+              final daysLabel = (days != null && days.isNotEmpty)
+                  ? ' • ${_weekDays.where(days.contains).join(', ')}'
+                  : '';
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: isCheckedIn ? AirbnbTheme.coral : AirbnbTheme.border),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      isCheckedIn ? Icons.timer : (shop.visitedToday ? Icons.check_circle : Icons.schedule),
+                      color: isCheckedIn ? AirbnbTheme.coral : (shop.visitedToday ? AirbnbTheme.success : AirbnbTheme.grey),
+                      size: 22,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(shop.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                          Text(
+                            '${shop.area} • ${shop.visitCountToday} visit(s) today$daysLabel',
+                            style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      isCheckedIn ? shop.activeVisitFormatted : shop.totalTimeSpentFormatted,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                        color: isCheckedIn ? AirbnbTheme.coral : AirbnbTheme.dark,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
         ],
       ),
     );

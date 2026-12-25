@@ -147,7 +147,7 @@ export default function WarehouseView({
   };
 
   // Handler: Commit Inward Receipt
-  const handleExecuteInward = () => {
+  const handleExecuteInward = async () => {
     const boxes = parseInt(inwardBoxes) || 0;
     if (boxes <= 0) {
       alert('Please enter valid box count (> 0)');
@@ -168,23 +168,28 @@ export default function WarehouseView({
       timestamp: new Date().toISOString().replace('T', ' ').slice(0, 16),
     };
 
-    // Update Central Godown stock (+ boxes)
-    setProducts((prev) =>
-      prev.map((p) => {
-        if (p.id === targetProduct.id) {
-          return {
-            ...p,
-            godownStockBoxes: p.godownStockBoxes + boxes,
-            batchNumber: inwardBatch || p.batchNumber,
-            expiryDate: inwardExpiry || p.expiryDate,
-          };
-        }
-        return p;
-      })
-    );
-
     if (onServerInward) {
-      onServerInward(targetProduct.id, boxes, `GRN Inward Challan ${inwardChallan} from ${inwardSupplier}`).catch(console.error);
+      try {
+        await onServerInward(targetProduct.id, boxes, `GRN Inward Challan ${inwardChallan} from ${inwardSupplier}`);
+      } catch (err: any) {
+        alert(`GRN inward failed on server: ${err?.message || 'Server error'}`);
+        return;
+      }
+    } else {
+      // Local-only fallback when no server handler is passed
+      setProducts((prev) =>
+        prev.map((p) => {
+          if (p.id === targetProduct.id) {
+            return {
+              ...p,
+              godownStockBoxes: p.godownStockBoxes + boxes,
+              batchNumber: inwardBatch || p.batchNumber,
+              expiryDate: inwardExpiry || p.expiryDate,
+            };
+          }
+          return p;
+        })
+      );
     }
 
     setInwardReceipts((prev) => [newReceipt, ...prev]);
@@ -251,22 +256,30 @@ export default function WarehouseView({
   };
 
   // Handler: Pack & Assign Order
-  const handlePackOrder = (orderId: string, truckPlate: string) => {
+  const handlePackOrder = async (orderId: string, truckPlate: string) => {
+    const target = orders.find((o) => o.id === orderId);
+    if (!target) return;
+
+    if (onServerPack) {
+      try {
+        const prodId = target.items[0]?.productId || 'P1';
+        await onServerPack(orderId, prodId);
+      } catch (err: any) {
+        alert(`Failed to pack order ${orderId}: ${err?.message || 'Server error'}`);
+        return;
+      }
+    }
+
     setOrders((prev) =>
-      prev.map((o) => {
-        if (o.id === orderId) {
-          if (onServerPack) {
-            const prodId = o.items[0]?.productId || 'P1';
-            onServerPack(orderId, prodId).catch(console.error);
-          }
-          return {
-            ...o,
-            status: 'PACKED',
-            assignedTruckPlate: truckPlate,
-          };
-        }
-        return o;
-      })
+      prev.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              status: 'PACKED',
+              assignedTruckPlate: truckPlate,
+            }
+          : o
+      )
     );
     alert(`Order ${orderId} packed and assigned to ${truckPlate}!`);
   };

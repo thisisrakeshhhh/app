@@ -7,7 +7,8 @@ enum CanonicalRole {
   sales,
   warehouse,
   delivery,
-  admin;
+  admin,
+  routeManager;
 
   String get key => switch (this) {
         CanonicalRole.owner => 'OWNER',
@@ -15,22 +16,25 @@ enum CanonicalRole {
         CanonicalRole.warehouse => 'WAREHOUSE',
         CanonicalRole.delivery => 'DELIVERY',
         CanonicalRole.admin => 'ADMIN',
+        CanonicalRole.routeManager => 'ROUTE_MANAGER',
       };
 
   String get displayName => switch (this) {
         CanonicalRole.owner => 'Distributor Owner',
-        CanonicalRole.sales => 'Sales Representative',
-        CanonicalRole.warehouse => 'Inventory & Warehouse',
-        CanonicalRole.delivery => 'Delivery Executive',
+        CanonicalRole.sales => 'Sales',
+        CanonicalRole.warehouse => 'Inventory',
+        CanonicalRole.delivery => 'Delivery',
         CanonicalRole.admin => 'Distributor Admin',
+        CanonicalRole.routeManager => 'Route Manager',
       };
 
   String get badgeLabel => switch (this) {
-        CanonicalRole.owner => 'OWNER',
+        CanonicalRole.owner => 'DISTRIBUTOR OWNER',
         CanonicalRole.sales => 'SALES',
-        CanonicalRole.warehouse => 'WAREHOUSE',
+        CanonicalRole.warehouse => 'INVENTORY',
         CanonicalRole.delivery => 'DELIVERY',
-        CanonicalRole.admin => 'ADMIN',
+        CanonicalRole.admin => 'DISTRIBUTOR ADMIN',
+        CanonicalRole.routeManager => 'ROUTE MANAGER',
       };
 
   /// Normalizes server-provided role strings and legacy aliases into canonical roles.
@@ -40,8 +44,13 @@ enum CanonicalRole {
     final normalized = roleStr.trim().toUpperCase();
     return switch (normalized) {
       'OWNER' || 'DISTRIBUTOR_OWNER' => CanonicalRole.owner,
-      'SALES' || 'SALESPERSON' || 'SALES_REP' => CanonicalRole.sales,
-      'WAREHOUSE' || 'WAREHOUSE_MANAGER' || 'INVENTORY' || 'INVENTORY_MGR' =>
+      'SALES' || 'SALESPERSON' || 'SALES_REP' || 'SALES_EXECUTIVE' =>
+        CanonicalRole.sales,
+      'WAREHOUSE' ||
+      'WAREHOUSE_MANAGER' ||
+      'INVENTORY' ||
+      'INVENTORY_MGR' ||
+      'INVENTORY_MANAGER' =>
         CanonicalRole.warehouse,
       'DELIVERY' ||
       'DELIVERY_EXECUTIVE' ||
@@ -49,8 +58,9 @@ enum CanonicalRole {
       'DRIVER' ||
       'DELIVERY_DRIVER' =>
         CanonicalRole.delivery,
-      'ADMIN' || 'DISTRIBUTOR_ADMIN' || 'OPERATIONS_ADMIN' =>
+      'ADMIN' || 'DISTRIBUTOR_ADMIN' || 'OPERATIONS_ADMIN' || 'SALES_MANAGER' =>
         CanonicalRole.admin,
+      'ROUTE_MANAGER' || 'ROUTE' => CanonicalRole.routeManager,
       _ => null, // Unknown or unsupported roles must fail closed
     };
   }
@@ -87,6 +97,14 @@ enum RolePermission {
   reviewOrderApprovals,
   viewReports,
   manageRoutes,
+  routeView,
+  routeCreate,
+  routeEdit,
+  routePublish,
+  routeAssign,
+  routeCancel,
+  routeExecute,
+  routeMonitor,
   reorderRouteStops,
   reassignRouteSalesperson,
   assignDeliveryVehicle,
@@ -113,7 +131,9 @@ bool roleHasPermission(CanonicalRole role, RolePermission permission) {
           permission == RolePermission.createSalesOrders ||
           permission == RolePermission.viewOrderHistory ||
           permission == RolePermission.viewAssignedBeat ||
-          permission == RolePermission.recordVisitCheckIn;
+          permission == RolePermission.recordVisitCheckIn ||
+          permission == RolePermission.routeView ||
+          permission == RolePermission.routeExecute;
 
     case CanonicalRole.warehouse:
       return permission == RolePermission.viewGodownStock ||
@@ -127,7 +147,9 @@ bool roleHasPermission(CanonicalRole role, RolePermission permission) {
           permission == RolePermission.viewDeliveryStops ||
           permission == RolePermission.verifyDeliveryOtp ||
           permission == RolePermission.recordCashCollection ||
-          permission == RolePermission.recordCashHandover;
+          permission == RolePermission.recordCashHandover ||
+          permission == RolePermission.routeView ||
+          permission == RolePermission.routeExecute;
 
     case CanonicalRole.admin:
       // Admin has delegated operational oversight, routes & field dispatch, but NEVER financial sovereign control
@@ -140,9 +162,30 @@ bool roleHasPermission(CanonicalRole role, RolePermission permission) {
           permission == RolePermission.viewReports ||
           permission == RolePermission.viewOrderHistory ||
           permission == RolePermission.manageRoutes ||
+          permission == RolePermission.routeView ||
+          permission == RolePermission.routeCreate ||
+          permission == RolePermission.routeEdit ||
+          permission == RolePermission.routePublish ||
+          permission == RolePermission.routeAssign ||
+          permission == RolePermission.routeCancel ||
+          permission == RolePermission.routeMonitor ||
           permission == RolePermission.reorderRouteStops ||
           permission == RolePermission.reassignRouteSalesperson ||
           permission == RolePermission.assignDeliveryVehicle;
+
+    case CanonicalRole.routeManager:
+      // Dedicated Route Manager role: ONLY route CRUD, stop ordering, publishing & assignment
+      return permission == RolePermission.manageRoutes ||
+          permission == RolePermission.routeView ||
+          permission == RolePermission.routeCreate ||
+          permission == RolePermission.routeEdit ||
+          permission == RolePermission.routePublish ||
+          permission == RolePermission.routeAssign ||
+          permission == RolePermission.routeCancel ||
+          permission == RolePermission.routeMonitor ||
+          permission == RolePermission.reorderRouteStops ||
+          permission == RolePermission.reassignRouteSalesperson ||
+          permission == RolePermission.viewAssignedRetailers;
   }
 }
 

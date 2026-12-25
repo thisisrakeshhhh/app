@@ -630,7 +630,7 @@ export default function SalesView({
     });
   };
 
-  const handleSubmitOrder = (e: React.FormEvent) => {
+  const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (cartItemCount === 0) {
       alert('Please add at least 1 item to the order');
@@ -686,15 +686,20 @@ export default function SalesView({
       createdAt: new Date().toISOString().replace('T', ' ').slice(0, 16),
     };
 
+    if (onServerCreateOrder) {
+      try {
+        await onServerCreateOrder(ret.id, cartTotalAmount, lineItems);
+      } catch (err: any) {
+        alert(`Failed to submit order: ${err?.message || 'Server error'}`);
+        return;
+      }
+    }
+
     setOrders((prev) => [newOrder, ...prev]);
 
     // If an active visit is open for this retailer, increment booked count
     if (activeVisit && activeVisit.retailer.id === ret.id) {
       setActiveVisit((prev) => prev ? { ...prev, ordersBookedCount: prev.ordersBookedCount + 1 } : null);
-    }
-
-    if (onServerCreateOrder) {
-      onServerCreateOrder(ret.id, cartTotalAmount, lineItems).catch(console.error);
     }
 
     setOrderItemsMap({});
@@ -712,7 +717,7 @@ export default function SalesView({
   const [newRetailerBeat, setNewRetailerBeat] = useState('Beat-01 Mandore Circle');
   const [newRetailerCreditLimit, setNewRetailerCreditLimit] = useState('15000');
 
-  const handleCreateRetailer = (e: React.FormEvent) => {
+  const handleCreateRetailer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newRetailerName.trim() || !newRetailerPhone.trim()) {
       alert('Please enter Shop Name and Contact Number');
@@ -733,15 +738,21 @@ export default function SalesView({
       longitude: 73.0200 + (Math.random() - 0.5) * 0.01,
     };
 
-    setRetailers((prev) => [created, ...prev]);
     if (onServerCreateRetailer) {
-      onServerCreateRetailer({
-        name: created.name,
-        contactNumber: created.phone,
-        address: created.address,
-        beatId: created.beat,
-        creditLimitRupees: created.creditLimitRupees,
-      }).catch(console.error);
+      try {
+        await onServerCreateRetailer({
+          name: created.name,
+          contactNumber: created.phone,
+          address: created.address,
+          beatId: created.beat,
+          creditLimitRupees: created.creditLimitRupees,
+        });
+      } catch (err: any) {
+        alert(`Failed to create shop: ${err?.message || 'Server error'}`);
+        return;
+      }
+    } else {
+      setRetailers((prev) => [created, ...prev]);
     }
     setShowAddRetailerModal(false);
     setSelectedRetailerId(created.id);

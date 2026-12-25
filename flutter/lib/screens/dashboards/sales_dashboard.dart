@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../features/sales/routing/beat_road_geometry_service.dart';
+import '../../features/sales/routing/device_location_helper.dart';
 import '../../features/sales/routing/external_navigation_service.dart';
 import '../../features/sales/routing/route_deviation_detector.dart';
 import '../../features/sales/routing/route_engine_service.dart';
@@ -133,28 +134,12 @@ class _SalesDashboardState extends State<SalesDashboard> {
 
   Future<void> _initRealPhoneLocation() async {
     try {
-      await Geolocator.isLocationServiceEnabled();
-      LocationPermission permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
+      final loc = await DeviceLocationHelper.fetchCurrentPosition(allowPrompt: true);
+      if (!loc.isOk && loc.status != DeviceLocationStatus.unavailable) {
         return;
       }
 
-      Position? position;
-      try {
-        position = await Geolocator.getLastKnownPosition();
-        if (position == null) {
-          position = await Geolocator.getCurrentPosition(
-            locationSettings: const LocationSettings(
-              accuracy: LocationAccuracy.high,
-              timeLimit: Duration(seconds: 4),
-            ),
-          );
-        }
-      } catch (_) {}
-
+      final position = loc.position;
       if (position != null && mounted) {
         final reliableHeading = RouteDeviationDetector.extractReliableHeading(position);
         if (reliableHeading != _repHeading) {
@@ -168,6 +153,9 @@ class _SalesDashboardState extends State<SalesDashboard> {
         _fitRouteBounds(located);
       }
 
+      // Cancel any existing subscription before attaching a new one to prevent duplicate listeners.
+      await _positionSubscription?.cancel();
+      if (!mounted) return;
       _positionSubscription = Geolocator.getPositionStream(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
@@ -351,7 +339,7 @@ class _SalesDashboardState extends State<SalesDashboard> {
               label: 'BOOK ORDER',
               textColor: Colors.white,
               onPressed: () {
-                widget.onNavigateTab?.call(1);
+                widget.onNavigateTab(1);
               },
             ),
           ),
@@ -468,6 +456,7 @@ class _SalesDashboardState extends State<SalesDashboard> {
           shopId: result.selectedExistingShop!.id,
           routeId: routeId,
         );
+        if (!mounted) return;
         setState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -2447,7 +2436,7 @@ class _SalesDashboardState extends State<SalesDashboard> {
                       const SizedBox(width: 4),
                       Flexible(
                         child: Text(
-                          '${assignedShops.length} shops assigned beat',
+                          '${assignedShops.length} shops',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(

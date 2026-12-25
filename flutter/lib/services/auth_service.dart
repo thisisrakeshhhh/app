@@ -71,21 +71,16 @@ class AuthService extends ChangeNotifier {
     }
 
     try {
-      // 1. Refresh tokens to verify active validity and obtain fresh access token
-      final refreshResult = await repository.refreshToken(refreshToken: storedRefreshToken);
+      // 1. Acquire a valid access token through the shared refresh coordinator mutex
+      // so concurrent startup calls never send duplicate POST /auth/refresh requests.
+      final freshAccessToken = await getValidAccessToken();
 
       // Generation fence check
       if (capturedGen != _sessionGeneration) return;
 
-      await secureStorage.saveRefreshToken(refreshResult.refreshToken);
-      _coordinator.setAccessToken(
-        refreshResult.accessToken,
-        expiresAt: refreshResult.expiresAt,
-      );
-
       // 2. Fetch current user context via GET /me
       final userContext = await repository.getCurrentUser(
-        accessToken: refreshResult.accessToken,
+        accessToken: freshAccessToken,
       );
 
       // Generation fence check
@@ -125,7 +120,7 @@ class AuthService extends ChangeNotifier {
         activeOrganizationId: activeOrgId,
         activeRole: activeRole,
         organizations: orgs,
-        tokenExpiresAt: refreshResult.expiresAt,
+        tokenExpiresAt: _coordinator.tokenExpiresAt,
       );
 
       await secureStorage.saveUserSession(userSession);
@@ -281,6 +276,9 @@ class AuthService extends ChangeNotifier {
 
   /// Switch active role for live demo & cross-role testing.
   void switchRoleForDemo(String newRole) {
+    // Bump session generation so any in-flight refresh/init errors from a prior session
+    // cannot revoke or overwrite this demo session.
+    _sessionGeneration++;
     final s = _state.session;
     if (s != null) {
       final updated = s.copyWith(activeRole: newRole);
@@ -290,9 +288,11 @@ class AuthService extends ChangeNotifier {
       final demoSession = UserSession(
         userId: 'usr_demo_${newRole.toLowerCase()}',
         name: switch (newRole) {
-          'WAREHOUSE' => 'Mukesh Godown (Warehouse)',
-          'SALES' => 'Rakesh Kumar (Sales)',
-          'DELIVERY' => 'Suresh Yadav (Delivery)',
+          'WAREHOUSE' || 'INVENTORY' => 'Inventory Manager',
+          'SALES' => 'Sales Rep',
+          'DELIVERY' => 'Delivery Driver',
+          'ADMIN' || 'DISTRIBUTOR_ADMIN' => 'Distributor Admin',
+          'ROUTE_MANAGER' => 'Route Manager',
           _ => 'System Owner (Control Room)',
         },
         activeOrganizationId: 'comp_jodhpur',

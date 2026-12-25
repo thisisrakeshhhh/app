@@ -21,12 +21,54 @@ export function validPassword(value: unknown): value is string {
   return typeof value === 'string' && value.length >= 12 && new TextEncoder().encode(value).length <= 72;
 }
 
-/** Maps legacy backend role strings to canonical FMCG domain roles */
+/** Six official canonical distributor staff roles for Routidrow */
+export const CANONICAL_DISTRIBUTOR_ROLES = [
+  'DISTRIBUTOR_OWNER',
+  'DISTRIBUTOR_ADMIN',
+  'SALES',
+  'INVENTORY',
+  'DELIVERY',
+  'ROUTE_MANAGER',
+] as const;
+
+export type CanonicalDistributorRole = typeof CANONICAL_DISTRIBUTOR_ROLES[number];
+
+/** Maps any legacy or canonical role string to the official five-role distributor vocabulary (or RETAILER/ACCOUNTANT). */
+export function canonicalDistributorRole(role: string): CanonicalDistributorRole | 'RETAILER' | 'ACCOUNTANT' | string {
+  const upper = (role || '').trim().toUpperCase();
+  if (upper === 'OWNER' || upper === 'DISTRIBUTOR_OWNER') return 'DISTRIBUTOR_OWNER';
+  if (upper === 'ADMIN' || upper === 'DISTRIBUTOR_ADMIN' || upper === 'SALES_MANAGER') return 'DISTRIBUTOR_ADMIN';
+  if (upper === 'SALES' || upper === 'SALESPERSON' || upper === 'SALES_REP' || upper === 'SALES_EXECUTIVE') return 'SALES';
+  if (upper === 'INVENTORY' || upper === 'INVENTORY_MANAGER' || upper === 'WAREHOUSE' || upper === 'WAREHOUSE_MANAGER') return 'INVENTORY';
+  if (upper === 'DELIVERY' || upper === 'DELIVERY_EXECUTIVE' || upper === 'DRIVER') return 'DELIVERY';
+  if (upper === 'ROUTE_MANAGER' || upper === 'ROUTE') return 'ROUTE_MANAGER';
+  if (upper === 'RETAILER') return 'RETAILER';
+  if (upper === 'ACCOUNTANT') return 'ACCOUNTANT';
+  return upper;
+}
+
+/** Human-readable display label for UI surfaces. */
+export function roleDisplayName(role: string): string {
+  const canon = canonicalDistributorRole(role);
+  if (canon === 'DISTRIBUTOR_OWNER') return 'Distributor Owner';
+  if (canon === 'DISTRIBUTOR_ADMIN') return 'Distributor Admin';
+  if (canon === 'SALES') return 'Sales';
+  if (canon === 'INVENTORY') return 'Inventory';
+  if (canon === 'DELIVERY') return 'Delivery';
+  if (canon === 'ROUTE_MANAGER') return 'Route Manager';
+  if (canon === 'RETAILER') return 'Retailer';
+  if (canon === 'ACCOUNTANT') return 'Accountant';
+  return role || 'Unknown';
+}
+
+/** Maps canonical and legacy role strings to internal RBAC bucket keys for backwards compatibility. */
 export function normalizeRole(role: string): string {
   const upper = (role || '').trim().toUpperCase();
-  if (upper === 'SALESPERSON') return 'SALES';
-  if (upper === 'WAREHOUSE_MANAGER') return 'WAREHOUSE';
-  if (upper === 'DELIVERY_EXECUTIVE') return 'DELIVERY';
+  if (upper === 'DISTRIBUTOR_OWNER') return 'OWNER';
+  if (upper === 'DISTRIBUTOR_ADMIN') return 'ADMIN';
+  if (upper === 'SALESPERSON' || upper === 'SALES_REP' || upper === 'SALES_EXECUTIVE') return 'SALES';
+  if (upper === 'WAREHOUSE_MANAGER' || upper === 'INVENTORY' || upper === 'INVENTORY_MANAGER') return 'WAREHOUSE';
+  if (upper === 'DELIVERY_EXECUTIVE' || upper === 'DRIVER') return 'DELIVERY';
   return upper;
 }
 
@@ -42,14 +84,17 @@ export function canPerform(role: string, action: string): boolean {
       'retailer:read', 'retailer:create', 'retailer:credit_override',
       'finance:settle', 'analytics:read',
       'van_sales:manage', 'van_sales:create', 'van_sales:confirm',
-      'route:plan', 'route:publish', 'route:read', 'route:reassign', 'route:reorder'
+      'route:view', 'route:read', 'route:plan', 'route:create', 'route:edit',
+      'route:publish', 'route:assign', 'route:reassign', 'route:cancel',
+      'route:monitor', 'route:reorder'
     ],
     SALES_MANAGER: [
       'catalog:read',
       'order:read', 'order:approve', 'order:reject',
       'retailer:read',
       'analytics:read',
-      'route:plan', 'route:publish', 'route:read',
+      'route:view', 'route:read', 'route:plan', 'route:create', 'route:edit',
+      'route:publish', 'route:assign', 'route:reassign', 'route:monitor', 'route:reorder',
       'team:read'
     ],
     ACCOUNTANT: [
@@ -73,13 +118,21 @@ export function canPerform(role: string, action: string): boolean {
       'retailer:read', 'retailer:create',
       'finance:collect',
       'van_sales:create', 'van_sales:confirm',
-      'route:read', 'route:execute'
+      'route:view', 'route:read', 'route:execute'
     ],
     DELIVERY: [
       'order:read', 'order:deliver',
       'inventory:van_stock',
       'finance:collect', 'finance:handover',
-      'van_sales:create', 'van_sales:confirm'
+      'van_sales:create', 'van_sales:confirm',
+      'route:view', 'route:execute'
+    ],
+    ROUTE_MANAGER: [
+      'retailer:read',
+      'team:read',
+      'route:view', 'route:read', 'route:plan', 'route:create', 'route:edit',
+      'route:publish', 'route:assign', 'route:reassign', 'route:cancel',
+      'route:monitor', 'route:reorder'
     ],
     RETAILER: [
       'catalog:read',
@@ -94,9 +147,11 @@ export function canPerform(role: string, action: string): boolean {
 
 function rolePermissionKeys(role: string): string[] {
   const norm = normalizeRole(role);
-  if (norm === 'WAREHOUSE') return ['WAREHOUSE', 'WAREHOUSE_MANAGER'];
-  if (norm === 'SALES') return ['SALES', 'SALESPERSON'];
-  if (norm === 'DELIVERY') return ['DELIVERY', 'DELIVERY_EXECUTIVE'];
+  if (norm === 'OWNER') return ['DISTRIBUTOR_OWNER', 'OWNER'];
+  if (norm === 'ADMIN') return ['DISTRIBUTOR_ADMIN', 'ADMIN'];
+  if (norm === 'WAREHOUSE') return ['INVENTORY', 'INVENTORY_MANAGER', 'WAREHOUSE', 'WAREHOUSE_MANAGER'];
+  if (norm === 'SALES') return ['SALES', 'SALESPERSON', 'SALES_REP', 'SALES_EXECUTIVE'];
+  if (norm === 'DELIVERY') return ['DELIVERY', 'DELIVERY_EXECUTIVE', 'DRIVER'];
   return [norm];
 }
 

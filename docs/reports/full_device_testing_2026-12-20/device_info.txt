@@ -1,0 +1,12 @@
+﻿ADB_DEVICES:
+List of devices attached
+4bc99b28               device product:1935 model:vivo_1935 device:1935 transport_id:1
+
+MODEL: vivo 1935
+ANDROID: 10 (API 29)
+SIZE: Physical size: 1080x2340
+DENSITY: Physical density: 480
+INSTALLED_PKG:
+package:com.routidrow.distributor.debug
+package:com.routeflow.app
+package:com.routeflow.app.staging

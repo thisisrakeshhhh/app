@@ -4,8 +4,11 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 /// Decodes Google/OSRM standard polyline strings into LatLng coordinates
 /// with zero external package dependencies.
 class PolylineDecoder {
-  /// Decodes an encoded path string into a list of [LatLng].
-  static List<LatLng> decode(String encoded) {
+  /// Decodes an encoded path string using explicit precision 5 (default Google/OSRM polyline)
+  /// or precision 6 (OSRM polyline6). Precision is never guessed from coordinates.
+  static List<LatLng> decodeWithPrecision(String encoded, int precision) {
+    if (encoded.isEmpty) return const [];
+    final factor = precision == 6 ? 1e6 : 1e5;
     final points = <LatLng>[];
     int index = 0;
     final len = encoded.length;
@@ -35,10 +38,13 @@ class PolylineDecoder {
       final dlng = ((result & 1) != 0 ? ~(result >> 1) : (result >> 1));
       lng += dlng;
 
-      points.add(LatLng(lat / 1e5, lng / 1e5));
+      points.add(LatLng(lat / factor, lng / factor));
     }
     return points;
   }
+
+  /// Decodes a standard precision-5 encoded polyline string into a list of [LatLng].
+  static List<LatLng> decode(String encoded) => decodeWithPrecision(encoded, 5);
 
   /// Calculates geodesic distance in meters between two coordinates (Haversine).
   static double distanceMeters(double lat1, double lon1, double lat2, double lon2) {

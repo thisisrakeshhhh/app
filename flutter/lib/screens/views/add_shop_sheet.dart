@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:geolocator/geolocator.dart';
 import '../../data/local/app_database.dart';
 import '../../domain/models/phone_sanitizer.dart';
+import '../../features/sales/routing/device_location_helper.dart';
 import '../../l10n/app_strings.dart';
 import '../../models/models.dart';
 import '../../services/api_service.dart';
@@ -249,25 +249,23 @@ class _AddShopSheetState extends State<AddShopSheet> {
   }
 
   void _simulateLocationCapture() async {
-    double lat;
-    double lng;
-    double acc = 5.0;
-
-    try {
-      final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 4),
-        ),
-      );
-      lat = pos.latitude;
-      lng = pos.longitude;
-      acc = pos.accuracy;
-    } catch (_) {
-      lat = widget.api.currentRepLat;
-      lng = widget.api.currentRepLng;
-      acc = 8.0;
+    final res = await DeviceLocationHelper.fetchCurrentPosition(allowPrompt: true, preferFresh: true);
+    if (!res.isOk) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(res.message ?? 'Could not capture GPS location.'),
+            backgroundColor: const Color(0xFFB45309),
+          ),
+        );
+      }
+      return;
     }
+
+    final pos = res.position!;
+    final double lat = pos.latitude;
+    final double lng = pos.longitude;
+    final double acc = pos.accuracy;
 
     final suggested = await widget.api.suggestNearbyRoute(
       latitude: lat,

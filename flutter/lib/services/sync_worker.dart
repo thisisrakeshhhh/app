@@ -750,14 +750,10 @@ class SyncWorker extends ChangeNotifier {
     if (authService != null) {
       try {
         return await authService!.getValidAccessToken();
-      } catch (_) {
-        // Fallback for offline demo session: acquire live cloud JWT token
-        try {
-          await authService!.login('owner', 'RouteFlow@2026!');
-          return await authService!.getValidAccessToken();
-        } catch (e) {
-          debugPrint('SyncWorker auto-login fallback error: $e');
-        }
+      } catch (e) {
+        // Never silently hijack the active user's role/session with another account login.
+        debugPrint('SyncWorker token resolution skipped: $e');
+        return null;
       }
     }
     return null;

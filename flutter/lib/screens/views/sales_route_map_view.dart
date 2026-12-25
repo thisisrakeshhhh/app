@@ -4,9 +4,11 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../features/sales/routing/beat_road_geometry_service.dart';
+import '../../features/sales/routing/route_schedule_helper.dart';
 import '../../l10n/app_strings.dart';
 import '../../models/models.dart';
 import '../../services/api_service.dart';
+import '../../services/auth_service.dart';
 import '../../theme/airbnb_theme.dart';
 import 'add_shop_sheet.dart';
 
@@ -16,12 +18,14 @@ import 'add_shop_sheet.dart';
 /// live visit timer, order value tracker, and add/remove stop from route.
 class SalesRouteMapView extends StatefulWidget {
   final ApiService api;
+  final AuthService? authService;
   final Function(int targetTab)? onNavigateTab;
   final bool initialShowGoogleMaps;
 
   const SalesRouteMapView({
     super.key,
     required this.api,
+    this.authService,
     this.onNavigateTab,
     this.initialShowGoogleMaps = false,
   });
@@ -34,6 +38,10 @@ class _SalesRouteMapViewState extends State<SalesRouteMapView> {
   int _selectedStopIndex = 0;
   Timer? _visitTimer;
   String _filter = 'All'; // 'All', 'Pending', 'Visited'
+  String _selectedDay = 'ALL'; // 'ALL' or 'MON'..'SUN' (auto-set to IST today when server schedules load)
+  AssignedScheduleSnapshot? _scheduleSnapshot;
+  bool _loadingSchedules = false;
+  String? _scheduleError;
   String _selectedRouteId = 'all';
   bool _showGoogleMaps = false;
   GoogleMapController? _googleMapController;
@@ -220,12 +228,47 @@ class _SalesRouteMapViewState extends State<SalesRouteMapView> {
   void initState() {
     super.initState();
     _showGoogleMaps = widget.initialShowGoogleMaps;
+    _loadAssignedSchedules();
     // Update live timer every second if checked in
     _visitTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted && widget.api.activeVisitShop != null) {
         setState(() {});
       }
     });
+  }
+
+  Future<void> _loadAssignedSchedules() async {
+    String? token;
+    try {
+      token = await widget.authService?.getValidAccessToken();
+    } catch (_) {}
+    if (token == null || token.isEmpty) return;
+
+    if (mounted) {
+      setState(() {
+        _loadingSchedules = true;
+        _scheduleError = null;
+      });
+    }
+    try {
+      final snap = await fetchActiveAssignedSchedules(
+        baseUrl: widget.api.cloudflareUrl,
+        accessToken: token,
+      );
+      if (!mounted) return;
+      setState(() {
+        _scheduleSnapshot = snap;
+        _selectedDay = currentIstWeekdayCode();
+        _selectedStopIndex = 0;
+        _loadingSchedules = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _scheduleError = e.toString().replaceFirst('Exception: ', '');
+        _loadingSchedules = false;
+      });
+    }
   }
 
   @override
@@ -239,9 +282,13 @@ class _SalesRouteMapViewState extends State<SalesRouteMapView> {
     final strings = AppStrings.of(context);
     final allShops = widget.api.retailers;
     final allRouteShops = widget.api.assignedRouteShops;
-    final routeShops = _selectedRouteId == 'all'
+    final rawRouteShops = _selectedRouteId == 'all'
         ? allRouteShops
         : widget.api.getShopsForBeatRoute(_selectedRouteId);
+    final routeShops = _scheduleSnapshot != null
+        ? _scheduleSnapshot!.filterAndOrderShops(allShops, _selectedDay)
+        : rawRouteShops;
+    final todayIst = currentIstWeekdayCode();
     final activeShop = widget.api.activeVisitShop;
 
     final activeBeat = _currentBeatRoutes.firstWhere(
@@ -460,6 +507,58 @@ class _SalesRouteMapViewState extends State<SalesRouteMapView> {
                   ),
                 ),
                 const SizedBox(height: 8),
+                // Weekday schedule filter strip (Asia/Kolkata IST)
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: ChoiceChip(
+                          label: const Text('All Days', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700)),
+                          selected: _selectedDay == 'ALL',
+                          selectedColor: AirbnbTheme.jodhpurBlue.withValues(alpha: 0.16),
+                          onSelected: (_) => setState(() {
+                            _selectedDay = 'ALL';
+                            _selectedStopIndex = 0;
+                          }),
+                        ),
+                      ),
+                      ...kRouteWeekDays.map((day) {
+                        final isToday = day == todayIst;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ChoiceChip(
+                            label: Text(
+                              isToday ? '$day (Today)' : day,
+                              style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700),
+                            ),
+                            selected: _selectedDay == day,
+                            selectedColor: AirbnbTheme.jodhpurBlue.withValues(alpha: 0.16),
+                            onSelected: (_) => setState(() {
+                              _selectedDay = day;
+                              _selectedStopIndex = 0;
+                            }),
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+                ),
+                if (_loadingSchedules)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 4),
+                    child: LinearProgressIndicator(minHeight: 2, color: AirbnbTheme.jodhpurBlue),
+                  ),
+                if (_scheduleError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      _scheduleError!,
+                      style: const TextStyle(fontSize: 10.5, color: Color(0xFFB91C1C)),
+                    ),
+                  ),
+                const SizedBox(height: 8),
                 // 2. Filter Chips
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
@@ -526,11 +625,11 @@ class _SalesRouteMapViewState extends State<SalesRouteMapView> {
                       ),
                       // 3. Live Delivery Fleet Personnel Markers (Unified to Route Color)
                       ...widget.api.liveFleetStaff.where((s) => s.role == 'DELIVERY').where((staff) {
-                        final combined = '${staff.currentTarget ?? ''} ${staff.vehicleOrBeat}'.toLowerCase();
+                        final combined = '${staff.currentTarget} ${staff.vehicleOrBeat}'.toLowerCase();
                         final staffBeat = _resolveStaffBeat(combined);
                         return _selectedRouteId == 'all' || staffBeat == _selectedRouteId;
                       }).map((staff) {
-                        final combined = '${staff.currentTarget ?? ''} ${staff.vehicleOrBeat}'.toLowerCase();
+                        final combined = '${staff.currentTarget} ${staff.vehicleOrBeat}'.toLowerCase();
                         final staffBeat = _resolveStaffBeat(combined);
                         final vanHue = BeatRouteColors.getHue(staffBeat);
                         return Marker(

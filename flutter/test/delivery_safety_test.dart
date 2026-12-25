@@ -64,8 +64,9 @@ void main() {
       expect(canonical, equals(CanonicalRole.owner));
       expect(canonical, isNot(equals(CanonicalRole.admin)), reason: 'OWNER must never resolve to ADMIN');
 
-      // Unsupported canonical roles must also fail closed
-      expect(CanonicalRole.fromString('SALES_MANAGER'), isNull);
+      // Legacy SALES_MANAGER alias resolves to ADMIN for distributor RBAC compatibility
+      expect(CanonicalRole.fromString('SALES_MANAGER'), equals(CanonicalRole.admin));
+      // Unsupported roles must fail closed
       expect(CanonicalRole.fromString('ACCOUNTANT'), isNull);
       expect(CanonicalRole.fromString('RETAILER'), isNull);
     });

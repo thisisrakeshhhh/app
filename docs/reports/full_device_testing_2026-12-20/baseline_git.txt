@@ -1,0 +1,28 @@
+﻿START_TIME: 2026-12-20T17:13:14.3704676+05:30
+BRANCH: feature/sales-inventory-shop
+HEAD: 20ff34433f90a4bc30fddfda79ae16eba657b812
+--- GIT STATUS ---
+ M backend/package.json
+ M backend/src/index.ts
+ M backend/src/planned-routes.ts
+ M backend/src/security.ts
+ M backend/src/trips.ts
+ M flutter/lib/data/auth/auth_repository.dart
+ M flutter/lib/domain/auth/role_routing.dart
+ M flutter/lib/features/sales/routing/polyline_decoder.dart
+ M flutter/lib/screens/login_view.dart
+ M flutter/lib/screens/role_shell.dart
+ M flutter/lib/services/api_service.dart
+ M flutter/lib/services/auth_service.dart
+ M web/src/app/dashboard/page.tsx
+ M web/src/lib/types.ts
+?? backend/migrations/0029_delivery_trip_route_geometry.sql
+?? backend/migrations/0030_five_role_distributor_rbac.sql
+?? backend/migrations/0031_organization_roles.sql
+?? backend/migrations/0032_route_manager_role.sql
+?? backend/src/roles.ts
+?? backend/test/five-role-rbac.test.mjs
+?? backend/test/polyline_precision.test.mjs
+?? backend/test/role-manager-and-route-assign.test.mjs
+?? docs/reports/
+?? flutter/lib/screens/views/role_manager_view.dart

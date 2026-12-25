@@ -78,6 +78,7 @@ class _LoginViewState extends State<LoginView> {
               constraints: const BoxConstraints(maxWidth: 420),
               child: Form(
                 key: _formKey,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -353,6 +354,17 @@ class _LoginViewState extends State<LoginView> {
                             });
                           },
                         ),
+                        ActionChip(
+                          avatar: const Icon(Icons.alt_route_rounded, size: 14, color: Color(0xFF0EA5E9)),
+                          label: const Text('Route Manager', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                          onPressed: () {
+                            setState(() {
+                              _usernameController.text = 'route_manager';
+                              _passwordController.text = 'RouteFlow@2026!';
+                              _errorMessage = null;
+                            });
+                          },
+                        ),
                       ],
                     ),
                     const SizedBox(height: 16),
@@ -373,6 +385,33 @@ class _LoginViewState extends State<LoginView> {
                       ),
                       style: OutlinedButton.styleFrom(
                         side: const BorderSide(color: Color(0xFFD97706), width: 1.2),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        setState(() {
+                          _usernameController.text = 'route_manager';
+                          _passwordController.text = 'RouteFlow@2026!';
+                          _errorMessage = null;
+                        });
+                        await _submit();
+                      },
+                      icon: const Icon(Icons.alt_route_rounded, size: 16, color: Color(0xFF0EA5E9)),
+                      label: const Text(
+                        'Instant Login as Route Manager',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF0EA5E9),
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: Color(0xFF0EA5E9), width: 1.2),
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),

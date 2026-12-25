@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../../features/sales/routing/device_location_helper.dart';
 import '../../models/models.dart';
 import '../../theme/airbnb_theme.dart';
 
@@ -95,18 +95,21 @@ class _MapPinPickerDialogState extends State<MapPinPickerDialog> with SingleTick
   }
 
   void _onMyLocationPressed() async {
-    double newLat = _currentLat;
-    double newLng = _currentLng;
-    try {
-      final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 4),
-        ),
-      );
-      newLat = pos.latitude;
-      newLng = pos.longitude;
-    } catch (_) {}
+    final res = await DeviceLocationHelper.fetchCurrentPosition(allowPrompt: true, preferFresh: true);
+    if (!res.isOk) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(res.message ?? 'Could not capture GPS location.'),
+            backgroundColor: const Color(0xFFB45309),
+          ),
+        );
+      }
+      return;
+    }
+
+    final newLat = res.position!.latitude;
+    final newLng = res.position!.longitude;
     if (mounted) {
       setState(() {
         _currentLat = newLat;

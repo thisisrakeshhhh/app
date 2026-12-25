@@ -52,6 +52,8 @@ interface OwnerAdminViewProps {
   activeSubTab?: 'pulse' | 'routes' | 'approvals' | 'schemes' | 'handovers' | 'reports';
   onSubTabChange?: (tab: 'pulse' | 'routes' | 'approvals' | 'schemes' | 'handovers' | 'reports') => void;
   onServerApprove?: (orderId: string) => Promise<void>;
+  onServerReject?: (orderId: string, reason?: string) => Promise<void>;
+  onServerAcceptHandover?: (handoverId: string) => Promise<void>;
 }
 
 interface SchemeItem {
@@ -85,6 +87,8 @@ export default function OwnerAdminView({
   activeSubTab = 'pulse',
   onSubTabChange,
   onServerApprove,
+  onServerReject,
+  onServerAcceptHandover,
 }: OwnerAdminViewProps) {
   const [subTab, setSubTab] = useState<'pulse' | 'routes' | 'approvals' | 'schemes' | 'handovers' | 'reports'>(activeSubTab);
 
@@ -145,7 +149,7 @@ export default function OwnerAdminView({
     setShowAddSchemeModal(false);
     setNewSchemeName('');
     setNewSchemeDesc('');
-    alert(`Scheme "${created.name}" created and published!`);
+    alert(`Scheme "${created.name}" added locally (no backend /schemes endpoint connected yet).`);
   };
 
   const handleSaveRepReassign = () => {
@@ -153,32 +157,50 @@ export default function OwnerAdminView({
     setRoutesList((prev) =>
       prev.map((r) => (r.id === activeReassignRoute.id ? { ...r, rep: selectedRep } : r))
     );
-    alert(`Route ${activeReassignRoute.name} successfully reassigned to ${selectedRep}!`);
+    alert(`Route ${activeReassignRoute.name} updated locally to ${selectedRep} (connect live route ID to persist via POST /planned-routes/:id/reassign).`);
     setActiveReassignRoute(null);
   };
 
-  const handleApproveOrder = (id: string) => {
-    setOrders((prev) =>
-      prev.map((o) => (o.id === id ? { ...o, status: 'APPROVED' } : o))
-    );
-    if (onServerApprove) {
-      onServerApprove(id).catch(console.error);
+  const handleApproveOrder = async (id: string) => {
+    try {
+      if (onServerApprove) {
+        await onServerApprove(id);
+      }
+      setOrders((prev) =>
+        prev.map((o) => (o.id === id ? { ...o, status: 'APPROVED' } : o))
+      );
+      alert(`Order ${id} approved for warehouse picking.`);
+    } catch (err: any) {
+      alert(`Failed to approve order ${id}: ${err?.message || 'Server error'}`);
     }
-    alert(`Order ${id} approved for warehouse picking!`);
   };
 
-  const handleRejectOrder = (id: string) => {
-    setOrders((prev) =>
-      prev.map((o) => (o.id === id ? { ...o, status: 'REJECTED' } : o))
-    );
-    alert(`Order ${id} rejected.`);
+  const handleRejectOrder = async (id: string) => {
+    try {
+      if (onServerReject) {
+        await onServerReject(id, 'Rejected from Web Admin Console');
+      }
+      setOrders((prev) =>
+        prev.map((o) => (o.id === id ? { ...o, status: 'REJECTED' } : o))
+      );
+      alert(`Order ${id} rejected.`);
+    } catch (err: any) {
+      alert(`Failed to reject order ${id}: ${err?.message || 'Server error'}`);
+    }
   };
 
-  const handleAcceptHandover = (id: string) => {
-    setHandovers((prev) =>
-      prev.map((h) => (h.id === id ? { ...h, status: 'ACCEPTED' } : h))
-    );
-    alert(`Handover ${id} accepted and settled into cash ledger!`);
+  const handleAcceptHandover = async (id: string) => {
+    try {
+      if (onServerAcceptHandover) {
+        await onServerAcceptHandover(id);
+      }
+      setHandovers((prev) =>
+        prev.map((h) => (h.id === id ? { ...h, status: 'ACCEPTED' } : h))
+      );
+      alert(`Handover ${id} accepted and settled into cash ledger.`);
+    } catch (err: any) {
+      alert(`Failed to accept handover ${id}: ${err?.message || 'Server error'}`);
+    }
   };
 
   // Convert retailers and orders for RouteFlowWebMap
@@ -426,7 +448,7 @@ export default function OwnerAdminView({
                       <span>Reassign Rep</span>
                     </button>
                     <button
-                      onClick={() => alert(`Optimized sequence for ${route.name}: Shops sequenced by shortest road distance.`)}
+                      onClick={() => alert(`Route optimization is not connected to a live server route ID for ${route.name}. Use POST /planned-routes/:id/recalculate-geometry for saved server routes.`)}
                       className="flex-1 py-1.5 px-2 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-lg text-xs font-bold flex items-center justify-center gap-1 cursor-pointer transition"
                     >
                       <Route className="w-3.5 h-3.5" />

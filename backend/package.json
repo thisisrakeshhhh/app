@@ -5,7 +5,7 @@
   "main": "src/index.ts",
   "scripts": {
     "dev": "wrangler dev --port 8787 --ip 127.0.0.1",
-    "test": "node test/run-isolated.mjs test/daily-cycle.test.mjs test/integration.test.mjs test/warehouse.test.mjs test/planned-routes.test.mjs test/security-rbac-retailer.test.mjs test/sync-endpoints.test.mjs test/stress-concurrency-sync.test.mjs test/phase1-tenant-security.test.mjs",
+    "test": "node test/run-isolated.mjs test/daily-cycle.test.mjs test/integration.test.mjs test/warehouse.test.mjs test/planned-routes.test.mjs test/route-schedules-e2e.test.mjs test/polyline_precision.test.mjs test/five-role-rbac.test.mjs test/role-manager-and-route-assign.test.mjs test/qa-full-business-cycle.test.mjs test/security-rbac-retailer.test.mjs test/sync-endpoints.test.mjs test/stress-concurrency-sync.test.mjs test/phase1-tenant-security.test.mjs",
     "seed:local": "wrangler d1 execute routeflow-db --local --file=seeds/dev_seeds.sql",
     "types": "wrangler types",
     "typecheck": "tsc --noEmit"

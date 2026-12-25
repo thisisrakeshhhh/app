@@ -1,4 +1,45 @@
-export type CanonicalRole = 'WAREHOUSE' | 'SALES' | 'DELIVERY' | 'OWNER' | 'ADMIN';
+export type CanonicalDistributorRole =
+  | 'DISTRIBUTOR_OWNER'
+  | 'DISTRIBUTOR_ADMIN'
+  | 'SALES'
+  | 'INVENTORY'
+  | 'DELIVERY';
+
+/** Backwards-compatible role union covering canonical five roles, legacy aliases, and external RETAILER account. */
+export type CanonicalRole =
+  | CanonicalDistributorRole
+  | 'OWNER'
+  | 'ADMIN'
+  | 'WAREHOUSE'
+  | 'WAREHOUSE_MANAGER'
+  | 'DELIVERY_EXECUTIVE'
+  | 'SALESPERSON'
+  | 'RETAILER';
+
+export const ROLE_DISPLAY_NAMES: Record<string, string> = {
+  DISTRIBUTOR_OWNER: 'Distributor Owner',
+  OWNER: 'Distributor Owner',
+  DISTRIBUTOR_ADMIN: 'Distributor Admin',
+  ADMIN: 'Distributor Admin',
+  SALES: 'Sales',
+  SALESPERSON: 'Sales',
+  INVENTORY: 'Inventory',
+  WAREHOUSE: 'Inventory',
+  WAREHOUSE_MANAGER: 'Inventory',
+  DELIVERY: 'Delivery',
+  DELIVERY_EXECUTIVE: 'Delivery',
+  RETAILER: 'Retailer',
+};
+
+export function toCanonicalDistributorRole(role?: string | null): CanonicalDistributorRole | 'RETAILER' {
+  const upper = (role || '').trim().toUpperCase();
+  if (upper === 'OWNER' || upper === 'DISTRIBUTOR_OWNER') return 'DISTRIBUTOR_OWNER';
+  if (upper === 'ADMIN' || upper === 'DISTRIBUTOR_ADMIN' || upper === 'SALES_MANAGER') return 'DISTRIBUTOR_ADMIN';
+  if (upper === 'INVENTORY' || upper === 'INVENTORY_MANAGER' || upper === 'WAREHOUSE' || upper === 'WAREHOUSE_MANAGER') return 'INVENTORY';
+  if (upper === 'DELIVERY' || upper === 'DELIVERY_EXECUTIVE' || upper === 'DRIVER') return 'DELIVERY';
+  if (upper === 'RETAILER') return 'RETAILER';
+  return 'SALES';
+}
 
 export type PackagingUnit = 'BOX' | 'STRIP' | 'PCS';
 
