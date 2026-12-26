@@ -50,5 +50,8 @@ Safety rules: local commits only (NO push), NO edits to migrations `0001`–`003
   - `node test/run-isolated.mjs test/van-day-e2e.test.mjs test/gst-and-invoice.test.mjs`: **4/4 PASS (`exit 0`, `1.8s`)**.
   - `flutter test test/gst_invoice_engine_test.dart`: **3/3 PASS (`exit 0`)**.
 
-## Next Task
-- **Finish:** Full backend `npm test` regression run, build release APK (`flutter build apk --release`), write `docs/FINAL_REPORT.md` (honestly noting what is DONE vs NOT VERIFIED such as Bluetooth ESC/POS physical printing & Flutter van-day UI screens).
+## Finish — Verification, Release APK & Report: **DONE**
+- Full backend `npm test` (13 suites): **112/112 PASS (`exit 0`, `88.5s`)**.
+- Release APK built: `flutter/build/app/outputs/flutter-apk/app-release.apk` (**70.8 MB**, `exit 0`, `186.1s`; signed with debug key because `flutter/android/key.properties` does not exist).
+- Vivo 1935 (`4bc99b28`): disconnected from USB — install pending reconnect.
+- Wrote honest final report: `docs/FINAL_REPORT.md`.
