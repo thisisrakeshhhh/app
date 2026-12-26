@@ -25,7 +25,10 @@ export interface GstLineBreakdown {
  */
 export function calculateGstBreakdown(options: GstCalculationOptions): GstLineBreakdown {
   const { pricePaise, quantity, isInterState = false, cessRate = 0, isPriceTaxInclusive = false } = options;
-  const gstRate = options.gstRate ?? 18.0;
+  if (options.gstRate === undefined || options.gstRate === null || !Number.isFinite(options.gstRate)) {
+    throw new Error('MISSING_GST_RATE: Product GST rate is required (no silent default)');
+  }
+  const gstRate = options.gstRate;
 
   let taxableAmountPaise = 0;
   let totalLinePaise = 0;

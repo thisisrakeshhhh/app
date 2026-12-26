@@ -1,0 +1,137 @@
+{
+  "lineCases": [
+    {
+      "name": "Inclusive 5% GST intra-state (namkeen 10 x Rs 10)",
+      "input": {
+        "hsnCode": "21069099",
+        "unitPricePaise": 1000,
+        "quantity": 10,
+        "gstRateBps": 500,
+        "cessRateBps": 0,
+        "pricesIncludeGst": true,
+        "isInterState": false
+      },
+      "expected": {
+        "taxablePaise": 9524,
+        "cgstPaise": 238,
+        "sgstPaise": 238,
+        "igstPaise": 0,
+        "cessPaise": 0,
+        "totalTaxPaise": 476,
+        "totalLinePaise": 10000
+      }
+    },
+    {
+      "name": "Inclusive 12% GST intra-state odd paise (no 1p drift)",
+      "input": {
+        "hsnCode": "19059020",
+        "unitPricePaise": 1001,
+        "quantity": 1,
+        "gstRateBps": 1200,
+        "cessRateBps": 0,
+        "pricesIncludeGst": true,
+        "isInterState": false
+      },
+      "expected": {
+        "taxablePaise": 894,
+        "cgstPaise": 53,
+        "sgstPaise": 54,
+        "igstPaise": 0,
+        "cessPaise": 0,
+        "totalTaxPaise": 107,
+        "totalLinePaise": 1001
+      }
+    },
+    {
+      "name": "Exclusive 18% GST intra-state (5 x Rs 100)",
+      "input": {
+        "hsnCode": "21069099",
+        "unitPricePaise": 10000,
+        "quantity": 5,
+        "gstRateBps": 1800,
+        "cessRateBps": 0,
+        "pricesIncludeGst": false,
+        "isInterState": false
+      },
+      "expected": {
+        "taxablePaise": 50000,
+        "cgstPaise": 4500,
+        "sgstPaise": 4500,
+        "igstPaise": 0,
+        "cessPaise": 0,
+        "totalTaxPaise": 9000,
+        "totalLinePaise": 59000
+      }
+    },
+    {
+      "name": "Exclusive 12% GST + 5% cess inter-state (IGST)",
+      "input": {
+        "hsnCode": "22021010",
+        "unitPricePaise": 2500,
+        "quantity": 4,
+        "gstRateBps": 1200,
+        "cessRateBps": 500,
+        "pricesIncludeGst": false,
+        "isInterState": true
+      },
+      "expected": {
+        "taxablePaise": 10000,
+        "cgstPaise": 0,
+        "sgstPaise": 0,
+        "igstPaise": 1200,
+        "cessPaise": 500,
+        "totalTaxPaise": 1700,
+        "totalLinePaise": 11700
+      }
+    },
+    {
+      "name": "Zero-rated 0% GST intra-state",
+      "input": {
+        "hsnCode": "04011000",
+        "unitPricePaise": 3000,
+        "quantity": 3,
+        "gstRateBps": 0,
+        "cessRateBps": 0,
+        "pricesIncludeGst": true,
+        "isInterState": false
+      },
+      "expected": {
+        "taxablePaise": 9000,
+        "cgstPaise": 0,
+        "sgstPaise": 0,
+        "igstPaise": 0,
+        "cessPaise": 0,
+        "totalTaxPaise": 0,
+        "totalLinePaise": 9000
+      }
+    }
+  ],
+  "invoiceNumberCases": [
+    {
+      "deviceSeries": "A1",
+      "isoDate": "2026-12-26",
+      "sequence": 123,
+      "expectedFy": "2627",
+      "expectedNumber": "A1/2627/000123"
+    },
+    {
+      "deviceSeries": "V2",
+      "isoDate": "2027-03-31",
+      "sequence": 1,
+      "expectedFy": "2627",
+      "expectedNumber": "V2/2627/000001"
+    },
+    {
+      "deviceSeries": "V2",
+      "isoDate": "2027-04-01",
+      "sequence": 1,
+      "expectedFy": "2728",
+      "expectedNumber": "V2/2728/000001"
+    }
+  ],
+  "roundOffCases": [
+    { "rawTotalPaise": 10049, "roundOffPaise": -49, "totalPaise": 10000 },
+    { "rawTotalPaise": 10050, "roundOffPaise": 50, "totalPaise": 10100 },
+    { "rawTotalPaise": 10000, "roundOffPaise": 0, "totalPaise": 10000 }
+  ]
+}

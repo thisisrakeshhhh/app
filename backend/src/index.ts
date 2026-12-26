@@ -453,14 +453,19 @@ app.get('/products', authMiddleware, async (c) => {
   }
   const includeInactive = c.req.query('include_inactive') === 'true';
   const query = includeInactive
-    ? 'SELECT id, name, hindi_name AS hindiName, category, price_paise AS pricePaise, mrp_paise AS mrpPaise, stock_quantity AS stockQuantity, reserved_quantity AS reservedQuantity, unit, sku, barcode, image_url AS imageUrl, product_image_key AS productImageKey, tracks_expiry AS tracksExpiry, is_active AS isActive FROM products WHERE company_id = ?'
-    : 'SELECT id, name, hindi_name AS hindiName, category, price_paise AS pricePaise, mrp_paise AS mrpPaise, stock_quantity AS stockQuantity, reserved_quantity AS reservedQuantity, unit, sku, barcode, image_url AS imageUrl, product_image_key AS productImageKey, tracks_expiry AS tracksExpiry, is_active AS isActive FROM products WHERE company_id = ? AND is_active = 1';
+    ? 'SELECT id, name, hindi_name AS hindiName, category, price_paise AS pricePaise, mrp_paise AS mrpPaise, stock_quantity AS stockQuantity, reserved_quantity AS reservedQuantity, unit, sku, barcode, hsn_code AS hsnCode, gst_rate_bps AS gstRateBps, cess_rate_bps AS cessRateBps, image_url AS imageUrl, product_image_key AS productImageKey, tracks_expiry AS tracksExpiry, is_active AS isActive FROM products WHERE company_id = ?'
+    : 'SELECT id, name, hindi_name AS hindiName, category, price_paise AS pricePaise, mrp_paise AS mrpPaise, stock_quantity AS stockQuantity, reserved_quantity AS reservedQuantity, unit, sku, barcode, hsn_code AS hsnCode, gst_rate_bps AS gstRateBps, cess_rate_bps AS cessRateBps, image_url AS imageUrl, product_image_key AS productImageKey, tracks_expiry AS tracksExpiry, is_active AS isActive FROM products WHERE company_id = ? AND is_active = 1';
 
   const { results } = await c.env.DB.prepare(query)
     .bind(user.company_id)
     .all();
 
-  return c.json(results.map((p: any) => ({ ...p, isActive: Boolean(p.isActive) })));
+  return c.json(results.map((p: any) => ({
+    ...p,
+    gstRate: p.gstRateBps === null || p.gstRateBps === undefined ? null : p.gstRateBps / 100,
+    cessRate: (p.cessRateBps ?? 0) / 100,
+    isActive: Boolean(p.isActive),
+  })));
 });
 
 app.get('/products/by-barcode/:barcode', authMiddleware, async (c) => {
@@ -510,6 +515,7 @@ app.get('/products/:id', authMiddleware, async (c) => {
     `SELECT id, name, hindi_name AS hindiName, category, price_paise AS pricePaise,
             mrp_paise AS mrpPaise, stock_quantity AS stockQuantity,
             reserved_quantity AS reservedQuantity, unit, sku, barcode,
+            hsn_code AS hsnCode, gst_rate_bps AS gstRateBps, cess_rate_bps AS cessRateBps,
             image_url AS imageUrl, product_image_key AS productImageKey,
             tracks_expiry AS tracksExpiry, is_active AS isActive
      FROM products
@@ -530,11 +536,79 @@ app.get('/products/:id', authMiddleware, async (c) => {
      ORDER BY expiry_date ASC NULLS LAST`
   ).bind(user.company_id, product.id).all();
 
+  const { results: units } = await c.env.DB.prepare(
+    `SELECT id, unit_name AS unitName, multiplier_to_base AS multiplierToBase,
+            is_base_unit AS isBaseUnit, allow_loose_sale AS allowLooseSale,
+            can_buy AS canBuy, can_sell AS canSell,
+            price_paise AS pricePaise, mrp_paise AS mrpPaise
+     FROM product_units
+     WHERE organization_id = ? AND product_id = ?
+     ORDER BY multiplier_to_base ASC`
+  ).bind(user.company_id, product.id).all();
+
   return c.json({
     ...product,
+    gstRate: product.gstRateBps === null || product.gstRateBps === undefined ? null : product.gstRateBps / 100,
+    cessRate: (product.cessRateBps ?? 0) / 100,
     isActive: Boolean(product.isActive),
     batches: batches || [],
+    units: units || [],
   });
+});
+
+app.get('/products/:id/units', authMiddleware, async (c) => {
+  const user = c.get('user');
+  if (!canPerform(user.role, 'catalog:read')) {
+    return c.json({ error: 'Permission denied: catalog:read required' }, 403);
+  }
+  const id = c.req.param('id');
+  const { results } = await c.env.DB.prepare(
+    `SELECT id, unit_name AS unitName, multiplier_to_base AS multiplierToBase,
+            is_base_unit AS isBaseUnit, allow_loose_sale AS allowLooseSale,
+            can_buy AS canBuy, can_sell AS canSell,
+            price_paise AS pricePaise, mrp_paise AS mrpPaise
+     FROM product_units
+     WHERE organization_id = ? AND product_id = ?
+     ORDER BY multiplier_to_base ASC`
+  ).bind(user.company_id, id).all();
+  return c.json({ productId: id, units: results || [] });
+});
+
+app.post('/products/:id/units', authMiddleware, async (c) => {
+  const user = c.get('user');
+  if (!['OWNER', 'ADMIN'].includes(normalizeRole(user.role))) {
+    return c.json({ error: 'Permission denied: owner or admin role required' }, 403);
+  }
+  const productId = c.req.param('id');
+  const body = await c.req.json();
+  const unitName = String(body.unitName ?? body.unit_name ?? '').trim().toLowerCase();
+  const multiplierToBase = Math.floor(Number(body.multiplierToBase ?? body.multiplier_to_base ?? 0));
+  const pricePaise = Math.floor(Number(body.pricePaise ?? body.price_paise ?? 0));
+  const mrpPaise = body.mrpPaise ?? body.mrp_paise ?? null;
+  const isBaseUnit = (body.isBaseUnit ?? body.is_base_unit) ? 1 : 0;
+  const allowLooseSale = (body.allowLooseSale ?? body.allow_loose_sale ?? true) ? 1 : 0;
+
+  if (!unitName || multiplierToBase <= 0 || pricePaise <= 0) {
+    return c.json({ error: 'unitName, positive integer multiplierToBase, and positive pricePaise are required' }, 400);
+  }
+  const exists = await c.env.DB.prepare('SELECT id FROM products WHERE id = ? AND company_id = ?')
+    .bind(productId, user.company_id).first();
+  if (!exists) return c.json({ error: 'Product not found' }, 404);
+
+  const unitId = `unit_${crypto.randomUUID().slice(0, 10)}`;
+  const now = Date.now();
+  await c.env.DB.prepare(
+    `INSERT INTO product_units (id, organization_id, product_id, unit_name, multiplier_to_base, is_base_unit, allow_loose_sale, can_buy, can_sell, price_paise, mrp_paise, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?)
+     ON CONFLICT(organization_id, product_id, unit_name) DO UPDATE SET
+       multiplier_to_base = excluded.multiplier_to_base,
+       is_base_unit = excluded.is_base_unit,
+       allow_loose_sale = excluded.allow_loose_sale,
+       price_paise = excluded.price_paise,
+       mrp_paise = excluded.mrp_paise`
+  ).bind(unitId, user.company_id, productId, unitName, multiplierToBase, isBaseUnit, allowLooseSale, pricePaise, mrpPaise, now).run();
+
+  return c.json({ success: true, unit: { id: unitId, productId, unitName, multiplierToBase, isBaseUnit: Boolean(isBaseUnit), pricePaise, mrpPaise } });
 });
 
 app.post('/products/:id/image', authMiddleware, async (c) => {
@@ -2223,18 +2297,42 @@ app.post('/products', authMiddleware, async (c) => {
   const id = body.id || `P_${crypto.randomUUID().slice(0, 8)}`;
   const hindiName = body.hindiName?.trim() || body.hindi_name?.trim() || null;
   const barcode = body.barcode?.trim() || null;
+  const hsnCode = (body.hsnCode ?? body.hsn_code)?.toString().trim() || null;
+  // NO silent default GST rate: NULL means not configured (cannot be billed).
+  const rawGstBps = body.gstRateBps ?? body.gst_rate_bps;
+  const rawGstPct = body.gstRate ?? body.gst_rate;
+  let gstRateBps: number | null = null;
+  if (rawGstBps !== undefined && rawGstBps !== null && rawGstBps !== '') {
+    gstRateBps = Math.round(Number(rawGstBps));
+  } else if (rawGstPct !== undefined && rawGstPct !== null && rawGstPct !== '') {
+    gstRateBps = Math.round(Number(rawGstPct) * 100);
+  }
+  if (gstRateBps !== null && (!Number.isInteger(gstRateBps) || gstRateBps < 0 || gstRateBps > 2800)) {
+    return c.json({ error: 'Invalid gstRate: must be between 0% and 28%' }, 400);
+  }
+  const rawCessBps = body.cessRateBps ?? body.cess_rate_bps;
+  const rawCessPct = body.cessRate ?? body.cess_rate;
+  let cessRateBps = 0;
+  if (rawCessBps !== undefined && rawCessBps !== null && rawCessBps !== '') {
+    cessRateBps = Math.round(Number(rawCessBps));
+  } else if (rawCessPct !== undefined && rawCessPct !== null && rawCessPct !== '') {
+    cessRateBps = Math.round(Number(rawCessPct) * 100);
+  }
+  if (!Number.isInteger(cessRateBps) || cessRateBps < 0 || cessRateBps > 5000) {
+    return c.json({ error: 'Invalid cessRate: must be between 0% and 50%' }, 400);
+  }
   const productImageKey = body.productImageKey?.trim() || body.product_image_key?.trim() || null;
   const tracksExpiry = (body.tracksExpiry || body.tracks_expiry) ? 1 : 0;
   const now = Date.now();
 
   const statements = [
     c.env.DB.prepare(
-      `INSERT INTO products (id, company_id, name, hindi_name, category, price_paise, mrp_paise, stock_quantity, reserved_quantity, unit, sku, barcode, image_url, product_image_key, tracks_expiry, is_active)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, 1)`
-    ).bind(id, user.company_id, name, hindiName, category, pricePaise, mrpPaise, stockQuantity, unit, sku, barcode, imageUrl, productImageKey, tracksExpiry),
+      `INSERT INTO products (id, company_id, name, hindi_name, category, price_paise, mrp_paise, stock_quantity, reserved_quantity, unit, sku, barcode, hsn_code, gst_rate_bps, cess_rate_bps, image_url, product_image_key, tracks_expiry, is_active)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`
+    ).bind(id, user.company_id, name, hindiName, category, pricePaise, mrpPaise, stockQuantity, unit, sku, barcode, hsnCode, gstRateBps, cessRateBps, imageUrl, productImageKey, tracksExpiry),
     c.env.DB.prepare(
       'INSERT INTO audit_logs (id, company_id, user_id, action, entity_id, details, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?)'
-    ).bind(crypto.randomUUID(), user.company_id, user.sub, 'PRODUCT_CREATED', id, `Product: ${name}, Price: ${pricePaise}, Stock: ${stockQuantity}`, now)
+    ).bind(crypto.randomUUID(), user.company_id, user.sub, 'PRODUCT_CREATED', id, `Product: ${name}, Price: ${pricePaise}, Stock: ${stockQuantity}, HSN: ${hsnCode ?? 'NONE'}, GSTbps: ${gstRateBps ?? 'NONE'}`, now)
   ];
 
   try {
@@ -2248,8 +2346,149 @@ app.post('/products', authMiddleware, async (c) => {
   }
   return c.json({
     success: true,
-    product: { id, name, hindiName, category, pricePaise, mrpPaise, stockQuantity, reservedQuantity: 0, unit, sku, barcode, imageUrl, productImageKey, tracksExpiry, isActive: true }
+    product: {
+      id, name, hindiName, category, pricePaise, mrpPaise, stockQuantity, reservedQuantity: 0,
+      unit, sku, barcode, hsnCode, gstRateBps, gstRate: gstRateBps === null ? null : gstRateBps / 100,
+      cessRateBps, cessRate: cessRateBps / 100, imageUrl, productImageKey, tracksExpiry, isActive: true
+    }
   });
+});
+
+// CSV Import with preview & row-wise validation errors (supports English/Hindi, HSN, GST, cess, unit conversion, opening stock)
+app.post('/products/import-csv', authMiddleware, async (c) => {
+  const user = c.get('user');
+  if (!['OWNER', 'ADMIN'].includes(normalizeRole(user.role))) {
+    return c.json({ error: 'Permission denied: owner or admin role required' }, 403);
+  }
+  const body = await c.req.json();
+  const csvText = String(body.csv ?? '').trim();
+  const preview = body.preview !== false; // default to preview mode
+  if (!csvText) {
+    return c.json({ error: 'csv text is required' }, 400);
+  }
+  const lines = csvText.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0);
+  if (lines.length < 2) {
+    return c.json({ error: 'CSV must include a header row and at least one data row' }, 400);
+  }
+  const headers = lines[0].split(',').map((h) => h.trim().toLowerCase());
+  const idx = (k: string) => headers.indexOf(k);
+  const validRows: any[] = [];
+  const errors: Array<{ row: number; error: string }> = [];
+
+  for (let i = 1; i < lines.length; i++) {
+    const cols = lines[i].split(',').map((s) => s.trim());
+    const get = (k: string) => (idx(k) >= 0 && idx(k) < cols.length ? cols[idx(k)] : '');
+    const name = get('name');
+    const hindiName = get('hindi_name') || get('hindiname') || null;
+    const hsnCode = get('hsn') || get('hsn_code') || '';
+    const gstRaw = get('gst_rate') || get('gstrate') || '';
+    const cessRaw = get('cess_rate') || get('cessrate') || '0';
+    const mrpRaw = get('mrp') || '';
+    const priceRaw = get('selling_price') || get('price') || '';
+    const unit = get('unit') || 'packet';
+    const boxUnit = get('box_unit') || '';
+    const boxMultRaw = get('box_multiplier') || '';
+    const barcode = get('barcode') || null;
+    const openingStockRaw = get('opening_stock') || '0';
+    const rowNo = i + 1;
+
+    if (!name) {
+      errors.push({ row: rowNo, error: 'Missing product name' });
+      continue;
+    }
+    const priceNum = Number(priceRaw);
+    if (!Number.isFinite(priceNum) || priceNum <= 0) {
+      errors.push({ row: rowNo, error: `Invalid selling_price: "${priceRaw}"` });
+      continue;
+    }
+    const mrpNum = mrpRaw === '' ? priceNum : Number(mrpRaw);
+    if (!Number.isFinite(mrpNum) || mrpNum < priceNum) {
+      errors.push({ row: rowNo, error: `Invalid mrp: "${mrpRaw}" (must be >= selling_price)` });
+      continue;
+    }
+    if (!hsnCode || !/^\d{4,8}$/.test(hsnCode)) {
+      errors.push({ row: rowNo, error: `Invalid or missing HSN code: "${hsnCode}" (4-8 digits required)` });
+      continue;
+    }
+    if (gstRaw === '' || !Number.isFinite(Number(gstRaw))) {
+      errors.push({ row: rowNo, error: `Missing or invalid gst_rate: "${gstRaw}"` });
+      continue;
+    }
+    const gstRateBps = Math.round(Number(gstRaw) * 100);
+    if (gstRateBps < 0 || gstRateBps > 2800) {
+      errors.push({ row: rowNo, error: `gst_rate out of range (0-28): "${gstRaw}"` });
+      continue;
+    }
+    const cessRateBps = Math.round((Number(cessRaw) || 0) * 100);
+    if (cessRateBps < 0 || cessRateBps > 5000) {
+      errors.push({ row: rowNo, error: `cess_rate out of range (0-50): "${cessRaw}"` });
+      continue;
+    }
+    const openingStock = Math.floor(Number(openingStockRaw));
+    if (!Number.isFinite(openingStock) || openingStock < 0) {
+      errors.push({ row: rowNo, error: `Invalid opening_stock: "${openingStockRaw}"` });
+      continue;
+    }
+    const boxMult = boxMultRaw ? Math.floor(Number(boxMultRaw)) : 0;
+    if (boxUnit && boxMult <= 1) {
+      errors.push({ row: rowNo, error: `Invalid box_multiplier for "${boxUnit}": must be integer > 1` });
+      continue;
+    }
+
+    validRows.push({
+      row: rowNo,
+      name,
+      hindiName,
+      category: get('category') || 'General',
+      hsnCode,
+      gstRateBps,
+      cessRateBps,
+      pricePaise: Math.round(priceNum * 100),
+      mrpPaise: Math.round(mrpNum * 100),
+      unit,
+      boxUnit: boxUnit || null,
+      boxMultiplier: boxMult,
+      barcode,
+      openingStock,
+    });
+  }
+
+  if (preview) {
+    return c.json({ success: true, preview: true, validCount: validRows.length, errorCount: errors.length, validRows, errors });
+  }
+  if (validRows.length === 0) {
+    return c.json({ success: false, preview: false, importedCount: 0, errorCount: errors.length, errors }, 400);
+  }
+
+  const now = Date.now();
+  const stmts: any[] = [];
+  const importedIds: string[] = [];
+  for (const r of validRows) {
+    const id = `P_${crypto.randomUUID().slice(0, 8)}`;
+    importedIds.push(id);
+    stmts.push(
+      c.env.DB.prepare(
+        `INSERT INTO products (id, company_id, name, hindi_name, category, price_paise, mrp_paise, stock_quantity, reserved_quantity, unit, sku, barcode, hsn_code, gst_rate_bps, cess_rate_bps, tracks_expiry, is_active)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, 0, 1)`
+      ).bind(id, user.company_id, r.name, r.hindiName, r.category, r.pricePaise, r.mrpPaise, r.openingStock, r.unit, id, r.barcode, r.hsnCode, r.gstRateBps, r.cessRateBps)
+    );
+    stmts.push(
+      c.env.DB.prepare(
+        `INSERT INTO product_units (id, organization_id, product_id, unit_name, multiplier_to_base, is_base_unit, allow_loose_sale, can_buy, can_sell, price_paise, mrp_paise, created_at)
+         VALUES (?, ?, ?, ?, 1, 1, 1, 1, 1, ?, ?, ?)`
+      ).bind(`unit_${crypto.randomUUID().slice(0, 10)}`, user.company_id, id, r.unit.toLowerCase(), r.pricePaise, r.mrpPaise, now)
+    );
+    if (r.boxUnit && r.boxMultiplier > 1) {
+      stmts.push(
+        c.env.DB.prepare(
+          `INSERT INTO product_units (id, organization_id, product_id, unit_name, multiplier_to_base, is_base_unit, allow_loose_sale, can_buy, can_sell, price_paise, mrp_paise, created_at)
+           VALUES (?, ?, ?, ?, ?, 0, 1, 1, 1, ?, ?, ?)`
+        ).bind(`unit_${crypto.randomUUID().slice(0, 10)}`, user.company_id, id, r.boxUnit.toLowerCase(), r.boxMultiplier, r.pricePaise * r.boxMultiplier, r.mrpPaise * r.boxMultiplier, now)
+      );
+    }
+  }
+  await c.env.DB.batch(stmts);
+  return c.json({ success: true, preview: false, importedCount: importedIds.length, errorCount: errors.length, importedIds, errors });
 });
 
 app.delete('/products/:id', authMiddleware, async (c) => {
@@ -2316,15 +2555,30 @@ app.put('/products/:id', authMiddleware, async (c) => {
   const mrpPaise = body.mrpPaise ?? body.mrp_paise ?? existing.mrp_paise;
   const unit = body.unit !== undefined ? body.unit.trim() : existing.unit;
   const sku = body.sku !== undefined ? body.sku?.trim() : existing.sku;
+  const hsnCode = body.hsnCode !== undefined ? body.hsnCode?.toString().trim() || null : (body.hsn_code !== undefined ? body.hsn_code?.toString().trim() || null : existing.hsn_code);
+  let gstRateBps: number | null = existing.gst_rate_bps ?? null;
+  if (body.gstRateBps !== undefined || body.gst_rate_bps !== undefined) {
+    const v = body.gstRateBps ?? body.gst_rate_bps;
+    gstRateBps = v === null || v === '' ? null : Math.round(Number(v));
+  } else if (body.gstRate !== undefined || body.gst_rate !== undefined) {
+    const v = body.gstRate ?? body.gst_rate;
+    gstRateBps = v === null || v === '' ? null : Math.round(Number(v) * 100);
+  }
+  let cessRateBps: number = existing.cess_rate_bps ?? 0;
+  if (body.cessRateBps !== undefined || body.cess_rate_bps !== undefined) {
+    cessRateBps = Math.round(Number(body.cessRateBps ?? body.cess_rate_bps ?? 0));
+  } else if (body.cessRate !== undefined || body.cess_rate !== undefined) {
+    cessRateBps = Math.round(Number(body.cessRate ?? body.cess_rate ?? 0) * 100);
+  }
   const isActive = body.isActive !== undefined ? (body.isActive ? 1 : 0) : existing.is_active;
   const imageUrl = body.imageUrl ?? body.image_url ?? existing.image_url;
 
   const now = Date.now();
   const statements = [
     c.env.DB.prepare(
-      `UPDATE products SET name = ?, hindi_name = ?, category = ?, price_paise = ?, mrp_paise = ?, unit = ?, sku = ?, is_active = ?, image_url = ?
+      `UPDATE products SET name = ?, hindi_name = ?, category = ?, price_paise = ?, mrp_paise = ?, unit = ?, sku = ?, hsn_code = ?, gst_rate_bps = ?, cess_rate_bps = ?, is_active = ?, image_url = ?
        WHERE id = ? AND company_id = ?`
-    ).bind(name, hindiName, category, pricePaise, mrpPaise, unit, sku, isActive, imageUrl, id, user.company_id),
+    ).bind(name, hindiName, category, pricePaise, mrpPaise, unit, sku, hsnCode, gstRateBps, cessRateBps, isActive, imageUrl, id, user.company_id),
     c.env.DB.prepare(
       'INSERT INTO audit_logs (id, company_id, user_id, action, entity_id, details, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?)'
     ).bind(crypto.randomUUID(), user.company_id, user.sub, 'PRODUCT_UPDATED', id, `Updated product details. Active: ${isActive}`, now)

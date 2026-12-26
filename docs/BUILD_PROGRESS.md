@@ -19,5 +19,20 @@ Safety rules: local commits only (NO push), NO edits to migrations `0001`–`003
   - Flutter `flutter analyze`: pre-existing warnings/infos (see task output).
   - Flutter `flutter test`: **429 PASS / 10 pre-existing FAIL** (`exit 1`).
 
+## Task 1 — Product master: **DONE (backend + migration 0034)**
+- Added `backend/migrations/0034_van_day_product_gst_invoices.sql`: `hsn_code`, `gst_rate_bps` (NULL = not configured), `cess_rate_bps`, company GST/UPI columns, `order_items` tax snapshot columns, immutable `gst_invoices` + `gst_invoice_lines` + trigger `trg_immutable_gst_invoices`, `van_settlements` + trigger `trg_immutable_closed_van_settlement`.
+- Updated `backend/src/index.ts`: `GET/POST/PUT /products` support HSN, GST rate (bps/percent, NO silent default), cess rate; added `GET/POST /products/:id/units` (reusing `product_units`); added `POST /products/import-csv` with `preview: true|false` and row-wise validation errors.
+- Verified: `npm run typecheck` **PASS (`exit 0`)**.
+
+## Task 2 — GST & bill numbering: **DONE (shared engine + parity tests)**
+- Created shared test vectors: `shared/gst_test_vectors.json`.
+- Created TypeScript engine: `backend/src/gst-invoice.ts` (integer paise only, inclusive/exclusive, CGST+SGST exact split / IGST, cess, whole-rupee round-off, Indian FY Apr 1–Mar 31, `<= 16` char offline device-series invoice numbers like `A1/2627/000123`, rejects missing HSN or GST rate).
+- Created identical Dart engine: `flutter/lib/domain/billing/gst_invoice_engine.dart`.
+- Removed silent `?? 18.0` default in `backend/src/fmcg-engine.ts`.
+- Verified:
+  - `node --test test/gst-and-invoice.test.mjs`: **3/3 PASS (`exit 0`)** (fixed JS `-0` edge case).
+  - `flutter test test/gst_invoice_engine_test.dart`: **3/3 PASS (`exit 0`)**.
+  - `npm run typecheck`: **PASS (`exit 0`)**.
+
 ## Next Task
-- **Task 1 — Product master** (English + Hindi name, HSN, GST rate, cess, MRP, selling price, `product_units` conversions, barcode, opening stock, CSV import with preview & row-wise errors, block billing when HSN or GST rate is missing — no silent default rate).
+- **Task 3 — Van load and unload** (wire Flutter to `/van-sales/orders`, confirm, trips, `van_stock_allocations`, returns & damage at unload, stock conservation invariant).
