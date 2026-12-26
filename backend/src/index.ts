@@ -4149,7 +4149,21 @@ app.get('/accounting/summary', authMiddleware, async (c) => {
   ).bind(user.company_id).first<any>();
 
   const deliveredPaise = Number(salesRow?.total_delivered_paise || 0);
-  const gstBreakdown = calculateGstBreakdown({ pricePaise: deliveredPaise, quantity: 1, gstRate: 18.0, isPriceTaxInclusive: true });
+  // Aggregate actual tax recorded on issued GST invoices (never apply a fake flat 18% rate!)
+  const invTaxRow = await c.env.DB.prepare(
+    `SELECT COALESCE(SUM(taxable_paise), 0) AS taxable_paise,
+            COALESCE(SUM(cgst_paise), 0) AS cgst_paise,
+            COALESCE(SUM(sgst_paise), 0) AS sgst_paise,
+            COALESCE(SUM(igst_paise), 0) AS igst_paise,
+            COALESCE(SUM(cess_paise), 0) AS cess_paise
+     FROM gst_invoices WHERE company_id = ? AND status = 'ISSUED'`
+  ).bind(user.company_id).first<any>();
+  const taxablePaise = Number(invTaxRow?.taxable_paise || 0);
+  const cgstPaise = Number(invTaxRow?.cgst_paise || 0);
+  const sgstPaise = Number(invTaxRow?.sgst_paise || 0);
+  const igstPaise = Number(invTaxRow?.igst_paise || 0);
+  const cessPaise = Number(invTaxRow?.cess_paise || 0);
+  const totalTaxPaise = cgstPaise + sgstPaise + igstPaise + cessPaise;
 
   const udhaarRow = await c.env.DB.prepare(
     "SELECT COALESCE(SUM(outstanding_amount_paise), 0) AS total_outstanding_paise, COUNT(*) AS active_retailers FROM retailers WHERE company_id = ? AND is_active = 1"
@@ -4165,11 +4179,13 @@ app.get('/accounting/summary', authMiddleware, async (c) => {
     deliveredSalesPaise: deliveredPaise,
     orderCount: Number(salesRow?.order_count || 0),
     gst: {
-      rate: gstBreakdown.gstRate,
-      taxableAmountPaise: gstBreakdown.taxableAmountPaise,
-      cgstPaise: gstBreakdown.cgstAmountPaise,
-      sgstPaise: gstBreakdown.sgstAmountPaise,
-      totalTaxPaise: gstBreakdown.totalTaxPaise
+      source: 'ISSUED_GST_INVOICES',
+      taxableAmountPaise: taxablePaise,
+      cgstPaise,
+      sgstPaise,
+      igstPaise,
+      cessPaise,
+      totalTaxPaise
     },
     outstandingReceivablesPaise: Number(udhaarRow?.total_outstanding_paise || 0),
     activeRetailers: Number(udhaarRow?.active_retailers || 0),
@@ -4192,10 +4208,16 @@ app.post('/accounting/gst-calculate', authMiddleware, async (c) => {
   let totalIgst = 0;
   let grandTotal = 0;
 
+  for (const it of items) {
+    if (it.gstRate === undefined || it.gstRate === null || it.gstRate === '' || !Number.isFinite(Number(it.gstRate))) {
+      return c.json({ error: `MISSING_GST_RATE: explicit gstRate is required for product ${it.productId ?? it.name ?? ''}` }, 400);
+    }
+  }
+
   const lines = items.map((it: any) => {
     const pricePaise = Number(it.pricePaise || 0);
     const qty = Number(it.quantity || 1);
-    const rate = Number(it.gstRate || 18.0);
+    const rate = Number(it.gstRate);
     const lineGst = calculateGstBreakdown({
       pricePaise,
       quantity: qty,

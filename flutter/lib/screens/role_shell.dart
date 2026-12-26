@@ -20,6 +20,7 @@ import '../features/sales/widgets/sales_language_picker.dart';
 import '../l10n/app_strings.dart';
 import 'views/admin_subviews.dart';
 import 'views/role_manager_view.dart';
+import 'views/van_day_screen.dart';
 import 'views/delivery_subviews.dart';
 import 'views/sales_subviews.dart';
 import 'views/warehouse_subviews.dart';
@@ -1180,6 +1181,7 @@ class _RoleShellState extends State<RoleShell> {
           _DrawerFeatureItem(5, 'Earn & Target', 'Today\'s sales & incentives', Icons.monetization_on_rounded),
           _DrawerFeatureItem(6, 'More & History', 'Past orders & settings', Icons.more_horiz_rounded),
           _DrawerFeatureItem(7, 'Add / Manage Routes', 'Create & edit routes directly', Icons.alt_route_rounded),
+          _DrawerFeatureItem(8, 'Van Day • वैन दिन', 'Load, bill, udhaar & settle', Icons.local_shipping_rounded),
         ],
       CanonicalRole.warehouse => const [
           _DrawerFeatureItem(0, 'Godown Home', 'Stock & pending work summary', Icons.home_rounded),
@@ -1317,6 +1319,17 @@ class _RoleShellState extends State<RoleShell> {
                     onTap: () {
                       Navigator.pop(ctx);
                       widget.syncWorker?.syncNow();
+                      if (item.title == 'Van Day • वैन दिन') {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => VanDayScreen(
+                              api: widget.api,
+                              authService: widget.authService,
+                            ),
+                          ),
+                        );
+                        return;
+                      }
                       if (item.title == 'Add / Manage Routes') {
                         Navigator.of(context).push(
                           MaterialPageRoute(

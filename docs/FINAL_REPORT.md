@@ -21,7 +21,8 @@
 | **Task 4 — Company Billing Settings (Backend)** | **DONE** | `GET/PUT /van-day/company-settings` (`gstInclusive` default `true`, `gstin`, `stateCode`, `upiId`, `legalName`, `businessAddress`). |
 | **Task 6 — Udhaar Ledger & Ageing (Backend)** | **DONE** | Reuses `retailer_ledgers` (`ADJUSTMENT`, `running_balance_paise`, `created_by`). `POST /van-day/ledger/opening-balance` + `GET /van-day/ledger/:retailerId/statement` with derived balance & ageing (`0-7`, `8-15`, `16-30`, `30+` days). |
 | **Task 7 — Evening Settlement (Backend)** | **DONE** | `POST /van-day/settlements/compute` (`loaded - sold - returned - damaged = shortage`, cash expected vs handed over, UPI/udhaar totals) + `POST /van-day/settlements/:id/close` (OWNER-only; SQLite triggers block `UPDATE` and `DELETE` once `CLOSED`). |
-| **Immutable GST Invoices (Backend + Triggers)** | **DONE** | `POST /van-day/invoices`, `GET /van-day/invoices/:id`, `POST /van-day/invoices/:id/cancel`. Triggers block editing any column except `status`/`cancel_reason`, block `DELETE` on `gst_invoices`, and block `UPDATE`/`DELETE` on `gst_invoice_lines`. |
+| **Flutter `VanDayScreen` (Tasks 3, 4, 6, 7 UI)** | **DONE** | Added `flutter/lib/screens/views/van_day_screen.dart` (`Load / लोड`, `Bill / बिल`, `Udhaar / उधार`, `Settle / हिसाब`) wired to `/van-day/*` and `gst_invoice_engine.dart`, with manual UPI confirmation checkbox and zero fake-save states; added to `role_shell.dart` drawer. |
+| **Remaining legacy GST defaults removed** | **DONE** | Updated `backend/src/index.ts` (`/accounting/summary` sums real issued `gst_invoices`; `/accounting/gst-calculate` requires explicit `gstRate`) and `backend/src/sync.ts` (removed silent `5.0` default). |
 
 ---
 
@@ -29,8 +30,9 @@
 
 - **Backend `npm run typecheck`:** **PASS (`exit 0`)**
 - **Backend `npm test` (13 suites):** **112/112 PASS (`exit 0`, `88.5s`)**
-- **Backend `van-day-e2e.test.mjs` + `gst-and-invoice.test.mjs` (isolated D1):** **4/4 PASS (`exit 0`, `1.8s`)**
-- **Flutter `test/gst_invoice_engine_test.dart` (BigInt parity vs shared vectors):** **3/3 PASS (`exit 0`)**
+- **Backend `van-day-e2e.test.mjs` + `gst-and-invoice.test.mjs` + `sync-endpoints.test.mjs` (isolated D1):** **23/23 PASS (`exit 0`, `4.0s`)**
+- **Flutter `VanDayScreen` analyzer:** **No issues found (`exit 0`)**
+- **Flutter `gst_invoice_engine_test.dart` + `sales_schedule_filter_test.dart` + `role_routing_test.dart`:** **18/18 PASS (`exit 0`, `18s`)**
 - **Flutter baseline full `flutter test`:** **429 PASS / 10 pre-existing FAIL** (`auth_ui_test.dart` Test 3, `clean_map_all_roles_test.dart` Test 5, `hardcore_four_role_crud_test.dart` 6.1, `owner_control_room_extended_test.dart` Test 4, etc. — none weakened or deleted).
 - **Flutter Release APK:** **`app-release.apk` (70.8 MB, `exit 0`, debug-key signed)**.
 

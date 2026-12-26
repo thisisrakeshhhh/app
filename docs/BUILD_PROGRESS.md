@@ -55,3 +55,12 @@ Safety rules: local commits only (NO push), NO edits to migrations `0001`–`003
 - Release APK built: `flutter/build/app/outputs/flutter-apk/app-release.apk` (**70.8 MB**, `exit 0`, `186.1s`; signed with debug key because `flutter/android/key.properties` does not exist).
 - Vivo 1935 (`4bc99b28`): disconnected from USB — install pending reconnect.
 - Wrote honest final report: `docs/FINAL_REPORT.md`.
+
+## Continuation — Remaining GST Defaults & Flutter `VanDayScreen`: **DONE & VERIFIED**
+- Removed remaining hardcoded GST defaults in `backend/src/index.ts` (`/accounting/summary` sums real issued `gst_invoices`, `/accounting/gst-calculate` requires explicit `gstRate`) and `backend/src/sync.ts` (removed silent `5.0` default).
+- Built `flutter/lib/screens/views/van_day_screen.dart` (`Load / लोड`, `Bill / बिल`, `Udhaar / उधार`, `Settle / हिसाब`) wired to `/van-day/*` and `gst_invoice_engine.dart`; added to `role_shell.dart` drawer.
+- Verified:
+  - Backend `npm run typecheck`: **PASS (`exit 0`)**.
+  - Backend `van-day-e2e` + `gst-and-invoice` + `sync-endpoints`: **23/23 PASS (`exit 0`, `4.0s`)**.
+  - Flutter `flutter analyze lib/screens/views/van_day_screen.dart`: **No issues found (`exit 0`)**.
+  - Flutter `gst_invoice_engine_test.dart` + `sales_schedule_filter_test.dart` + `role_routing_test.dart`: **18/18 PASS (`exit 0`, `18s`)**.

@@ -441,10 +441,12 @@ export function syncRouter(authMiddleware: any) {
             }, 400);
           }
 
-          // Data-driven price from master or verified line unit price
+          // Data-driven price from master or verified line unit price; use explicit GST rate (no silent 5% default)
           const lineTotalPaise = qty * unitPricePaise;
-          const gstRate = Number(item.gstRate ?? 5.0);
-          const taxablePaise = Math.round((lineTotalPaise * 10000) / (10000 + Math.round(gstRate * 100)));
+          const gstRate = item.gstRate !== undefined && item.gstRate !== null ? Number(item.gstRate) : null;
+          const taxablePaise = gstRate === null
+            ? lineTotalPaise
+            : Math.round((lineTotalPaise * 10000) / (10000 + Math.round(gstRate * 100)));
           const gstAmountPaise = lineTotalPaise - taxablePaise;
 
           serverTaxablePaise += taxablePaise;
