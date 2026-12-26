@@ -1110,14 +1110,50 @@ export function syncRouter(authMiddleware: any) {
           ? payload.lines
           : (Array.isArray(payload?.items) ? payload.items : []);
 
+        const recordRejectedVanSale = async (errCode: string, errMsg: string, invNo: string | null) => {
+          const ts = Date.now();
+          await c.env.DB.prepare(
+            `INSERT INTO van_rejected_bills (id, company_id, trip_id, user_id, idempotency_key, invoice_number, retailer_id, error_code, error_message, payload_json, status, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?, ?)
+             ON CONFLICT(company_id, idempotency_key) DO UPDATE SET error_code = excluded.error_code, error_message = excluded.error_message, updated_at = excluded.updated_at`
+          ).bind(
+            `vrb_${crypto.randomUUID().slice(0, 12)}`,
+            tenantId,
+            tripId || null,
+            user.sub,
+            idempotencyKey,
+            invNo,
+            retailerId || null,
+            errCode,
+            errMsg,
+            payloadString,
+            ts,
+            ts
+          ).run();
+        };
+
         if (!tripId || !retailerId || !deviceSeries || seqNo <= 0 || linesInput.length === 0) {
-          results.push({
-            mutationId,
-            status: 'REJECTED',
-            provisionalBusinessId,
-            errorCode: 'BAD_REQUEST',
-            errorMessage: 'tripId, retailerId, deviceSeries, positive invoiceSeq, and non-empty lines[] are required for VAN_SALE',
-          });
+          const msg = 'tripId, retailerId, deviceSeries, positive invoiceSeq, and non-empty lines[] are required for VAN_SALE';
+          await recordRejectedVanSale('BAD_REQUEST', msg, clientInvoiceNumber || null);
+          results.push({ mutationId, status: 'REJECTED', provisionalBusinessId, errorCode: 'BAD_REQUEST', errorMessage: msg });
+          continue;
+        }
+
+        // Trip ownership check: salesman can ONLY bill on his own assigned trip
+        const tripRow = await c.env.DB.prepare(
+          `SELECT id, driver_user_id FROM delivery_trips WHERE id = ? AND company_id = ?`
+        ).bind(tripId, tenantId).first<{ id: string; driver_user_id: string }>();
+        if (!tripRow) {
+          const msg = `Trip not found: ${tripId}`;
+          await recordRejectedVanSale('TRIP_NOT_FOUND', msg, clientInvoiceNumber || null);
+          results.push({ mutationId, status: 'REJECTED', provisionalBusinessId, errorCode: 'TRIP_NOT_FOUND', errorMessage: msg });
+          continue;
+        }
+        const callerRole = normalizeRole(user.role);
+        if (!['OWNER', 'ADMIN'].includes(callerRole) && tripRow.driver_user_id !== user.sub) {
+          const msg = `Forbidden: salesman cannot bill on another user's trip '${tripId}'`;
+          await recordRejectedVanSale('FORBIDDEN_TRIP_OWNER', msg, clientInvoiceNumber || null);
+          results.push({ mutationId, status: 'REJECTED', provisionalBusinessId, errorCode: 'FORBIDDEN_TRIP_OWNER', errorMessage: msg });
           continue;
         }
 
@@ -1126,24 +1162,16 @@ export function syncRouter(authMiddleware: any) {
         try {
           invoiceNumber = formatInvoiceNumber(deviceSeries, fy, seqNo);
         } catch (e: any) {
-          results.push({
-            mutationId,
-            status: 'REJECTED',
-            provisionalBusinessId,
-            errorCode: 'INVALID_INVOICE_NUMBER',
-            errorMessage: e?.message || 'Invalid invoice number format',
-          });
+          const msg = e?.message || 'Invalid invoice number format';
+          await recordRejectedVanSale('INVALID_INVOICE_NUMBER', msg, clientInvoiceNumber || null);
+          results.push({ mutationId, status: 'REJECTED', provisionalBusinessId, errorCode: 'INVALID_INVOICE_NUMBER', errorMessage: msg });
           continue;
         }
         // Never silently renumber: if client printed a bill number offline, it MUST match
         if (clientInvoiceNumber && clientInvoiceNumber !== invoiceNumber) {
-          results.push({
-            mutationId,
-            status: 'REJECTED',
-            provisionalBusinessId,
-            errorCode: 'INVOICE_NUMBER_MISMATCH',
-            errorMessage: `Offline printed bill number '${clientInvoiceNumber}' does not match '${invoiceNumber}'`,
-          });
+          const msg = `Offline printed bill number '${clientInvoiceNumber}' does not match '${invoiceNumber}'`;
+          await recordRejectedVanSale('INVOICE_NUMBER_MISMATCH', msg, clientInvoiceNumber);
+          results.push({ mutationId, status: 'REJECTED', provisionalBusinessId, errorCode: 'INVOICE_NUMBER_MISMATCH', errorMessage: msg });
           continue;
         }
 
@@ -1151,16 +1179,12 @@ export function syncRouter(authMiddleware: any) {
           `SELECT name, legal_name, gstin, state_code, business_address, gst_inclusive FROM companies WHERE id = ?`
         ).bind(tenantId).first<any>();
         const buyer = await c.env.DB.prepare(
-          `SELECT id, name, address FROM retailers WHERE id = ? AND company_id = ?`
+          `SELECT id, name, address, credit_limit_paise, outstanding_amount_paise FROM retailers WHERE id = ? AND company_id = ?`
         ).bind(retailerId, tenantId).first<any>();
         if (!company || !buyer) {
-          results.push({
-            mutationId,
-            status: 'REJECTED',
-            provisionalBusinessId,
-            errorCode: 'NOT_FOUND',
-            errorMessage: !company ? 'Company not found' : `Retailer not found: ${retailerId}`,
-          });
+          const msg = !company ? 'Company not found' : `Retailer not found: ${retailerId}`;
+          await recordRejectedVanSale('NOT_FOUND', msg, invoiceNumber);
+          results.push({ mutationId, status: 'REJECTED', provisionalBusinessId, errorCode: 'NOT_FOUND', errorMessage: msg });
           continue;
         }
 
@@ -1307,6 +1331,7 @@ export function syncRouter(authMiddleware: any) {
         }
 
         if (validationError) {
+          await recordRejectedVanSale(validationError.code, validationError.msg, invoiceNumber);
           results.push({
             mutationId,
             status: 'REJECTED',
@@ -1321,11 +1346,23 @@ export function syncRouter(authMiddleware: any) {
 
         // Payment split (udhaar portion posts atomically to retailer_ledgers + retailers.outstanding_amount_paise)
         let udhaarPaise = 0;
+        let paidPaise = totalPaise;
         if (paymentMode === 'UDHAAR') {
           udhaarPaise = totalPaise;
+          paidPaise = 0;
         } else if (paymentMode === 'PART') {
           udhaarPaise = Math.max(0, Math.min(totalPaise, Math.floor(Number(payload?.udhaarPaise ?? 0))));
+          paidPaise = totalPaise - udhaarPaise;
         }
+
+        // Credit limit check: NEVER drop a bill already given to a shop — flag it for the Owner!
+        const creditLimitPaise = Number(buyer.credit_limit_paise ?? 0);
+        const currentOutstandingPaise = Number(buyer.outstanding_amount_paise ?? 0);
+        const projectedOutstandingPaise = currentOutstandingPaise + udhaarPaise;
+        const creditLimitExceeded = udhaarPaise > 0 && creditLimitPaise > 0 && projectedOutstandingPaise > creditLimitPaise ? 1 : 0;
+        const creditLimitFlagReason = creditLimitExceeded
+          ? `Credit limit exceeded for ${buyer.name}: outstanding ₹${(projectedOutstandingPaise / 100).toFixed(2)} > limit ₹${(creditLimitPaise / 100).toFixed(2)}`
+          : null;
 
         const ledgerStmts: D1PreparedStatement[] = [];
         if (udhaarPaise > 0) {
@@ -1353,15 +1390,23 @@ export function syncRouter(authMiddleware: any) {
             ).bind(udhaarPaise, retailerId, tenantId)
           );
         }
+        if (creditLimitExceeded) {
+          ledgerStmts.push(
+            c.env.DB.prepare(
+              `INSERT INTO audit_logs (id, company_id, user_id, action, entity_id, details, timestamp)
+               VALUES (?, ?, ?, 'CREDIT_LIMIT_EXCEEDED', ?, ?, ?)`
+            ).bind(`aud_cl_${nowMs}_${Math.random().toString(36).substring(2, 6)}`, tenantId, user.sub, invoiceId, creditLimitFlagReason, nowMs)
+          );
+        }
 
         currentSeq++;
         try {
           await c.env.DB.batch([
             c.env.DB.prepare(
-              `INSERT INTO gst_invoices (id, company_id, invoice_number, financial_year, device_series, sequence_no, order_id, doc_type, invoice_date, seller_name, seller_gstin, seller_state_code, seller_address, buyer_id, buyer_name, buyer_gstin, buyer_state_code, buyer_address, is_inter_state, prices_include_gst, taxable_paise, cgst_paise, sgst_paise, igst_paise, cess_paise, round_off_paise, total_paise, status, created_by, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, NULL, 'INVOICE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ISSUED', ?, ?)`
+              `INSERT INTO gst_invoices (id, company_id, invoice_number, financial_year, device_series, sequence_no, order_id, trip_id, payment_mode, paid_paise, udhaar_paise, credit_limit_exceeded, credit_limit_flag_reason, doc_type, invoice_date, seller_name, seller_gstin, seller_state_code, seller_address, buyer_id, buyer_name, buyer_gstin, buyer_state_code, buyer_address, is_inter_state, prices_include_gst, taxable_paise, cgst_paise, sgst_paise, igst_paise, cess_paise, round_off_paise, total_paise, status, created_by, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, 'INVOICE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ISSUED', ?, ?)`
             ).bind(
-              invoiceId, tenantId, invoiceNumber, fy, deviceSeries, seqNo, invoiceDateMs,
+              invoiceId, tenantId, invoiceNumber, fy, deviceSeries, seqNo, tripId, paymentMode, paidPaise, udhaarPaise, creditLimitExceeded, creditLimitFlagReason, invoiceDateMs,
               company.legal_name || company.name, company.gstin ?? null, company.state_code ?? null, company.business_address ?? null,
               buyer.id, buyer.name, payload?.buyerGstin ?? null, buyerStateCode ?? null, buyer.address ?? null,
               isInterState ? 1 : 0, pricesIncludeGst ? 1 : 0,
@@ -1379,12 +1424,14 @@ export function syncRouter(authMiddleware: any) {
         } catch (err: any) {
           const msg = String(err?.message || '');
           if (msg.includes('UNIQUE') && msg.includes('invoice_number')) {
+            const dupMsg = `Duplicate invoice number '${invoiceNumber}' for FY ${fy}. Never renumbered.`;
+            await recordRejectedVanSale('DUPLICATE_INVOICE_NUMBER', dupMsg, invoiceNumber);
             results.push({
               mutationId,
               status: 'REJECTED',
               provisionalBusinessId,
               errorCode: 'DUPLICATE_INVOICE_NUMBER',
-              errorMessage: `Duplicate invoice number '${invoiceNumber}' for FY ${fy}. Never renumbered.`,
+              errorMessage: dupMsg,
             });
             continue;
           }
@@ -1397,6 +1444,8 @@ export function syncRouter(authMiddleware: any) {
           provisionalBusinessId,
           serverBusinessId: invoiceId,
           serverSequence: currentSeq,
+          creditLimitExceeded: Boolean(creditLimitExceeded),
+          creditLimitFlagReason,
         });
 
       } else if (mutationType === 'VAN_RECEIPT') {

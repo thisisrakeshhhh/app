@@ -203,8 +203,8 @@ class VanBillingOutbox {
     int syncedCount = 0;
 
     for (final row in rows) {
-      if (row.syncStatus == 'SYNCED') {
-        syncedCount++;
+      if (row.syncStatus == 'SYNCED' || row.syncStatus == 'CANCELLED') {
+        if (row.syncStatus == 'SYNCED') syncedCount++;
       } else if (row.syncStatus == 'FAILED_PERMANENT' ||
           row.syncStatus == 'PERMANENT_FAILURE' ||
           row.syncStatus == 'CONFLICT' ||
@@ -221,6 +221,33 @@ class VanBillingOutbox {
       syncedCount: syncedCount,
       rejectedRows: rejectedRows,
       pendingRows: pendingRows,
+    );
+  }
+
+  /// Marks a rejected bill as CANCELLED while preserving its record permanently in Drift.
+  Future<void> cancelRejectedMutation({
+    required String id,
+    required String reason,
+  }) async {
+    await (db.update(db.outboxMutations)..where((t) => t.id.equals(id))).write(
+      OutboxMutationsCompanion(
+        syncStatus: const Value('CANCELLED'),
+        lastErrorCode: Value('CANCELLED: ${reason.trim()}'),
+      ),
+    );
+  }
+
+  /// Corrects a rejected bill's payload and requeues it as PENDING for the next sync.
+  Future<void> requeueRejectedMutation({
+    required String id,
+    required String correctedPayloadJson,
+  }) async {
+    await (db.update(db.outboxMutations)..where((t) => t.id.equals(id))).write(
+      OutboxMutationsCompanion(
+        payloadJson: Value(correctedPayloadJson),
+        syncStatus: const Value('PENDING'),
+        lastErrorCode: const Value(null),
+      ),
     );
   }
 }

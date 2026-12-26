@@ -37,11 +37,14 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
   List<Map<String, dynamic>> _retailers = [];
   Map<String, dynamic>? _companySettings;
 
-  // Tab 1: Load / Unload
-  final _tripCtrl = TextEditingController(text: 'trip_van_today');
+  // Tab 1: Load / Unload (active trip loaded automatically from server — NO typed Trip ID)
+  List<Map<String, dynamic>> _activeTrips = [];
+  String? _activeTripId;
   final _loadQtyCtrl = TextEditingController(text: '100');
   String? _loadProductId;
   List<Map<String, dynamic>> _allocations = [];
+  final Map<String, TextEditingController> _unloadRetCtrls = {};
+  final Map<String, TextEditingController> _unloadDmgCtrls = {};
 
   // Tab 2: Van Bill
   String? _billRetailerId;
@@ -69,16 +72,10 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
   final _receiptAmtCtrl = TextEditingController(text: '100');
   Map<String, dynamic>? _ledgerStatement;
 
-  // Tab 4: Settlement
-  final _sLoadedCtrl = TextEditingController(text: '100');
-  final _sSoldCtrl = TextEditingController(text: '90');
-  final _sRetCtrl = TextEditingController(text: '5');
-  final _sDmgCtrl = TextEditingController(text: '2');
-  final _sCashExpCtrl = TextEditingController(text: '0');
+  // Tab 4: Settlement — server calculates EVERYTHING except Cash Handed Over
   final _sCashHandCtrl = TextEditingController(text: '0');
-  final _sUpiCtrl = TextEditingController(text: '0');
-  final _sUdhaarCtrl = TextEditingController(text: '0');
   Map<String, dynamic>? _settlement;
+  List<Map<String, dynamic>> _serverRejectedBills = [];
 
   @override
   void initState() {
@@ -90,8 +87,13 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
   @override
   void dispose() {
     _tabs.dispose();
-    _tripCtrl.dispose();
     _loadQtyCtrl.dispose();
+    for (final c in _unloadRetCtrls.values) {
+      c.dispose();
+    }
+    for (final c in _unloadDmgCtrls.values) {
+      c.dispose();
+    }
     _billQtyCtrl.dispose();
     _billFreeQtyCtrl.dispose();
     _billSeqCtrl.dispose();
@@ -99,14 +101,7 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
     _skipReasonCtrl.dispose();
     _openBalCtrl.dispose();
     _receiptAmtCtrl.dispose();
-    _sLoadedCtrl.dispose();
-    _sSoldCtrl.dispose();
-    _sRetCtrl.dispose();
-    _sDmgCtrl.dispose();
-    _sCashExpCtrl.dispose();
     _sCashHandCtrl.dispose();
-    _sUpiCtrl.dispose();
-    _sUdhaarCtrl.dispose();
     super.dispose();
   }
 
@@ -233,6 +228,14 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
       final pRes = await http.get(_uri('/products'), headers: h);
       final rRes = await http.get(_uri('/retailers'), headers: h);
       final sRes = await http.get(_uri('/van-day/company-settings'), headers: h);
+      final tRes = await http.get(_uri('/van-day/trips/active'), headers: h);
+      if (tRes.statusCode == 200) {
+        final tj = jsonDecode(tRes.body) as Map<String, dynamic>;
+        _activeTrips = ((tj['trips'] ?? []) as List).whereType<Map<String, dynamic>>().toList();
+        if (_activeTrips.isNotEmpty) {
+          _activeTripId ??= _activeTrips.first['id']?.toString();
+        }
+      }
 
       if (pRes.statusCode == 200) {
         final raw = jsonDecode(pRes.body);
@@ -255,6 +258,10 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
       if (sRes.statusCode == 200) {
         _companySettings = jsonDecode(sRes.body) as Map<String, dynamic>;
       }
+      if (_activeTripId != null && _activeTripId!.isNotEmpty) {
+        await _refreshVanTrip();
+        await _refreshServerRejectedBills();
+      }
     } catch (e) {
       _error = 'Failed to load server data: $e';
     }
@@ -271,7 +278,107 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
     });
   }
 
+  Future<void> _refreshServerRejectedBills() async {
+    final tripId = _activeTripId;
+    if (tripId == null || tripId.isEmpty) return;
+    try {
+      final res = await http.get(
+        _uri('/van-day/rejected-bills?tripId=$tripId&status=OPEN'),
+        headers: await _headers(),
+      );
+      if (res.statusCode == 200 && mounted) {
+        final j = jsonDecode(res.body) as Map<String, dynamic>;
+        setState(() {
+          _serverRejectedBills = ((j['rejectedBills'] ?? []) as List)
+              .whereType<Map<String, dynamic>>()
+              .toList();
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _resolveRejectedLocal(OutboxMutationEntry row, {required bool cancel}) async {
+    final noteCtrl = TextEditingController(text: cancel ? 'Cancelled by salesman' : 'Corrected quantity');
+    final qtyCtrl = TextEditingController();
+    Map<String, dynamic>? parsed;
+    if (!cancel) {
+      try {
+        parsed = jsonDecode(row.payloadJson) as Map<String, dynamic>;
+        final lines = (parsed['lines'] as List?) ?? [];
+        if (lines.isNotEmpty) {
+          qtyCtrl.text = '${(lines.first as Map)['quantity'] ?? 1}';
+        }
+      } catch (_) {}
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(cancel ? 'Cancel Rejected Bill' : 'Correct & Retry Bill'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Bill: ${row.provisionalBusinessId ?? row.id}'),
+            const SizedBox(height: 8),
+            if (!cancel)
+              TextField(
+                controller: qtyCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Corrected Quantity', border: OutlineInputBorder()),
+              ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: noteCtrl,
+              decoration: const InputDecoration(labelText: 'Reason / Note (required)', border: OutlineInputBorder()),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Close')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: Text(cancel ? 'Cancel (Keep Record)' : 'Save & Retry')),
+        ],
+      ),
+    );
+    if (ok != true || noteCtrl.text.trim().isEmpty) {
+      noteCtrl.dispose();
+      qtyCtrl.dispose();
+      return;
+    }
+    if (cancel) {
+      await _outbox.cancelRejectedMutation(id: row.id, reason: noteCtrl.text.trim());
+    } else if (parsed != null) {
+      final newQty = int.tryParse(qtyCtrl.text.trim()) ?? 0;
+      final lines = (parsed['lines'] as List?) ?? [];
+      if (newQty > 0 && lines.isNotEmpty) {
+        (lines.first as Map)['quantity'] = newQty;
+      }
+      await _outbox.requeueRejectedMutation(id: row.id, correctedPayloadJson: jsonEncode(parsed));
+    }
+    // Also mark server-side van_rejected_bills row if present
+    final serverMatch = _serverRejectedBills
+        .where((b) => b['idempotency_key'] == row.idempotencyKey)
+        .firstOrNull;
+    if (serverMatch != null) {
+      try {
+        await http.post(
+          _uri('/van-day/rejected-bills/${serverMatch['id']}/resolve'),
+          headers: await _headers(),
+          body: jsonEncode({
+            'action': cancel ? 'CANCEL' : 'CORRECT',
+            'note': noteCtrl.text.trim(),
+          }),
+        );
+      } catch (_) {}
+    }
+    noteCtrl.dispose();
+    qtyCtrl.dispose();
+    await _refreshOutboxSummary();
+    await _refreshServerRejectedBills();
+    _msg(info: cancel ? 'Bill cancelled (record kept).' : 'Bill updated and queued for retry.');
+  }
+
   Future<void> _loadVanStock() async {
+    final tripId = _activeTripId;
+    if (tripId == null || tripId.isEmpty) return _msg(err: 'No active trip assigned to you.');
     if (_loadProductId == null) return _msg(err: 'Select a product');
     final qty = int.tryParse(_loadQtyCtrl.text.trim()) ?? 0;
     if (qty <= 0) return _msg(err: 'Enter positive quantity');
@@ -281,7 +388,7 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
         _uri('/van-day/load'),
         headers: await _headers(),
         body: jsonEncode({
-          'tripId': _tripCtrl.text.trim(),
+          'tripId': tripId,
           'items': [
             {'productId': _loadProductId, 'quantity': qty}
           ],
@@ -289,7 +396,7 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
       );
       final j = jsonDecode(res.body);
       if (res.statusCode >= 300) throw Exception(j['error'] ?? 'HTTP ${res.statusCode}');
-      _msg(info: 'Loaded $qty into trip ${_tripCtrl.text.trim()}');
+      _msg(info: 'Loaded $qty into active trip');
       await _refreshVanTrip();
     } catch (e) {
       _msg(err: '$e');
@@ -299,17 +406,56 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
   }
 
   Future<void> _refreshVanTrip() async {
-    final res = await http.get(_uri('/van-day/load/${_tripCtrl.text.trim()}'), headers: await _headers());
+    final tripId = _activeTripId;
+    if (tripId == null || tripId.isEmpty) return;
+    final res = await http.get(_uri('/van-day/load/$tripId'), headers: await _headers());
     if (res.statusCode == 200) {
       final j = jsonDecode(res.body);
-      if (mounted) setState(() => _allocations = ((j['allocations'] ?? []) as List).whereType<Map<String, dynamic>>().toList());
+      final list = ((j['allocations'] ?? []) as List).whereType<Map<String, dynamic>>().toList();
+      for (final a in list) {
+        final id = a['id'].toString();
+        _unloadRetCtrls.putIfAbsent(id, () => TextEditingController(text: '${a['available_qty'] ?? 0}'));
+        _unloadDmgCtrls.putIfAbsent(id, () => TextEditingController(text: '0'));
+      }
+      if (mounted) setState(() => _allocations = list);
+    }
+  }
+
+  Future<void> _saveUnload(Map<String, dynamic> alloc) async {
+    final allocId = alloc['id'].toString();
+    final returnedQty = int.tryParse(_unloadRetCtrls[allocId]?.text.trim() ?? '0') ?? -1;
+    final damagedQty = int.tryParse(_unloadDmgCtrls[allocId]?.text.trim() ?? '0') ?? -1;
+    if (returnedQty < 0 || damagedQty < 0) {
+      return _msg(err: 'Returned and damaged counts must be 0 or positive.');
+    }
+    setState(() => _loading = true);
+    try {
+      final res = await http.post(
+        _uri('/van-day/unload'),
+        headers: await _headers(),
+        body: jsonEncode({
+          'allocationId': allocId,
+          'returnedQty': returnedQty,
+          'damagedQty': damagedQty,
+        }),
+      );
+      final j = jsonDecode(res.body);
+      if (res.statusCode >= 300) throw Exception(j['error'] ?? 'HTTP ${res.statusCode}');
+      _msg(info: 'Unloaded: returned $returnedQty, damaged $damagedQty (reconciled once).');
+      await _refreshVanTrip();
+    } catch (e) {
+      _msg(err: '$e');
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
   Future<void> _acceptVanTrip() async {
+    final tripId = _activeTripId;
+    if (tripId == null || tripId.isEmpty) return _msg(err: 'No active trip assigned.');
     setState(() => _loading = true);
     try {
-      final res = await http.post(_uri('/van-day/load/${_tripCtrl.text.trim()}/accept'), headers: await _headers());
+      final res = await http.post(_uri('/van-day/load/$tripId/accept'), headers: await _headers());
       final j = jsonDecode(res.body);
       if (res.statusCode >= 300) throw Exception(j['error'] ?? 'HTTP ${res.statusCode}');
       _msg(info: 'Accepted ${j['acceptedRows']} allocation(s).');
@@ -365,14 +511,16 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
   Future<void> _queueOfflineVanLoad() async {
     final orgId = _orgId;
     final userId = _userId;
+    final tripId = _activeTripId;
     if (orgId == null || userId == null) return _msg(err: 'Sign in required.');
+    if (tripId == null || tripId.isEmpty) return _msg(err: 'No active trip assigned.');
     if (_loadProductId == null) return _msg(err: 'Select a product');
     final qty = int.tryParse(_loadQtyCtrl.text.trim()) ?? 0;
     if (qty <= 0) return _msg(err: 'Enter positive quantity');
     await _outbox.enqueueVanLoad(
       organizationId: orgId,
       userId: userId,
-      tripId: _tripCtrl.text.trim(),
+      tripId: tripId,
       productId: _loadProductId!,
       quantity: qty,
     );
@@ -383,7 +531,9 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
   Future<void> _queueOfflineBill() async {
     final orgId = _orgId;
     final userId = _userId;
+    final tripId = _activeTripId;
     if (orgId == null || userId == null) return _msg(err: 'Sign in required.');
+    if (tripId == null || tripId.isEmpty) return _msg(err: 'No active trip assigned.');
     if (_billRetailerId == null || _billProductId == null) return _msg(err: 'Select shop and product');
     final series = _assignedSeries;
     if (series == null || series.isEmpty) {
@@ -400,10 +550,21 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
         : (_paymentMode == 'PART' ? totalPaise ~/ 2 : 0);
     final paidPaise = totalPaise - udhaarPaise;
 
+    // Offline credit limit warning (never drops bill already given to shop)
+    String? creditWarn;
+    if (udhaarPaise > 0) {
+      final shop = _retailers.where((r) => r['id']?.toString() == _billRetailerId).firstOrNull;
+      final limit = ((shop?['credit_limit_paise'] ?? shop?['creditLimitPaise']) as num?)?.toInt() ?? 0;
+      final outstanding = ((shop?['outstanding_amount_paise'] ?? shop?['outstandingAmountPaise']) as num?)?.toInt() ?? 0;
+      if (limit > 0 && (outstanding + udhaarPaise) > limit) {
+        creditWarn = ' ⚠️ Credit limit exceeded — flagged for Owner on sync.';
+      }
+    }
+
     final entry = await _outbox.enqueueVanBill(
       organizationId: orgId,
       userId: userId,
-      tripId: _tripCtrl.text.trim(),
+      tripId: tripId,
       retailerId: _billRetailerId!,
       deviceSeries: series,
       invoiceSeq: seq,
@@ -422,7 +583,7 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
     );
     setState(() => _billSeqCtrl.text = '${seq + 1}');
     await _refreshOutboxSummary();
-    _msg(info: 'Bill ${entry.provisionalBusinessId} queued offline in Drift.');
+    _msg(info: 'Bill ${entry.provisionalBusinessId} queued offline.$creditWarn');
   }
 
   Future<void> _queueOfflineSkipShop() async {
@@ -501,26 +662,23 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
   }
 
   Future<void> _computeSettlement() async {
+    final tripId = _activeTripId;
+    if (tripId == null || tripId.isEmpty) return _msg(err: 'No active trip assigned.');
     setState(() => _loading = true);
     try {
+      // ONLY cashHandedOverPaise + tripId are sent — server calculates EVERYTHING else!
       final res = await http.post(
         _uri('/van-day/settlements/compute'),
         headers: await _headers(),
         body: jsonEncode({
-          'loadedQty': int.tryParse(_sLoadedCtrl.text) ?? 0,
-          'soldQty': int.tryParse(_sSoldCtrl.text) ?? 0,
-          'returnedQty': int.tryParse(_sRetCtrl.text) ?? 0,
-          'damagedQty': int.tryParse(_sDmgCtrl.text) ?? 0,
-          'cashExpectedPaise': ((double.tryParse(_sCashExpCtrl.text) ?? 0) * 100).round(),
-          'cashHandedOverPaise': ((double.tryParse(_sCashHandCtrl.text) ?? 0) * 100).round(),
-          'upiTotalPaise': ((double.tryParse(_sUpiCtrl.text) ?? 0) * 100).round(),
-          'udhaarTotalPaise': ((double.tryParse(_sUdhaarCtrl.text) ?? 0) * 100).round(),
+          'tripId': tripId,
+          'cashHandedOverPaise': ((double.tryParse(_sCashHandCtrl.text.trim()) ?? 0) * 100).round(),
         }),
       );
       final j = jsonDecode(res.body);
       if (res.statusCode >= 300) throw Exception(j['error'] ?? 'HTTP ${res.statusCode}');
       setState(() => _settlement = j['settlement'] as Map<String, dynamic>);
-      _msg(info: 'Settlement computed (shortage: ${_settlement?['shortageQty']}).');
+      _msg(info: 'Server computed settlement (shortage: ${_settlement?['shortageQty']}).');
     } catch (e) {
       _msg(err: '$e');
     } finally {
@@ -531,9 +689,17 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
   Future<void> _closeSettlement() async {
     final id = _settlement?['id']?.toString();
     if (id == null) return _msg(err: 'Compute settlement first');
+    await _refreshOutboxSummary();
     setState(() => _loading = true);
     try {
-      final res = await http.post(_uri('/van-day/settlements/$id/close'), headers: await _headers());
+      final res = await http.post(
+        _uri('/van-day/settlements/$id/close'),
+        headers: await _headers(),
+        body: jsonEncode({
+          'pendingBillCount': _outboxSummary.pendingCount,
+          'rejectedBillCount': _outboxSummary.rejectedCount,
+        }),
+      );
       final j = jsonDecode(res.body);
       if (res.statusCode >= 300) throw Exception(j['error'] ?? 'HTTP ${res.statusCode}');
       setState(() => _settlement = {...?_settlement, 'status': 'CLOSED'});
@@ -595,11 +761,28 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
             ],
           ),
           if (_outboxSummary.rejectedRows.isNotEmpty) ...[
-            const SizedBox(height: 4),
+            const SizedBox(height: 6),
             ..._outboxSummary.rejectedRows.take(5).map(
-                  (r) => Text(
-                    'Rejected ${r.mutationType} (${r.provisionalBusinessId ?? r.id}): ${r.lastErrorCode ?? 'UNKNOWN_ERROR'}',
-                    style: const TextStyle(color: Color(0xFFB91C1C), fontSize: 11, fontWeight: FontWeight.w600),
+                  (r) => Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Rejected ${r.mutationType} (${r.provisionalBusinessId ?? r.id}): ${r.lastErrorCode ?? 'UNKNOWN_ERROR'}',
+                            style: const TextStyle(color: Color(0xFFB91C1C), fontSize: 11, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => _resolveRejectedLocal(r, cancel: false),
+                          child: const Text('Fix', style: TextStyle(fontSize: 11)),
+                        ),
+                        TextButton(
+                          onPressed: () => _resolveRejectedLocal(r, cancel: true),
+                          child: const Text('Cancel', style: TextStyle(fontSize: 11, color: Color(0xFFB91C1C))),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
           ],
@@ -644,7 +827,38 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
   Widget _buildLoadTab() => ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          TextField(controller: _tripCtrl, decoration: const InputDecoration(labelText: 'Trip ID', border: OutlineInputBorder())),
+          if (_activeTrips.isEmpty)
+            const Card(
+              child: Padding(
+                padding: EdgeInsets.all(12),
+                child: Text('No active trip assigned to you.', style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            )
+          else if (_activeTrips.length == 1)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.local_shipping_outlined),
+                title: Text('Active Trip: ${_activeTrips.first['tripNumber'] ?? _activeTripId}'),
+                subtitle: Text('Status: ${_activeTrips.first['status'] ?? 'ACTIVE'}'),
+              ),
+            )
+          else
+            DropdownButtonFormField<String>(
+              initialValue: _activeTripId,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Active Trip', border: OutlineInputBorder()),
+              items: _activeTrips
+                  .map((t) => DropdownMenuItem(
+                        value: t['id'].toString(),
+                        child: Text('${t['tripNumber'] ?? t['id']} (${t['status']})'),
+                      ))
+                  .toList(),
+              onChanged: (v) async {
+                setState(() => _activeTripId = v);
+                await _refreshVanTrip();
+                await _refreshServerRejectedBills();
+              },
+            ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
             initialValue: _loadProductId,
@@ -667,14 +881,70 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
             const SizedBox(width: 8),
             Expanded(child: OutlinedButton(onPressed: _refreshVanTrip, child: const Text('Refresh'))),
           ]),
-          const SizedBox(height: 12),
-          ..._allocations.map((a) => Card(
-                child: ListTile(
-                  title: Text('${a['product_name'] ?? a['product_id']}'),
-                  subtitle: Text('Loaded: ${a['allocated_qty']} • Sold: ${a['delivered_qty']} • Ret: ${a['returned_qty']} • Dmg: ${a['damaged_qty']}'),
-                  trailing: Text('${a['status']}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 11)),
+          const SizedBox(height: 16),
+          const Text('Unload & Shortage Count / अनलोड और कमी', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+          const SizedBox(height: 8),
+          ..._allocations.map((a) {
+            final id = a['id'].toString();
+            final loaded = (a['allocated_qty'] as num?)?.toInt() ?? 0;
+            final sold = (a['delivered_qty'] as num?)?.toInt() ?? 0;
+            final ret = (a['returned_qty'] as num?)?.toInt() ?? 0;
+            final dmg = (a['damaged_qty'] as num?)?.toInt() ?? 0;
+            final shortage = loaded - sold - ret - dmg;
+            final reconciled = a['status'] == 'RECONCILED';
+            _unloadRetCtrls.putIfAbsent(id, () => TextEditingController(text: '$shortage'));
+            _unloadDmgCtrls.putIfAbsent(id, () => TextEditingController(text: '0'));
+            return Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: Text('${a['product_name'] ?? a['product_id']}', style: const TextStyle(fontWeight: FontWeight.w700))),
+                        Text('${a['status']}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 11)),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text('Loaded: $loaded • Sold: $sold • Returned: $ret • Damaged: $dmg'),
+                    Text(
+                      'Shortage: $shortage',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: shortage == 0 ? const Color(0xFF059669) : const Color(0xFFB45309),
+                      ),
+                    ),
+                    if (!reconciled) ...[
+                      const SizedBox(height: 8),
+                      Row(children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _unloadRetCtrls[id],
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(labelText: 'Return Qty', border: OutlineInputBorder(), isDense: true),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: _unloadDmgCtrls[id],
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(labelText: 'Damaged Qty', border: OutlineInputBorder(), isDense: true),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        ElevatedButton(
+                          onPressed: _loading ? null : () => _saveUnload(a),
+                          child: const Text('Unload'),
+                        ),
+                      ]),
+                    ],
+                  ],
                 ),
-              )),
+              ),
+            );
+          }),
         ],
       );
 
@@ -824,45 +1094,75 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
         ],
       );
 
-  Widget _buildSettlementTab() => ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Row(children: [
-            Expanded(child: TextField(controller: _sLoadedCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Loaded', border: OutlineInputBorder()))),
-            const SizedBox(width: 8),
-            Expanded(child: TextField(controller: _sSoldCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Sold', border: OutlineInputBorder()))),
-          ]),
-          const SizedBox(height: 10),
-          Row(children: [
-            Expanded(child: TextField(controller: _sRetCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Returned', border: OutlineInputBorder()))),
-            const SizedBox(width: 8),
-            Expanded(child: TextField(controller: _sDmgCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Damaged', border: OutlineInputBorder()))),
-          ]),
-          const SizedBox(height: 10),
-          Row(children: [
-            Expanded(child: TextField(controller: _sCashExpCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Cash Expected ₹', border: OutlineInputBorder()))),
-            const SizedBox(width: 8),
-            Expanded(child: TextField(controller: _sCashHandCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Cash Handed ₹', border: OutlineInputBorder()))),
-          ]),
-          const SizedBox(height: 12),
-          Row(children: [
-            Expanded(child: ElevatedButton(onPressed: _computeSettlement, child: const Text('Compute'))),
-            const SizedBox(width: 8),
-            Expanded(child: ElevatedButton(onPressed: _closeSettlement, style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0F172A), foregroundColor: Colors.white), child: const Text('Approve & Close'))),
-          ]),
-          if (_settlement != null) ...[
-            const SizedBox(height: 12),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Status: ${_settlement!['status']}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                  Text('Shortage Qty: ${_settlement!['shortageQty']}'),
-                  Text('Cash Diff: ${_rs((_settlement!['cashDiffPaise'] ?? 0) as num)}'),
-                ]),
-              ),
+  Widget _buildSettlementTab() {
+    final blocked = _outboxSummary.pendingCount > 0 ||
+        _outboxSummary.rejectedCount > 0 ||
+        ((_settlement?['openRejectedBillsCount'] as num?)?.toInt() ?? 0) > 0;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text(
+          'All quantities, cash expected, UPI & udhaar are calculated by the server. Enter only cash actually handed over.',
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _sCashHandCtrl,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+            labelText: 'Cash Handed Over (₹) / जमा नकद',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (blocked)
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: const Color(0xFFFEF2F2), borderRadius: BorderRadius.circular(8)),
+            child: const Text(
+              'Day close blocked: sync pending bills and resolve rejected bills first.',
+              style: TextStyle(color: Color(0xFF991B1B), fontWeight: FontWeight.w700, fontSize: 12),
             ),
-          ],
+          ),
+        Row(children: [
+          Expanded(child: ElevatedButton(onPressed: _loading ? null : _computeSettlement, child: const Text('Compute from Server'))),
+          const SizedBox(width: 8),
+          Expanded(
+            child: ElevatedButton(
+              onPressed: (_loading || blocked) ? null : _closeSettlement,
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0F172A), foregroundColor: Colors.white),
+              child: const Text('Approve & Close'),
+            ),
+          ),
+        ]),
+        if (_settlement != null) ...[
+          const SizedBox(height: 12),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Status: ${_settlement!['status']}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                const Divider(),
+                Text('Loaded: ${_settlement!['loadedQty']} • Sold: ${_settlement!['soldQty']}'),
+                Text('Returned: ${_settlement!['returnedQty']} • Damaged: ${_settlement!['damagedQty']}'),
+                Text('Shortage Qty: ${_settlement!['shortageQty']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                const Divider(),
+                Text('Cash Expected: ${_rs((_settlement!['cashExpectedPaise'] ?? 0) as num)}'),
+                Text('Cash Handed Over: ${_rs((_settlement!['cashHandedOverPaise'] ?? 0) as num)}'),
+                Text('Cash Diff: ${_rs((_settlement!['cashDiffPaise'] ?? 0) as num)}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text('UPI Total: ${_rs((_settlement!['upiTotalPaise'] ?? 0) as num)}'),
+                Text('Udhaar Total: ${_rs((_settlement!['udhaarTotalPaise'] ?? 0) as num)}'),
+                if (((_settlement!['creditFlaggedCount'] as num?)?.toInt() ?? 0) > 0)
+                  Text(
+                    'Credit Limit Flagged Bills: ${_settlement!['creditFlaggedCount']}',
+                    style: const TextStyle(color: Color(0xFFB45309), fontWeight: FontWeight.w800),
+                  ),
+              ]),
+            ),
+          ),
         ],
-      );
+      ],
+    );
+  }
 }

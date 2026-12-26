@@ -349,9 +349,84 @@ export function createVanDayRouter(authMiddleware: any) {
     return c.json({ success: true, tripId, loadedItems: items.length }, 201);
   });
 
+  // --------------------------------------------------------------------------
+  // Active trip lookup & trip-ownership guard
+  // --------------------------------------------------------------------------
+  router.get('/trips/active', async (c) => {
+    const user = c.get('user');
+    const role = normalizeRole(user.role);
+    const sql = ['OWNER', 'ADMIN', 'WAREHOUSE'].includes(role)
+      ? `SELECT id, trip_number AS tripNumber, driver_user_id AS driverUserId, vehicle_number AS vehicleNumber, route_area AS routeArea, status, created_at AS createdAt
+         FROM delivery_trips WHERE company_id = ? AND status IN ('PLANNED', 'IN_TRANSIT', 'DISPATCHED') ORDER BY created_at DESC`
+      : `SELECT id, trip_number AS tripNumber, driver_user_id AS driverUserId, vehicle_number AS vehicleNumber, route_area AS routeArea, status, created_at AS createdAt
+         FROM delivery_trips WHERE company_id = ? AND driver_user_id = ? AND status IN ('PLANNED', 'IN_TRANSIT', 'DISPATCHED') ORDER BY created_at DESC`;
+    const stmt = ['OWNER', 'ADMIN', 'WAREHOUSE'].includes(role)
+      ? c.env.DB.prepare(sql).bind(user.company_id)
+      : c.env.DB.prepare(sql).bind(user.company_id, user.sub);
+    const { results } = await stmt.all();
+    return c.json({ trips: results || [] });
+  });
+
+  // --------------------------------------------------------------------------
+  // Rejected offline van bills (audit trail + resolution)
+  // --------------------------------------------------------------------------
+  router.get('/rejected-bills', async (c) => {
+    const user = c.get('user');
+    const tripId = c.req.query('tripId')?.trim();
+    const status = c.req.query('status')?.trim().toUpperCase();
+    const role = normalizeRole(user.role);
+    const clauses: string[] = ['company_id = ?'];
+    const params: any[] = [user.company_id];
+    if (tripId) { clauses.push('trip_id = ?'); params.push(tripId); }
+    if (status) { clauses.push('status = ?'); params.push(status); }
+    if (!['OWNER', 'ADMIN', 'WAREHOUSE'].includes(role)) {
+      clauses.push('user_id = ?');
+      params.push(user.sub);
+    }
+    const { results } = await c.env.DB.prepare(
+      `SELECT * FROM van_rejected_bills WHERE ${clauses.join(' AND ')} ORDER BY created_at DESC`
+    ).bind(...params).all();
+    return c.json({ rejectedBills: results || [] });
+  });
+
+  router.post('/rejected-bills/:id/resolve', async (c) => {
+    const user = c.get('user');
+    const id = c.req.param('id');
+    const body = await c.req.json().catch(() => ({}));
+    const action = String(body.action ?? '').trim().toUpperCase();
+    const note = String(body.note ?? '').trim();
+    if (!['CORRECT', 'CANCEL'].includes(action) || !note) {
+      return c.json({ error: 'action (CORRECT or CANCEL) and non-empty note are required' }, 400);
+    }
+    const existing = await c.env.DB.prepare(
+      `SELECT * FROM van_rejected_bills WHERE id = ? AND company_id = ?`
+    ).bind(id, user.company_id).first() as any;
+    if (!existing) return c.json({ error: 'Rejected bill record not found' }, 404);
+    const role = normalizeRole(user.role);
+    if (!['OWNER', 'ADMIN'].includes(role) && existing.user_id !== user.sub) {
+      return c.json({ error: 'Permission denied' }, 403);
+    }
+    if (existing.status !== 'OPEN') {
+      return c.json({ error: `Rejected bill already resolved as ${existing.status}` }, 409);
+    }
+    const newStatus = action === 'CORRECT' ? 'CORRECTED' : 'CANCELLED';
+    const now = Date.now();
+    await c.env.DB.prepare(
+      `UPDATE van_rejected_bills SET status = ?, resolution_note = ?, resolved_by = ?, resolved_at = ?, updated_at = ?
+       WHERE id = ? AND company_id = ? AND status = 'OPEN'`
+    ).bind(newStatus, note, user.sub, now, now, id, user.company_id).run();
+    return c.json({ success: true, id, status: newStatus, resolutionNote: note, resolvedBy: user.sub, resolvedAt: now });
+  });
+
   router.get('/load/:tripId', async (c) => {
     const user = c.get('user');
+    const role = normalizeRole(user.role);
     const tripId = c.req.param('tripId');
+    const trip = await c.env.DB.prepare('SELECT id, driver_user_id FROM delivery_trips WHERE id = ? AND company_id = ?')
+      .bind(tripId, user.company_id).first() as any;
+    if (trip && !['OWNER', 'ADMIN', 'WAREHOUSE'].includes(role) && trip.driver_user_id !== user.sub) {
+      return c.json({ error: 'Permission denied: salesman can only view his own trip' }, 403);
+    }
     const { results } = await c.env.DB.prepare(
       `SELECT v.*, p.name AS product_name, p.hsn_code, p.gst_rate_bps
        FROM van_stock_allocations v
@@ -360,16 +435,27 @@ export function createVanDayRouter(authMiddleware: any) {
     ).bind(user.company_id, tripId).all();
     return c.json({
       tripId,
-      allocations: (results || []).map((r: any) => ({
-        ...r,
-        available_qty: Math.max(0, Number(r.allocated_qty) - Number(r.delivered_qty) - Number(r.returned_qty) - Number(r.damaged_qty)),
-      })),
+      allocations: (results || []).map((r: any) => {
+        const shortage = Number(r.allocated_qty) - Number(r.delivered_qty) - Number(r.returned_qty) - Number(r.damaged_qty);
+        return {
+          ...r,
+          available_qty: Math.max(0, shortage),
+          shortage_qty: shortage,
+        };
+      }),
     });
   });
 
   router.post('/load/:tripId/accept', async (c) => {
     const user = c.get('user');
+    const role = normalizeRole(user.role);
     const tripId = c.req.param('tripId');
+    const trip = await c.env.DB.prepare('SELECT id, driver_user_id FROM delivery_trips WHERE id = ? AND company_id = ?')
+      .bind(tripId, user.company_id).first() as any;
+    if (!trip) return c.json({ error: 'Trip not found' }, 404);
+    if (!['OWNER', 'ADMIN', 'WAREHOUSE'].includes(role) && trip.driver_user_id !== user.sub) {
+      return c.json({ error: 'Permission denied: salesman can only accept his own trip' }, 403);
+    }
     const now = Date.now();
     const res = await c.env.DB.prepare(
       `UPDATE van_stock_allocations SET status = 'IN_TRANSIT', updated_at = ?
@@ -380,6 +466,7 @@ export function createVanDayRouter(authMiddleware: any) {
 
   router.post('/unload', async (c) => {
     const user = c.get('user');
+    const role = normalizeRole(user.role);
     const body = await c.req.json();
     const allocationId = String(body.allocationId ?? '').trim();
     const returnedQty = Math.floor(Number(body.returnedQty ?? 0));
@@ -391,6 +478,11 @@ export function createVanDayRouter(authMiddleware: any) {
       `SELECT * FROM van_stock_allocations WHERE id = ? AND company_id = ?`
     ).bind(allocationId, user.company_id).first() as any;
     if (!row) return c.json({ error: 'Allocation not found' }, 404);
+    const trip = await c.env.DB.prepare('SELECT id, driver_user_id FROM delivery_trips WHERE id = ? AND company_id = ?')
+      .bind(row.trip_id, user.company_id).first() as any;
+    if (trip && !['OWNER', 'ADMIN', 'WAREHOUSE'].includes(role) && trip.driver_user_id !== user.sub) {
+      return c.json({ error: 'Permission denied: salesman can only unload his own trip' }, 403);
+    }
     if (row.status === 'RECONCILED') {
       return c.json({ error: 'Allocation already reconciled (prevents double unload)' }, 409);
     }
@@ -478,23 +570,78 @@ export function createVanDayRouter(authMiddleware: any) {
   });
 
   // --------------------------------------------------------------------------
-  // 5. Daily Evening Settlement (locked by trigger once CLOSED)
+  // 5. Daily Evening Settlement — SERVER-CALCULATED ONLY (ignores client totals!)
+  //    User sends ONLY cashHandedOverPaise + tripId.
+  //    Only OWNER or ADMIN may close a day; blocked while pending/rejected bills exist.
   // --------------------------------------------------------------------------
   router.post('/settlements/compute', async (c) => {
     const user = c.get('user');
-    const body = await c.req.json();
-    const salespersonId = String(body.salespersonId ?? user.sub).trim();
+    const role = normalizeRole(user.role);
+    const body = await c.req.json().catch(() => ({}));
+    const requestedTripId = String(body.tripId ?? '').trim();
+    const cashHandedOverPaise = Math.max(0, Math.floor(Number(body.cashHandedOverPaise ?? 0)));
     const settlementDate = String(body.settlementDate ?? new Date(Date.now() + 19800000).toISOString().slice(0, 10));
-    const loadedQty = Math.floor(Number(body.loadedQty ?? 0));
-    const soldQty = Math.floor(Number(body.soldQty ?? 0));
-    const returnedQty = Math.floor(Number(body.returnedQty ?? 0));
-    const damagedQty = Math.floor(Number(body.damagedQty ?? 0));
+
+    let trip: any = null;
+    if (requestedTripId) {
+      trip = await c.env.DB.prepare(
+        `SELECT id, driver_user_id FROM delivery_trips WHERE id = ? AND company_id = ?`
+      ).bind(requestedTripId, user.company_id).first();
+      if (!trip) return c.json({ error: `Trip not found: ${requestedTripId}` }, 404);
+      if (!['OWNER', 'ADMIN'].includes(role) && trip.driver_user_id !== user.sub) {
+        return c.json({ error: 'Permission denied: salesman can only settle his own trip' }, 403);
+      }
+    } else {
+      trip = await c.env.DB.prepare(
+        `SELECT id, driver_user_id FROM delivery_trips WHERE company_id = ? AND driver_user_id = ? ORDER BY created_at DESC LIMIT 1`
+      ).bind(user.company_id, user.sub).first();
+    }
+
+    const tripId = trip?.id ?? null;
+    const salespersonId = trip?.driver_user_id ?? user.sub;
+
+    // Server calculates ALL quantities strictly from van_stock_allocations (client values IGNORED)
+    const allocAgg = tripId
+      ? await c.env.DB.prepare(
+          `SELECT
+             COALESCE(SUM(allocated_qty), 0) AS loaded_qty,
+             COALESCE(SUM(delivered_qty), 0) AS sold_qty,
+             COALESCE(SUM(returned_qty), 0) AS returned_qty,
+             COALESCE(SUM(damaged_qty), 0) AS damaged_qty
+           FROM van_stock_allocations WHERE company_id = ? AND trip_id = ?`
+        ).bind(user.company_id, tripId).first() as any
+      : { loaded_qty: 0, sold_qty: 0, returned_qty: 0, damaged_qty: 0 };
+
+    const loadedQty = Number(allocAgg?.loaded_qty ?? 0);
+    const soldQty = Number(allocAgg?.sold_qty ?? 0);
+    const returnedQty = Number(allocAgg?.returned_qty ?? 0);
+    const damagedQty = Number(allocAgg?.damaged_qty ?? 0);
     const shortageQty = loadedQty - soldQty - returnedQty - damagedQty;
-    const cashExpectedPaise = Math.floor(Number(body.cashExpectedPaise ?? 0));
-    const cashHandedOverPaise = Math.floor(Number(body.cashHandedOverPaise ?? 0));
+
+    // Server calculates cash/UPI/udhaar strictly from issued GST invoices (client values IGNORED)
+    const invAgg = tripId
+      ? await c.env.DB.prepare(
+          `SELECT
+             COALESCE(SUM(CASE WHEN payment_mode = 'CASH' THEN paid_paise WHEN payment_mode = 'PART' THEN paid_paise ELSE 0 END), 0) AS cash_expected_paise,
+             COALESCE(SUM(CASE WHEN payment_mode = 'UPI' THEN paid_paise ELSE 0 END), 0) AS upi_total_paise,
+             COALESCE(SUM(udhaar_paise), 0) AS udhaar_total_paise,
+             COALESCE(SUM(credit_limit_exceeded), 0) AS credit_flagged_count
+           FROM gst_invoices WHERE company_id = ? AND trip_id = ? AND status = 'ISSUED'`
+        ).bind(user.company_id, tripId).first() as any
+      : { cash_expected_paise: 0, upi_total_paise: 0, udhaar_total_paise: 0, credit_flagged_count: 0 };
+
+    const cashExpectedPaise = Number(invAgg?.cash_expected_paise ?? 0);
+    const upiTotalPaise = Number(invAgg?.upi_total_paise ?? 0);
+    const udhaarTotalPaise = Number(invAgg?.udhaar_total_paise ?? 0);
+    const creditFlaggedCount = Number(invAgg?.credit_flagged_count ?? 0);
     const cashDiffPaise = cashHandedOverPaise - cashExpectedPaise;
-    const upiTotalPaise = Math.floor(Number(body.upiTotalPaise ?? 0));
-    const udhaarTotalPaise = Math.floor(Number(body.udhaarTotalPaise ?? 0));
+
+    const rejRow = tripId
+      ? await c.env.DB.prepare(
+          `SELECT COUNT(*) AS cnt FROM van_rejected_bills WHERE company_id = ? AND trip_id = ? AND status = 'OPEN'`
+        ).bind(user.company_id, tripId).first() as any
+      : { cnt: 0 };
+    const openRejectedBillsCount = Number(rejRow?.cnt ?? 0);
 
     const existing = await c.env.DB.prepare(
       `SELECT id, status FROM van_settlements WHERE company_id = ? AND salesperson_id = ? AND settlement_date = ?`
@@ -508,20 +655,24 @@ export function createVanDayRouter(authMiddleware: any) {
     const id = existing?.id || `set_${crypto.randomUUID().slice(0, 12)}`;
     if (existing) {
       await c.env.DB.prepare(
-        `UPDATE van_settlements SET loaded_qty=?, sold_qty=?, returned_qty=?, damaged_qty=?, shortage_qty=?, cash_expected_paise=?, cash_handed_over_paise=?, cash_diff_paise=?, upi_total_paise=?, udhaar_total_paise=?, updated_at=? WHERE id=? AND company_id=?`
-      ).bind(loadedQty, soldQty, returnedQty, damagedQty, shortageQty, cashExpectedPaise, cashHandedOverPaise, cashDiffPaise, upiTotalPaise, udhaarTotalPaise, now, id, user.company_id).run();
+        `UPDATE van_settlements SET trip_id=?, loaded_qty=?, sold_qty=?, returned_qty=?, damaged_qty=?, shortage_qty=?, cash_expected_paise=?, cash_handed_over_paise=?, cash_diff_paise=?, upi_total_paise=?, udhaar_total_paise=?, updated_at=? WHERE id=? AND company_id=?`
+      ).bind(tripId, loadedQty, soldQty, returnedQty, damagedQty, shortageQty, cashExpectedPaise, cashHandedOverPaise, cashDiffPaise, upiTotalPaise, udhaarTotalPaise, now, id, user.company_id).run();
     } else {
       await c.env.DB.prepare(
-        `INSERT INTO van_settlements (id, company_id, salesperson_id, settlement_date, loaded_qty, sold_qty, returned_qty, damaged_qty, shortage_qty, cash_expected_paise, cash_handed_over_paise, cash_diff_paise, upi_total_paise, udhaar_total_paise, status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?, ?)`
-      ).bind(id, user.company_id, salespersonId, settlementDate, loadedQty, soldQty, returnedQty, damagedQty, shortageQty, cashExpectedPaise, cashHandedOverPaise, cashDiffPaise, upiTotalPaise, udhaarTotalPaise, now, now).run();
+        `INSERT INTO van_settlements (id, company_id, salesperson_id, trip_id, settlement_date, loaded_qty, sold_qty, returned_qty, damaged_qty, shortage_qty, cash_expected_paise, cash_handed_over_paise, cash_diff_paise, upi_total_paise, udhaar_total_paise, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?, ?)`
+      ).bind(id, user.company_id, salespersonId, tripId, settlementDate, loadedQty, soldQty, returnedQty, damagedQty, shortageQty, cashExpectedPaise, cashHandedOverPaise, cashDiffPaise, upiTotalPaise, udhaarTotalPaise, now, now).run();
     }
 
     return c.json({
       success: true,
       settlement: {
-        id, salespersonId, settlementDate, loadedQty, soldQty, returnedQty, damagedQty, shortageQty,
-        cashExpectedPaise, cashHandedOverPaise, cashDiffPaise, upiTotalPaise, udhaarTotalPaise,
+        id, tripId, salespersonId, settlementDate,
+        loadedQty, soldQty, returnedQty, damagedQty, shortageQty,
+        cashExpectedPaise, cashHandedOverPaise, cashDiffPaise,
+        upiTotalPaise, udhaarTotalPaise,
+        creditFlaggedCount,
+        openRejectedBillsCount,
         status: 'OPEN',
       },
     });
@@ -529,10 +680,44 @@ export function createVanDayRouter(authMiddleware: any) {
 
   router.post('/settlements/:id/close', async (c) => {
     const user = c.get('user');
-    if (normalizeRole(user.role) !== 'OWNER') {
-      return c.json({ error: 'Permission denied: only OWNER can approve and close daily settlement' }, 403);
+    const role = normalizeRole(user.role);
+    if (!['OWNER', 'ADMIN'].includes(role)) {
+      return c.json({ error: 'Permission denied: only OWNER or ADMIN can close a day' }, 403);
     }
     const id = c.req.param('id');
+    const body = await c.req.json().catch(() => ({}));
+    const pendingBillCount = Math.max(0, Math.floor(Number(body.pendingBillCount ?? 0)));
+    const rejectedBillCount = Math.max(0, Math.floor(Number(body.rejectedBillCount ?? 0)));
+
+    const settlement = await c.env.DB.prepare(
+      `SELECT id, trip_id, status FROM van_settlements WHERE id = ? AND company_id = ?`
+    ).bind(id, user.company_id).first() as any;
+    if (!settlement) return c.json({ error: 'Settlement not found' }, 404);
+    if (settlement.status === 'CLOSED') {
+      return c.json({ error: 'Settlement already CLOSED' }, 409);
+    }
+
+    // Block day close while ANY pending or rejected bill exists for this trip
+    if (pendingBillCount > 0 || rejectedBillCount > 0) {
+      return c.json({
+        error: `Cannot close day: phone reports ${pendingBillCount} pending and ${rejectedBillCount} rejected bill(s). Sync or resolve them first.`,
+        code: 'PENDING_OR_REJECTED_BILLS',
+      }, 409);
+    }
+    if (settlement.trip_id) {
+      const openRej = await c.env.DB.prepare(
+        `SELECT COUNT(*) AS cnt FROM van_rejected_bills WHERE company_id = ? AND trip_id = ? AND status = 'OPEN'`
+      ).bind(user.company_id, settlement.trip_id).first() as any;
+      const openCount = Number(openRej?.cnt ?? 0);
+      if (openCount > 0) {
+        return c.json({
+          error: `Cannot close day: ${openCount} unresolved rejected bill(s) exist for trip ${settlement.trip_id}. Correct or cancel them first.`,
+          code: 'UNRESOLVED_REJECTED_BILLS',
+          openRejectedBillsCount: openCount,
+        }, 409);
+      }
+    }
+
     const now = Date.now();
     try {
       const res = await c.env.DB.prepare(

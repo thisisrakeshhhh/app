@@ -23,6 +23,8 @@ void main() {
     late http.Client client;
     late String salesToken;
     late String ownerToken;
+    late String adminToken;
+    late String deliveryToken;
     late Directory tempDir;
 
     const orgId = 'comp_1';
@@ -73,6 +75,22 @@ void main() {
       );
       expect(oRes.statusCode, 200, reason: 'Owner login failed: ${oRes.body}');
       ownerToken = jsonDecode(oRes.body)['access_token'] as String;
+
+      final aRes = await client.post(
+        Uri.parse('$baseUrl/auth/login'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'username': 'admin', 'password': 'password123'}),
+      );
+      expect(aRes.statusCode, 200, reason: 'Admin login failed: ${aRes.body}');
+      adminToken = jsonDecode(aRes.body)['access_token'] as String;
+
+      final dRes = await client.post(
+        Uri.parse('$baseUrl/auth/login'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'username': 'delivery', 'password': 'password123'}),
+      );
+      expect(dRes.statusCode, 200, reason: 'Delivery login failed: ${dRes.body}');
+      deliveryToken = jsonDecode(dRes.body)['access_token'] as String;
     });
 
     tearDownAll(() async {
@@ -405,19 +423,99 @@ void main() {
       );
       expect((jsonDecode(invStill3.body)['invoices'] as List).length, 3);
 
-      // === PHASE 6: RETURN 10 & SETTLE (shortage 0, cash & udhaar exact) ===
+      // === PHASE 6: RETURN 10 (ONCE), FAKE SETTLEMENT NUMBERS, BLOCK CLOSE, AUTH CHECKS, CREDIT LIMIT FLAG ===
+      // Salesman active trip auto-lookup
+      final activeRes = await client.get(
+        Uri.parse('$baseUrl/van-day/trips/active'),
+        headers: {'Authorization': 'Bearer $salesToken'},
+      );
+      expect(activeRes.statusCode, 200);
+      expect((jsonDecode(activeRes.body)['trips'] as List).any((t) => t['id'] == tripId), isTrue);
+
+      // Different user (delivery) MUST be blocked (403) from another salesman's trip
+      final wrongTripRes = await client.get(
+        Uri.parse('$baseUrl/van-day/load/$tripId'),
+        headers: {'Authorization': 'Bearer $deliveryToken'},
+      );
+      expect(wrongTripRes.statusCode, 403);
+      final wrongSettleRes = await client.post(
+        Uri.parse('$baseUrl/van-day/settlements/compute'),
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $deliveryToken'},
+        body: jsonEncode({'tripId': tripId, 'cashHandedOverPaise': 0}),
+      );
+      expect(wrongSettleRes.statusCode, 403);
+
+      // Credit-limit exceed check: Bill on a shop whose credit limit is lower than udhaar -> COMMITTED & FLAGGED (never dropped)
+      final lowShopRes = await client.post(
+        Uri.parse('$baseUrl/retailers'),
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $ownerToken'},
+        body: jsonEncode({
+          'name': 'Low Credit Shop',
+          'contactNumber': '9811112233',
+          'classification': 'A',
+          'creditLimitPaise': 5000, // ₹50 limit
+        }),
+      );
+      expect(lowShopRes.statusCode, anyOf(200, 201), reason: lowShopRes.body);
+      final lowShopJson = jsonDecode(lowShopRes.body) as Map;
+      final lowShopId = (lowShopJson['id'] ?? (lowShopJson['retailer'] as Map?)?['id']) as String;
+      final clPushRes = await client.post(
+        Uri.parse('$baseUrl/sync/push'),
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $salesToken'},
+        body: jsonEncode({
+          'clientBatchId': 'cl_test_1',
+          'organizationId': orgId,
+          'userId': salesUserId,
+          'mutations': [
+            {
+              'mutationId': 'mut_cl_1',
+              'sequenceOrder': 99,
+              'idempotencyKey': 'idem_cl_test_1',
+              'mutationType': 'VAN_SALE',
+              'payload': {
+                'tripId': tripId,
+                'retailerId': lowShopId,
+                'deviceSeries': series,
+                'invoiceSeq': 5,
+                'paymentMode': 'UDHAAR',
+                'lines': [
+                  {'productId': prodId, 'quantity': 1, 'unitName': 'packet', 'unitPricePaise': unitPrice}
+                ],
+              },
+            }
+          ],
+        }),
+      );
+      expect(clPushRes.statusCode, 200);
+      final clResult = (jsonDecode(clPushRes.body)['results'] as List).first as Map;
+      expect(clResult['status'], 'COMMITTED', reason: 'Bill already given to shop MUST NOT be dropped');
+      expect(clResult['creditLimitExceeded'], isTrue);
+
+      // Return remaining 9 (since 10 were sold in bills 1-3 + 1 in credit-limit bill = 11 sold, 9 left)
       final unloadRes = await client.post(
         Uri.parse('$baseUrl/van-day/unload'),
         headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $ownerToken'},
         body: jsonEncode({
           'allocationId': allocationId,
-          'returnedQty': 10,
+          'returnedQty': 9,
           'damagedQty': 0,
         }),
       );
       expect(unloadRes.statusCode, 200, reason: unloadRes.body);
 
-      // Godown restored from 80 -> 90 (net 10 sold)
+      // Second unload MUST fail (409) — godown updated exactly once
+      final unload2Res = await client.post(
+        Uri.parse('$baseUrl/van-day/unload'),
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $ownerToken'},
+        body: jsonEncode({
+          'allocationId': allocationId,
+          'returnedQty': 1,
+          'damagedQty': 0,
+        }),
+      );
+      expect(unload2Res.statusCode, 409);
+
+      // Godown restored from 80 -> 89 (net 11 sold)
       final pFinalRes = await client.get(
         Uri.parse('$baseUrl/products'),
         headers: {'Authorization': 'Bearer $salesToken'},
@@ -425,32 +523,98 @@ void main() {
       final pFinalRaw = jsonDecode(pFinalRes.body);
       final pFinalList = (pFinalRaw is List ? pFinalRaw : (pFinalRaw as Map)['products'] as List).cast<Map>();
       final prodFinal = pFinalList.firstWhere((p) => p['id'] == prodId);
-      expect((prodFinal['stock_quantity'] ?? prodFinal['stockQuantity']) as num, 90);
+      expect((prodFinal['stock_quantity'] ?? prodFinal['stockQuantity']) as num, 89);
       expect((prodFinal['reserved_quantity'] ?? prodFinal['reservedQuantity'] ?? 0) as num, 0);
 
-      // Compute & close settlement: cash = 50000 (R1) + 10000 (R3 part) + 10000 (R2 receipt) = 70000
-      // udhaar = 30000 (R2) + 10000 (R3 part) = 40000
+      // Send FAKED settlement numbers — server MUST IGNORE them and calculate from D1!
+      // Actual D1: loaded=20, sold=11, returned=9, damaged=0, shortage=0
+      // Cash expected from GST invoices: 50000 (R1) + 10000 (R3 part) = 60000
+      // Udhaar from GST invoices: 30000 (R2) + 10000 (R3 part) + 10000 (lowShop) = 50000
       final settleRes = await client.post(
         Uri.parse('$baseUrl/van-day/settlements/compute'),
-        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $ownerToken'},
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $salesToken'},
         body: jsonEncode({
-          'salespersonId': salesUserId,
-          'loadedQty': 20,
-          'soldQty': 10,
-          'returnedQty': 10,
-          'damagedQty': 0,
-          'cashExpectedPaise': 70000,
-          'cashHandedOverPaise': 70000,
-          'upiTotalPaise': 0,
-          'udhaarTotalPaise': 40000,
+          'tripId': tripId,
+          'loadedQty': 999,
+          'soldQty': 1,
+          'returnedQty': 998,
+          'damagedQty': 50,
+          'cashExpectedPaise': 1,
+          'upiTotalPaise': 999999,
+          'udhaarTotalPaise': 0,
+          'cashHandedOverPaise': 60000,
         }),
       );
       expect(settleRes.statusCode, 200, reason: settleRes.body);
       final settlement = jsonDecode(settleRes.body)['settlement'] as Map;
+      final settlementId = settlement['id'] as String;
+      expect(settlement['loadedQty'], 20);
+      expect(settlement['soldQty'], 11);
+      expect(settlement['returnedQty'], 9);
+      expect(settlement['damagedQty'], 0);
       expect(settlement['shortageQty'], 0);
+      expect(settlement['cashExpectedPaise'], 60000);
       expect(settlement['cashDiffPaise'], 0);
-      expect(settlement['cashHandedOverPaise'], 70000);
-      expect(settlement['udhaarTotalPaise'], 40000);
+      expect(settlement['upiTotalPaise'], 0);
+      expect(settlement['udhaarTotalPaise'], 50000);
+      expect(settlement['creditFlaggedCount'], 1);
+      expect(settlement['openRejectedBillsCount'], 1);
+
+      // Salesman MUST be blocked (403) from closing a day
+      final salesCloseRes = await client.post(
+        Uri.parse('$baseUrl/van-day/settlements/$settlementId/close'),
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $salesToken'},
+        body: jsonEncode({'pendingBillCount': 0, 'rejectedBillCount': 0}),
+      );
+      expect(salesCloseRes.statusCode, 403);
+
+      // Closing with a pending bill on phone MUST be blocked (409)
+      final pendingCloseRes = await client.post(
+        Uri.parse('$baseUrl/van-day/settlements/$settlementId/close'),
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $ownerToken'},
+        body: jsonEncode({'pendingBillCount': 1, 'rejectedBillCount': 0}),
+      );
+      expect(pendingCloseRes.statusCode, 409);
+
+      // Closing while server has OPEN rejected bill MUST be blocked (409)
+      final rejCloseRes = await client.post(
+        Uri.parse('$baseUrl/van-day/settlements/$settlementId/close'),
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $ownerToken'},
+        body: jsonEncode({'pendingBillCount': 0, 'rejectedBillCount': 0}),
+      );
+      expect(rejCloseRes.statusCode, 409);
+
+      // Cancel the rejected bill (keeping audit record permanently)
+      final rejListRes = await client.get(
+        Uri.parse('$baseUrl/van-day/rejected-bills?tripId=$tripId'),
+        headers: {'Authorization': 'Bearer $ownerToken'},
+      );
+      expect(rejListRes.statusCode, 200);
+      final rejBills = (jsonDecode(rejListRes.body)['rejectedBills'] as List).cast<Map>();
+      expect(rejBills.length, 1);
+      final rejId = rejBills.first['id'] as String;
+      final resolveRes = await client.post(
+        Uri.parse('$baseUrl/van-day/rejected-bills/$rejId/resolve'),
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $ownerToken'},
+        body: jsonEncode({'action': 'CANCEL', 'note': 'Oversell bill cancelled after check'}),
+      );
+      expect(resolveRes.statusCode, 200);
+
+      // Record is still kept with status CANCELLED
+      final rejAfterRes = await client.get(
+        Uri.parse('$baseUrl/van-day/rejected-bills?tripId=$tripId'),
+        headers: {'Authorization': 'Bearer $ownerToken'},
+      );
+      expect(((jsonDecode(rejAfterRes.body)['rejectedBills'] as List).first as Map)['status'], 'CANCELLED');
+
+      // Now ADMIN can close the day (200 CLOSED)
+      final adminCloseRes = await client.post(
+        Uri.parse('$baseUrl/van-day/settlements/$settlementId/close'),
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $adminToken'},
+        body: jsonEncode({'pendingBillCount': 0, 'rejectedBillCount': 0}),
+      );
+      expect(adminCloseRes.statusCode, 200, reason: adminCloseRes.body);
+      expect(jsonDecode(adminCloseRes.body)['status'], 'CLOSED');
 
       await db2.close();
     });
