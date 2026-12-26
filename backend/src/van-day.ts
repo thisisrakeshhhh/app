@@ -55,6 +55,53 @@ export function createVanDayRouter(authMiddleware: any) {
   });
 
   // --------------------------------------------------------------------------
+  // 1b. Server-assigned device bill series (no hard-coded 'A1')
+  // --------------------------------------------------------------------------
+  router.post('/device-series', async (c) => {
+    const user = c.get('user');
+    const body = await c.req.json().catch(() => ({}));
+    const deviceId = String(body.deviceId ?? '').trim();
+    if (!deviceId || deviceId.length > 128) {
+      return c.json({ error: 'Valid deviceId (1..128 chars) is required' }, 400);
+    }
+    const existing = await c.env.DB.prepare(
+      `SELECT series_code AS seriesCode, device_id AS deviceId, created_at AS createdAt
+       FROM device_bill_series WHERE company_id = ? AND device_id = ?`
+    ).bind(user.company_id, deviceId).first() as any;
+    if (existing) {
+      return c.json({ success: true, ...existing, reused: true });
+    }
+    const cntRow = await c.env.DB.prepare(
+      `SELECT COUNT(*) AS cnt FROM device_bill_series WHERE company_id = ?`
+    ).bind(user.company_id).first() as any;
+    let nextNum = Number(cntRow?.cnt ?? 0) + 1;
+    let seriesCode = `V${nextNum}`;
+    const now = Date.now();
+    // Retry briefly if concurrent assignment grabbed the same sequence number
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        await c.env.DB.prepare(
+          `INSERT INTO device_bill_series (id, company_id, device_id, series_code, assigned_by, created_at)
+           VALUES (?, ?, ?, ?, ?, ?)`
+        ).bind(`dbs_${crypto.randomUUID().slice(0, 10)}`, user.company_id, deviceId, seriesCode, user.sub, now).run();
+        return c.json({ success: true, deviceId, seriesCode, createdAt: now, reused: false }, 201);
+      } catch (e: any) {
+        const msg = String(e?.message || '');
+        if (msg.includes('device_id')) {
+          const raceWinner = await c.env.DB.prepare(
+            `SELECT series_code AS seriesCode, device_id AS deviceId, created_at AS createdAt
+             FROM device_bill_series WHERE company_id = ? AND device_id = ?`
+          ).bind(user.company_id, deviceId).first() as any;
+          if (raceWinner) return c.json({ success: true, ...raceWinner, reused: true });
+        }
+        nextNum++;
+        seriesCode = `V${nextNum}`;
+      }
+    }
+    return c.json({ error: 'Could not allocate unique device bill series' }, 409);
+  });
+
+  // --------------------------------------------------------------------------
   // 2. Immutable GST Invoices (using product's own HSN & GST bps — NO defaults)
   // --------------------------------------------------------------------------
   router.post('/invoices', async (c) => {

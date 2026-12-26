@@ -473,7 +473,36 @@ export function syncRouter(authMiddleware: any) {
         const nowMs = Date.now();
         currentSeq++;
 
-        // Batch execution: Order + Order Items + Stock Reservations + Outbox Audit
+        // If order carries udhaar/credit portion, record double-entry debit in retailer_ledgers atomically
+        const udhaarPaise = Math.max(0, Math.min(serverTotalAmountPaise, Math.floor(Number(payload?.udhaarPaise ?? 0))));
+        const udhaarStatements: D1PreparedStatement[] = [];
+        if (udhaarPaise > 0) {
+          const prevLed = await c.env.DB.prepare(
+            `SELECT running_balance_paise FROM retailer_ledgers WHERE company_id = ? AND retailer_id = ? ORDER BY created_at DESC LIMIT 1`
+          ).bind(tenantId, retailerId).first<{ running_balance_paise: number }>();
+          const newRunning = Number(prevLed?.running_balance_paise ?? 0) + udhaarPaise;
+          udhaarStatements.push(
+            c.env.DB.prepare(
+              `INSERT INTO retailer_ledgers (id, company_id, retailer_id, entry_type, amount_paise, running_balance_paise, reference_id, notes, created_by, created_at)
+               VALUES (?, ?, ?, 'INVOICE_DEBIT', ?, ?, ?, ?, ?, ?)`
+            ).bind(
+              `led_ord_${nowMs}_${Math.random().toString(36).substring(2, 6)}`,
+              tenantId,
+              retailerId,
+              udhaarPaise,
+              newRunning,
+              orderId,
+              `Offline van bill (${payload?.paymentMode ?? 'UDHAAR'})`,
+              user.sub,
+              nowMs
+            ),
+            c.env.DB.prepare(
+              `UPDATE retailers SET outstanding_amount_paise = outstanding_amount_paise + ? WHERE id = ? AND company_id = ?`
+            ).bind(udhaarPaise, retailerId, tenantId)
+          );
+        }
+
+        // Batch execution: Order + Order Items + Stock Reservations + Udhaar Ledger + Outbox Audit
         const batchStatements: D1PreparedStatement[] = [
           c.env.DB.prepare(
             `INSERT INTO orders (id, company_id, retailer_id, employee_id, status, total_amount_paise, created_at, updated_at, idempotency_key)
@@ -488,6 +517,7 @@ export function syncRouter(authMiddleware: any) {
           ),
 
           ...stockReservationStatements,
+          ...udhaarStatements,
 
           c.env.DB.prepare(
             `INSERT INTO server_outbox_audit (id, organization_id, user_id, idempotency_key, mutation_type, payload_hash, payload_json, provisional_business_id, server_business_id, client_sequence_order, server_sequence_order, processed_at_epoch_ms)
@@ -1065,6 +1095,98 @@ export function syncRouter(authMiddleware: any) {
           serverBusinessId: retailerId,
           serverSequence: currentSeq
         });
+
+      } else if (mutationType === 'VAN_RECEIPT') {
+        const retailerId = String(payload?.retailerId ?? '').trim();
+        const amountPaise = Math.floor(Number(payload?.amountPaise ?? 0));
+        if (!retailerId || amountPaise <= 0) {
+          results.push({ mutationId, status: 'REJECTED', provisionalBusinessId, errorCode: 'BAD_REQUEST', errorMessage: 'retailerId and positive amountPaise required' });
+          continue;
+        }
+        const nowMs = Date.now();
+        currentSeq++;
+        const prevLed = await c.env.DB.prepare(
+          `SELECT running_balance_paise FROM retailer_ledgers WHERE company_id = ? AND retailer_id = ? ORDER BY created_at DESC LIMIT 1`
+        ).bind(tenantId, retailerId).first<{ running_balance_paise: number }>();
+        const newRunning = Number(prevLed?.running_balance_paise ?? 0) - amountPaise;
+        const receiptId = `rcpt_${nowMs}_${Math.random().toString(36).substring(2, 6)}`;
+        await c.env.DB.batch([
+          c.env.DB.prepare(
+            `INSERT INTO retailer_ledgers (id, company_id, retailer_id, entry_type, amount_paise, running_balance_paise, reference_id, notes, created_by, created_at)
+             VALUES (?, ?, ?, 'PAYMENT_CREDIT', ?, ?, ?, ?, ?, ?)`
+          ).bind(receiptId, tenantId, retailerId, amountPaise, newRunning, payload?.paymentMode ?? 'CASH', payload?.notes ?? 'Offline van receipt', user.sub, nowMs),
+          c.env.DB.prepare(
+            `UPDATE retailers SET outstanding_amount_paise = MAX(0, outstanding_amount_paise - ?) WHERE id = ? AND company_id = ?`
+          ).bind(amountPaise, retailerId, tenantId),
+          c.env.DB.prepare(
+            `INSERT INTO server_outbox_audit (id, organization_id, user_id, idempotency_key, mutation_type, payload_hash, payload_json, provisional_business_id, server_business_id, client_sequence_order, server_sequence_order, processed_at_epoch_ms)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ).bind(`audit_${nowMs}_${Math.random().toString(36).substring(2, 9)}_${currentSeq}`, tenantId, user.sub, idempotencyKey, mutationType, payloadHash, payloadString, provisionalBusinessId || null, receiptId, sequenceOrder || 0, currentSeq, nowMs),
+        ]);
+        results.push({ mutationId, status: 'COMMITTED', provisionalBusinessId, serverBusinessId: receiptId, serverSequence: currentSeq });
+
+      } else if (mutationType === 'SKIP_SHOP') {
+        const retailerId = String(payload?.retailerId ?? '').trim();
+        const reason = String(payload?.reason ?? '').trim();
+        if (!retailerId || !reason) {
+          results.push({ mutationId, status: 'REJECTED', provisionalBusinessId, errorCode: 'BAD_REQUEST', errorMessage: 'retailerId and reason required for SKIP_SHOP' });
+          continue;
+        }
+        const nowMs = Date.now();
+        currentSeq++;
+        const skipId = `skip_${nowMs}_${Math.random().toString(36).substring(2, 6)}`;
+        await c.env.DB.batch([
+          c.env.DB.prepare(
+            `INSERT INTO audit_logs (id, company_id, user_id, action, entity_id, details, timestamp)
+             VALUES (?, ?, ?, 'SHOP_SKIPPED', ?, ?, ?)`
+          ).bind(skipId, tenantId, user.sub, retailerId, reason, nowMs),
+          c.env.DB.prepare(
+            `INSERT INTO server_outbox_audit (id, organization_id, user_id, idempotency_key, mutation_type, payload_hash, payload_json, provisional_business_id, server_business_id, client_sequence_order, server_sequence_order, processed_at_epoch_ms)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ).bind(`audit_${nowMs}_${Math.random().toString(36).substring(2, 9)}_${currentSeq}`, tenantId, user.sub, idempotencyKey, mutationType, payloadHash, payloadString, provisionalBusinessId || null, skipId, sequenceOrder || 0, currentSeq, nowMs),
+        ]);
+        results.push({ mutationId, status: 'COMMITTED', provisionalBusinessId, serverBusinessId: skipId, serverSequence: currentSeq });
+
+      } else if (mutationType === 'VAN_LOAD') {
+        const tripId = String(payload?.tripId ?? `trip_van_${Date.now()}`).trim();
+        const productId = String(payload?.productId ?? '').trim();
+        const qty = Math.floor(Number(payload?.quantity ?? 0));
+        if (!productId || qty <= 0) {
+          results.push({ mutationId, status: 'REJECTED', provisionalBusinessId, errorCode: 'BAD_REQUEST', errorMessage: 'productId and positive quantity required for VAN_LOAD' });
+          continue;
+        }
+        const p = await c.env.DB.prepare('SELECT stock_quantity, reserved_quantity FROM products WHERE id = ? AND company_id = ?').bind(productId, tenantId).first<any>();
+        const avail = p ? Number(p.stock_quantity) - Number(p.reserved_quantity ?? 0) : 0;
+        if (!p || avail < qty) {
+          results.push({ mutationId, status: 'REJECTED', provisionalBusinessId, errorCode: 'INSUFFICIENT_STOCK', errorMessage: `Available ${avail}, requested ${qty}` });
+          continue;
+        }
+        const nowMs = Date.now();
+        currentSeq++;
+        const allocId = `vsa_${nowMs}_${Math.random().toString(36).substring(2, 6)}`;
+        const existingTrip = await c.env.DB.prepare('SELECT id FROM delivery_trips WHERE id = ? AND company_id = ?').bind(tripId, tenantId).first();
+        const stmts: D1PreparedStatement[] = [];
+        if (!existingTrip) {
+          stmts.push(
+            c.env.DB.prepare(
+              `INSERT INTO delivery_trips (id, company_id, trip_number, driver_user_id, status, created_by, created_at, updated_at)
+               VALUES (?, ?, ?, ?, 'PLANNED', ?, ?, ?)`
+            ).bind(tripId, tenantId, `VAN-${tripId.slice(-6).toUpperCase()}`, user.sub, user.sub, nowMs, nowMs)
+          );
+        }
+        stmts.push(
+          c.env.DB.prepare(`UPDATE products SET stock_quantity = stock_quantity - ? WHERE id = ? AND company_id = ? AND stock_quantity >= ?`).bind(qty, productId, tenantId, qty),
+          c.env.DB.prepare(
+            `INSERT INTO van_stock_allocations (id, company_id, trip_id, product_id, allocated_qty, delivered_qty, returned_qty, damaged_qty, status, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, 0, 0, 0, 'ALLOCATED', ?, ?)`
+          ).bind(allocId, tenantId, tripId, productId, qty, nowMs, nowMs),
+          c.env.DB.prepare(
+            `INSERT INTO server_outbox_audit (id, organization_id, user_id, idempotency_key, mutation_type, payload_hash, payload_json, provisional_business_id, server_business_id, client_sequence_order, server_sequence_order, processed_at_epoch_ms)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ).bind(`audit_${nowMs}_${Math.random().toString(36).substring(2, 9)}_${currentSeq}`, tenantId, user.sub, idempotencyKey, mutationType, payloadHash, payloadString, provisionalBusinessId || null, allocId, sequenceOrder || 0, currentSeq, nowMs)
+        );
+        await c.env.DB.batch(stmts);
+        results.push({ mutationId, status: 'COMMITTED', provisionalBusinessId, serverBusinessId: allocId, serverSequence: currentSeq });
 
       } else {
         // Mutation type without a real domain handler: MUST NEVER BE ACCEPTED SILENTLY
