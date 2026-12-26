@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:drift/drift.dart';
+import '../../domain/billing/gst_invoice_engine.dart';
 import 'app_database.dart';
 
 /// Summary of van-day offline mutations stored in the existing Drift
@@ -22,8 +23,8 @@ class VanOutboxSummary {
 
 /// Offline-first queue helper for Van Day operations:
 /// - [VAN_LOAD]
-/// - [CREATE_ORDER] (van bill with server-assigned [deviceSeries], [invoiceSeq],
-///   [paymentMode], [paidPaise], [udhaarPaise])
+/// - [VAN_SALE] (atomic GST invoice with exact offline bill number,
+///   deducts trip van stock ONLY — never touches godown/reserved stock)
 /// - [VAN_RECEIPT] (udhaar payment collection)
 /// - [SKIP_SHOP] (visited/skipped shop reason)
 ///
@@ -33,7 +34,7 @@ class VanOutboxSummary {
 class VanBillingOutbox {
   static const List<String> vanMutationTypes = [
     'VAN_LOAD',
-    'CREATE_ORDER',
+    'VAN_SALE',
     'VAN_RECEIPT',
     'SKIP_SHOP',
   ];
@@ -73,43 +74,52 @@ class VanBillingOutbox {
   Future<OutboxMutationEntry> enqueueVanBill({
     required String organizationId,
     required String userId,
+    required String tripId,
     required String retailerId,
     required String deviceSeries,
     required int invoiceSeq,
-    required List<Map<String, dynamic>> items,
+    required List<Map<String, dynamic>> lines,
     required String paymentMode,
     required int paidPaise,
     required int udhaarPaise,
-    int? totalAmountPaise,
-    String? tripId,
+    String? invoiceNumber,
+    int? invoiceDateMs,
     String? idempotencyKey,
     int? nowMs,
   }) {
     final ts = nowMs ?? DateTime.now().millisecondsSinceEpoch;
+    final cleanTrip = tripId.trim();
+    if (cleanTrip.isEmpty) {
+      throw ArgumentError('tripId is required for VAN_SALE.');
+    }
     final cleanSeries = deviceSeries.trim().toUpperCase();
     if (cleanSeries.isEmpty) {
       throw ArgumentError('Server-assigned deviceSeries is required before billing.');
     }
-    final key = idempotencyKey ?? 'idem_van_bill_${cleanSeries}_${invoiceSeq}_$retailerId';
-    final mutId = 'mut_van_bill_${cleanSeries}_${invoiceSeq}_$ts';
+    final invDateMs = invoiceDateMs ?? ts;
+    final fy = getIndianFinancialYearCode(DateTime.fromMillisecondsSinceEpoch(invDateMs, isUtc: true));
+    final printedNumber = invoiceNumber ?? formatInvoiceNumber(cleanSeries, fy, invoiceSeq);
+    final key = idempotencyKey ?? 'idem_van_sale_${cleanSeries}_${fy}_${invoiceSeq}_$retailerId';
+    final mutId = 'mut_van_sale_${cleanSeries}_${invoiceSeq}_$ts';
     final payload = <String, dynamic>{
+      'tripId': cleanTrip,
       'retailerId': retailerId,
       'deviceSeries': cleanSeries,
       'invoiceSeq': invoiceSeq,
+      'invoiceNumber': printedNumber,
+      'invoiceDateMs': invDateMs,
       'paymentMode': paymentMode,
       'paidPaise': paidPaise,
       'udhaarPaise': udhaarPaise,
-      'items': items,
-      if (tripId != null && tripId.isNotEmpty) 'tripId': tripId,
-      if (totalAmountPaise != null) 'totals': {'totalAmountPaise': totalAmountPaise},
+      'lines': lines,
     };
     return db.outboxDao.insertOrderMutationAtomic(
       id: mutId,
       organizationId: organizationId,
       userId: userId,
       idempotencyKey: key,
-      mutationType: 'CREATE_ORDER',
-      provisionalBusinessId: 'PROV-BILL-$cleanSeries-$invoiceSeq',
+      mutationType: 'VAN_SALE',
+      provisionalBusinessId: printedNumber,
       createdAtEpochMs: ts,
       payloadJson: jsonEncode(payload),
     );
@@ -195,7 +205,8 @@ class VanBillingOutbox {
     for (final row in rows) {
       if (row.syncStatus == 'SYNCED') {
         syncedCount++;
-      } else if (row.syncStatus == 'PERMANENT_FAILURE' ||
+      } else if (row.syncStatus == 'FAILED_PERMANENT' ||
+          row.syncStatus == 'PERMANENT_FAILURE' ||
           row.syncStatus == 'CONFLICT' ||
           row.syncStatus == 'REJECTED') {
         rejectedRows.add(row);

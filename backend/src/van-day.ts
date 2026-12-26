@@ -250,6 +250,14 @@ export function createVanDayRouter(authMiddleware: any) {
     }, 201);
   });
 
+  router.get('/invoices', async (c) => {
+    const user = c.get('user');
+    const { results } = await c.env.DB.prepare(
+      `SELECT * FROM gst_invoices WHERE company_id = ? ORDER BY created_at DESC`
+    ).bind(user.company_id).all();
+    return c.json({ invoices: results || [] });
+  });
+
   router.get('/invoices/:id', async (c) => {
     const user = c.get('user');
     const id = c.req.param('id');

@@ -17,7 +17,7 @@ void main() {
     drift.driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   });
 
-  group('Offline Van Billing — Real Flutter Drift Outbox -> Local D1 Wire Test', () {
+  group('Offline Van Billing — Real VAN_SALE Drift Outbox -> Local D1 Wire Test', () {
     late Process serverProcess;
     late String baseUrl;
     late http.Client client;
@@ -30,7 +30,7 @@ void main() {
 
     setUpAll(() async {
       client = http.Client();
-      tempDir = await Directory.systemTemp.createTemp('routidrow_van_offline_');
+      tempDir = await Directory.systemTemp.createTemp('routidrow_van_sale_');
 
       final completer = Completer<String>();
       serverProcess = await Process.start(
@@ -110,7 +110,6 @@ void main() {
       expect(s1, isNot('A1'));
       expect(s1, isNotEmpty);
 
-      // Re-requesting same deviceId returns the exact same series idempotently
       final d1Again = await client.post(
         Uri.parse('$baseUrl/van-day/device-series'),
         headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $salesToken'},
@@ -119,7 +118,6 @@ void main() {
       expect(d1Again.statusCode, 200);
       expect(jsonDecode(d1Again.body)['seriesCode'], s1);
 
-      // A second device gets a distinct series code
       final d2 = await client.post(
         Uri.parse('$baseUrl/van-day/device-series'),
         headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $salesToken'},
@@ -131,20 +129,28 @@ void main() {
       expect(s2, isNot('A1'));
     });
 
-    test('Offline load + 3 bills + receipt + skip -> restart app -> reconnect -> sync twice -> exact server state', () async {
-      // Snapshot initial server state for P2 and R1/R2/R3
-      final pBeforeRes = await client.get(
+    test('Load 20 -> offline bill 5+3+2 as VAN_SALE -> restart -> sync twice -> exact GST invoices, van=10, godown-20, reserved=0 -> reject oversell -> return 10 & settle shortage 0', () async {
+      // 0. Create a GST-configured product (price ₹100.00 = 10000 paise, HSN 21069099, GST 5%, godown stock 100)
+      final createProdRes = await client.post(
         Uri.parse('$baseUrl/products'),
-        headers: {'Authorization': 'Bearer $salesToken'},
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $ownerToken'},
+        body: jsonEncode({
+          'name': 'Masala Namkeen 200g',
+          'category': 'Namkeen',
+          'pricePaise': 10000,
+          'stockQuantity': 100,
+          'unit': 'packet',
+          'hsnCode': '21069099',
+          'gstRateBps': 500,
+          'cessRateBps': 0,
+        }),
       );
-      expect(pBeforeRes.statusCode, 200);
-      final pBeforeRaw = jsonDecode(pBeforeRes.body);
-      final pBeforeList = (pBeforeRaw is List ? pBeforeRaw : (pBeforeRaw as Map)['products'] as List);
-      final p2Before = pBeforeList.cast<Map>().firstWhere((p) => p['id'] == 'P2');
-      final initialP2Stock = (p2Before['stock_quantity'] ?? p2Before['stockQuantity']) as num;
-      final initialP2Reserved = (p2Before['reserved_quantity'] ?? p2Before['reservedQuantity'] ?? 0) as num;
-      final unitPriceP2 = ((p2Before['price_paise'] ?? p2Before['pricePaise']) as num).toInt();
+      expect(createProdRes.statusCode, anyOf(200, 201), reason: createProdRes.body);
+      final createProdBody = jsonDecode(createProdRes.body) as Map;
+      final prodId = (createProdBody['id'] ?? (createProdBody['product'] as Map?)?['id']) as String;
+      const unitPrice = 10000;
 
+      // Snapshot initial retailer balances
       final rBeforeRes = await client.get(
         Uri.parse('$baseUrl/retailers'),
         headers: {'Authorization': 'Bearer $salesToken'},
@@ -152,95 +158,102 @@ void main() {
       expect(rBeforeRes.statusCode, 200);
       final rBeforeRaw = jsonDecode(rBeforeRes.body);
       final rBeforeList = (rBeforeRaw is List ? rBeforeRaw : rBeforeRaw['retailers'] as List).cast<Map>();
-      num balOf(String id) => (rBeforeList.firstWhere((r) => r['id'] == id)['outstanding_amount_paise'] ??
-          rBeforeList.firstWhere((r) => r['id'] == id)['outstandingAmountPaise'] ??
-          0) as num;
-      final r1Before = balOf('R1');
-      final r2Before = balOf('R2');
-      final r3Before = balOf('R3');
+      num balOf(List<Map> list, String id) {
+        final row = list.firstWhere((r) => r['id'] == id);
+        return (row['outstanding_amount_paise'] ?? row['outstandingAmountPaise'] ?? 0) as num;
+      }
 
-      final oBeforeRes = await client.get(
-        Uri.parse('$baseUrl/orders'),
-        headers: {'Authorization': 'Bearer $ownerToken'},
-      );
-      expect(oBeforeRes.statusCode, 200);
-      final oBeforeRaw = jsonDecode(oBeforeRes.body);
-      final initialOrderCount = (oBeforeRaw is List ? oBeforeRaw : (oBeforeRaw['orders'] as List)).length;
+      final r1Before = balOf(rBeforeList, 'R1');
+      final r2Before = balOf(rBeforeList, 'R2');
+      final r3Before = balOf(rBeforeList, 'R3');
 
-      // Get server-assigned series for this device
+      // Server-assigned device series
       final seriesRes = await client.post(
         Uri.parse('$baseUrl/van-day/device-series'),
         headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $salesToken'},
-        body: jsonEncode({'deviceId': 'vivo_offline_e2e_dev'}),
+        body: jsonEncode({'deviceId': 'vivo_van_sale_e2e_dev'}),
       );
       expect(seriesRes.statusCode, anyOf(200, 201));
       final series = jsonDecode(seriesRes.body)['seriesCode'] as String;
       expect(series, isNot('A1'));
 
-      // === PHASE 1: GO OFFLINE — persist into real SQLite file ===
-      final dbFile = File('${tempDir.path}/van_offline_test.sqlite');
+      // 1. Load 20 units to trip_van_real_1 as owner (godown 100 -> 80, reserved stays 0)
+      const tripId = 'trip_van_real_1';
+      final loadRes = await client.post(
+        Uri.parse('$baseUrl/van-day/load'),
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $ownerToken'},
+        body: jsonEncode({
+          'tripId': tripId,
+          'driverUserId': salesUserId,
+          'items': [
+            {'productId': prodId, 'quantity': 20}
+          ],
+        }),
+      );
+      expect(loadRes.statusCode, 201, reason: loadRes.body);
+
+      // Snapshot allocations for unload later
+      final allocRes = await client.get(
+        Uri.parse('$baseUrl/van-day/load/$tripId'),
+        headers: {'Authorization': 'Bearer $ownerToken'},
+      );
+      expect(allocRes.statusCode, 200);
+      final allocationId = ((jsonDecode(allocRes.body)['allocations'] as List).first as Map)['id'] as String;
+
+      // === PHASE 1: GO OFFLINE — persist 3 VAN_SALE bills (5+3+2) + receipt + skip into real SQLite ===
+      final dbFile = File('${tempDir.path}/van_sale_offline.sqlite');
       final db1 = AppDatabase(NativeDatabase(dbFile));
       final outbox1 = VanBillingOutbox(db1);
 
-      await outbox1.enqueueVanLoad(
-        organizationId: orgId,
-        userId: salesUserId,
-        tripId: 'trip_offline_e2e_1',
-        productId: 'P2',
-        quantity: 20,
-      );
-
-      // Bill 1: R1 — 5 units CASH (udhaar = 0)
+      // Bill 1: R1 — 5 units CASH (₹500.00 = 50000 paise)
       final bill1 = await outbox1.enqueueVanBill(
         organizationId: orgId,
         userId: salesUserId,
+        tripId: tripId,
         retailerId: 'R1',
         deviceSeries: series,
         invoiceSeq: 1,
         paymentMode: 'CASH',
-        paidPaise: unitPriceP2 * 5,
+        paidPaise: 5 * unitPrice,
         udhaarPaise: 0,
-        totalAmountPaise: unitPriceP2 * 5,
-        items: [
-          {'productId': 'P2', 'orderedQuantity': 5, 'orderedUnit': 'piece', 'multiplierToBaseAtTime': 1}
+        lines: [
+          {'productId': prodId, 'quantity': 5, 'unitName': 'packet', 'unitPricePaise': unitPrice}
         ],
       );
 
-      // Bill 2: R2 — 3 units UDHAAR (udhaar = full line)
-      await outbox1.enqueueVanBill(
+      // Bill 2: R2 — 3 units UDHAAR (₹300.00 = 30000 paise)
+      final bill2 = await outbox1.enqueueVanBill(
         organizationId: orgId,
         userId: salesUserId,
+        tripId: tripId,
         retailerId: 'R2',
         deviceSeries: series,
         invoiceSeq: 2,
         paymentMode: 'UDHAAR',
         paidPaise: 0,
-        udhaarPaise: unitPriceP2 * 3,
-        totalAmountPaise: unitPriceP2 * 3,
-        items: [
-          {'productId': 'P2', 'orderedQuantity': 3, 'orderedUnit': 'piece', 'multiplierToBaseAtTime': 1}
+        udhaarPaise: 3 * unitPrice,
+        lines: [
+          {'productId': prodId, 'quantity': 3, 'unitName': 'packet', 'unitPricePaise': unitPrice}
         ],
       );
 
-      // Bill 3: R3 — 2 units PART (half cash, half udhaar)
-      final partTotal = unitPriceP2 * 2;
-      final partUdhaar = partTotal ~/ 2;
-      await outbox1.enqueueVanBill(
+      // Bill 3: R3 — 2 units PART (₹100 cash + ₹100 udhaar)
+      final bill3 = await outbox1.enqueueVanBill(
         organizationId: orgId,
         userId: salesUserId,
+        tripId: tripId,
         retailerId: 'R3',
         deviceSeries: series,
         invoiceSeq: 3,
         paymentMode: 'PART',
-        paidPaise: partTotal - partUdhaar,
-        udhaarPaise: partUdhaar,
-        totalAmountPaise: partTotal,
-        items: [
-          {'productId': 'P2', 'orderedQuantity': 2, 'orderedUnit': 'piece', 'multiplierToBaseAtTime': 1}
+        paidPaise: unitPrice,
+        udhaarPaise: unitPrice,
+        lines: [
+          {'productId': prodId, 'quantity': 2, 'unitName': 'packet', 'unitPricePaise': unitPrice}
         ],
       );
 
-      // Receipt on R2: Rs 100 (10000 paise)
+      // Receipt on R2: ₹100 (10000 paise)
       await outbox1.enqueueReceipt(
         organizationId: orgId,
         userId: salesUserId,
@@ -255,20 +268,25 @@ void main() {
         organizationId: orgId,
         userId: salesUserId,
         retailerId: 'R4',
-        reason: 'Owner not available',
+        reason: 'Shop closed',
       );
 
       final beforeRestart = await outbox1.getSummary(organizationId: orgId, userId: salesUserId);
-      expect(beforeRestart.pendingCount, 6);
+      expect(beforeRestart.pendingCount, 5);
       expect(beforeRestart.rejectedCount, 0);
 
-      // === PHASE 2: RESTART APP — close DB & reopen same SQLite file ===
+      final printedNums = [
+        bill1.provisionalBusinessId!,
+        bill2.provisionalBusinessId!,
+        bill3.provisionalBusinessId!,
+      ];
+
+      // === PHASE 2: RESTART APP — close & reopen SQLite file ===
       await db1.close();
       final db2 = AppDatabase(NativeDatabase(dbFile));
       final outbox2 = VanBillingOutbox(db2);
       final afterRestart = await outbox2.getSummary(organizationId: orgId, userId: salesUserId);
-      expect(afterRestart.pendingCount, 6, reason: 'All 6 offline mutations must survive app restart');
-      expect(afterRestart.rejectedCount, 0);
+      expect(afterRestart.pendingCount, 5, reason: 'All 5 offline mutations must survive restart');
 
       // === PHASE 3: RECONNECT & SYNC TWICE ===
       final worker = SyncWorker(
@@ -280,24 +298,20 @@ void main() {
       );
 
       final sync1 = await worker.processPendingOutbox(organizationId: orgId, userId: salesUserId);
-      expect(sync1.success, isTrue, reason: 'First sync failed: ${sync1.errorMessage}');
-      expect(sync1.syncedCount, 6);
+      expect(sync1.success, isTrue, reason: 'Sync 1 failed: ${sync1.errorMessage}');
+      expect(sync1.syncedCount, 5);
 
-      // Sync a second time — must be a complete no-op with zero duplicates
       final sync2 = await worker.processPendingOutbox(organizationId: orgId, userId: salesUserId);
       expect(sync2.success, isTrue);
       expect(sync2.syncedCount, 0);
 
-      // Also replay the exact same first bill payload over HTTP to prove server idempotency
-      final bill1Row = (await (db2.select(db2.outboxMutations)
-                ..where((t) => t.id.equals(bill1.id)))
-              .getSingleOrNull()) ??
-          bill1;
+      // Replay bill 1 directly over HTTP to prove server idempotency (never duplicates / never renumbers)
+      final bill1Row = await (db2.select(db2.outboxMutations)..where((t) => t.id.equals(bill1.id))).getSingle();
       final replayRes = await client.post(
         Uri.parse('$baseUrl/sync/push'),
         headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $salesToken'},
         body: jsonEncode({
-          'clientBatchId': 'replay_check_1',
+          'clientBatchId': 'replay_van_sale_1',
           'organizationId': orgId,
           'userId': salesUserId,
           'mutations': [
@@ -315,47 +329,128 @@ void main() {
       expect(replayRes.statusCode, 200);
       expect(jsonDecode(replayRes.body)['results'][0]['cached'], isTrue);
 
-      // === PHASE 4: VERIFY SERVER STATE (3 BILLS, EXACT STOCK, EXACT UDHAAR) ===
-      final oAfterRes = await client.get(
-        Uri.parse('$baseUrl/orders'),
+      // === PHASE 4: VERIFY EXACT GST INVOICES, VAN=10, GODOWN-20, RESERVED=0, UDHAAR ===
+      final invRes = await client.get(
+        Uri.parse('$baseUrl/van-day/invoices'),
         headers: {'Authorization': 'Bearer $ownerToken'},
       );
-      expect(oAfterRes.statusCode, 200);
-      final oAfterRaw = jsonDecode(oAfterRes.body);
-      final afterOrderCount = (oAfterRaw is List ? oAfterRaw : (oAfterRaw['orders'] as List)).length;
-      expect(afterOrderCount - initialOrderCount, 3, reason: 'Server must have EXACTLY 3 new bills');
+      expect(invRes.statusCode, 200);
+      final invoices = (jsonDecode(invRes.body)['invoices'] as List).cast<Map>();
+      expect(invoices.length, 3, reason: 'Must have EXACTLY 3 GST invoices (no duplicates, no CREATE_ORDER)');
+      final storedNums = invoices.map((i) => i['invoice_number'] as String).toSet();
+      expect(storedNums, printedNums.toSet(), reason: 'Offline printed numbers must match server exactly (never renumbered)');
 
+      // Van stock remaining = 10
+      final vanAfterRes = await client.get(
+        Uri.parse('$baseUrl/van-day/load/$tripId'),
+        headers: {'Authorization': 'Bearer $ownerToken'},
+      );
+      final vanRow = ((jsonDecode(vanAfterRes.body)['allocations'] as List).first as Map);
+      expect(vanRow['allocated_qty'], 20);
+      expect(vanRow['delivered_qty'], 10);
+      expect(vanRow['available_qty'], 10, reason: 'Van remaining must be 20 - (5+3+2) = 10');
+
+      // Godown down by 20 ONLY (100 -> 80), reserved UNCHANGED (0)
       final pAfterRes = await client.get(
         Uri.parse('$baseUrl/products'),
         headers: {'Authorization': 'Bearer $salesToken'},
       );
       final pAfterRaw = jsonDecode(pAfterRes.body);
-      final pAfterList = (pAfterRaw is List ? pAfterRaw : (pAfterRaw as Map)['products'] as List);
-      final p2After = pAfterList.cast<Map>().firstWhere((p) => p['id'] == 'P2');
-      final afterP2Stock = (p2After['stock_quantity'] ?? p2After['stockQuantity']) as num;
-      final afterP2Reserved = (p2After['reserved_quantity'] ?? p2After['reservedQuantity'] ?? 0) as num;
-      expect(afterP2Stock, initialP2Stock - 20, reason: 'VAN_LOAD of 20 must deduct godown stock by 20');
-      expect(afterP2Reserved, initialP2Reserved + 10, reason: '3 bills (5+3+2=10) must reserve 10 units');
+      final pAfterList = (pAfterRaw is List ? pAfterRaw : (pAfterRaw as Map)['products'] as List).cast<Map>();
+      final prodAfter = pAfterList.firstWhere((p) => p['id'] == prodId);
+      expect((prodAfter['stock_quantity'] ?? prodAfter['stockQuantity']) as num, 80,
+          reason: 'Godown stock must drop by 20 only (from VAN_LOAD), NOT by VAN_SALE');
+      expect((prodAfter['reserved_quantity'] ?? prodAfter['reservedQuantity'] ?? 0) as num, 0,
+          reason: 'Reserved stock MUST remain unchanged (0) for VAN_SALE');
 
+      // Udhaar exact
       final rAfterRes = await client.get(
         Uri.parse('$baseUrl/retailers'),
         headers: {'Authorization': 'Bearer $salesToken'},
       );
       final rAfterRaw = jsonDecode(rAfterRes.body);
       final rAfterList = (rAfterRaw is List ? rAfterRaw : rAfterRaw['retailers'] as List).cast<Map>();
-      num afterBalOf(String id) => (rAfterList.firstWhere((r) => r['id'] == id)['outstanding_amount_paise'] ??
-          rAfterList.firstWhere((r) => r['id'] == id)['outstandingAmountPaise'] ??
-          0) as num;
-      expect(afterBalOf('R1'), r1Before, reason: 'R1 cash bill must not increase udhaar');
-      expect(afterBalOf('R2'), r2Before + (unitPriceP2 * 3) - 10000,
-          reason: 'R2 udhaar bill + receipt must match exact balance');
-      expect(afterBalOf('R3'), r3Before + partUdhaar,
-          reason: 'R3 part-payment bill must add only udhaar portion');
+      expect(balOf(rAfterList, 'R1'), r1Before, reason: 'R1 cash bill must not add udhaar');
+      expect(balOf(rAfterList, 'R2'), r2Before + 30000 - 10000, reason: 'R2 udhaar 300 - receipt 100');
+      expect(balOf(rAfterList, 'R3'), r3Before + 10000, reason: 'R3 part payment adds 100 udhaar');
 
-      final finalSummary = await outbox2.getSummary(organizationId: orgId, userId: salesUserId);
-      expect(finalSummary.pendingCount, 0);
-      expect(finalSummary.rejectedCount, 0);
-      expect(finalSummary.syncedCount, 6);
+      // === PHASE 5: OVERSALE (> VAN STOCK) MUST BE REJECTED & KEPT ON SCREEN ===
+      final oversell = await outbox2.enqueueVanBill(
+        organizationId: orgId,
+        userId: salesUserId,
+        tripId: tripId,
+        retailerId: 'R1',
+        deviceSeries: series,
+        invoiceSeq: 4,
+        paymentMode: 'CASH',
+        paidPaise: 11 * unitPrice,
+        udhaarPaise: 0,
+        lines: [
+          {'productId': prodId, 'quantity': 11, 'unitName': 'packet', 'unitPricePaise': unitPrice}
+        ],
+      );
+
+      final syncOversell = await worker.processPendingOutbox(organizationId: orgId, userId: salesUserId);
+      expect(syncOversell.hasPermanentFailure, isTrue, reason: 'Bill exceeding van stock (11 > 10) must be rejected');
+
+      final afterRejectSummary = await outbox2.getSummary(organizationId: orgId, userId: salesUserId);
+      expect(afterRejectSummary.rejectedCount, 1, reason: 'Rejected bill must stay visible (not lost)');
+      expect(afterRejectSummary.rejectedRows.first.id, oversell.id);
+      expect(afterRejectSummary.rejectedRows.first.lastErrorCode, contains('INSUFFICIENT_VAN_STOCK'));
+
+      // Confirm invoice count is STILL 3
+      final invStill3 = await client.get(
+        Uri.parse('$baseUrl/van-day/invoices'),
+        headers: {'Authorization': 'Bearer $ownerToken'},
+      );
+      expect((jsonDecode(invStill3.body)['invoices'] as List).length, 3);
+
+      // === PHASE 6: RETURN 10 & SETTLE (shortage 0, cash & udhaar exact) ===
+      final unloadRes = await client.post(
+        Uri.parse('$baseUrl/van-day/unload'),
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $ownerToken'},
+        body: jsonEncode({
+          'allocationId': allocationId,
+          'returnedQty': 10,
+          'damagedQty': 0,
+        }),
+      );
+      expect(unloadRes.statusCode, 200, reason: unloadRes.body);
+
+      // Godown restored from 80 -> 90 (net 10 sold)
+      final pFinalRes = await client.get(
+        Uri.parse('$baseUrl/products'),
+        headers: {'Authorization': 'Bearer $salesToken'},
+      );
+      final pFinalRaw = jsonDecode(pFinalRes.body);
+      final pFinalList = (pFinalRaw is List ? pFinalRaw : (pFinalRaw as Map)['products'] as List).cast<Map>();
+      final prodFinal = pFinalList.firstWhere((p) => p['id'] == prodId);
+      expect((prodFinal['stock_quantity'] ?? prodFinal['stockQuantity']) as num, 90);
+      expect((prodFinal['reserved_quantity'] ?? prodFinal['reservedQuantity'] ?? 0) as num, 0);
+
+      // Compute & close settlement: cash = 50000 (R1) + 10000 (R3 part) + 10000 (R2 receipt) = 70000
+      // udhaar = 30000 (R2) + 10000 (R3 part) = 40000
+      final settleRes = await client.post(
+        Uri.parse('$baseUrl/van-day/settlements/compute'),
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $ownerToken'},
+        body: jsonEncode({
+          'salespersonId': salesUserId,
+          'loadedQty': 20,
+          'soldQty': 10,
+          'returnedQty': 10,
+          'damagedQty': 0,
+          'cashExpectedPaise': 70000,
+          'cashHandedOverPaise': 70000,
+          'upiTotalPaise': 0,
+          'udhaarTotalPaise': 40000,
+        }),
+      );
+      expect(settleRes.statusCode, 200, reason: settleRes.body);
+      final settlement = jsonDecode(settleRes.body)['settlement'] as Map;
+      expect(settlement['shortageQty'], 0);
+      expect(settlement['cashDiffPaise'], 0);
+      expect(settlement['cashHandedOverPaise'], 70000);
+      expect(settlement['udhaarTotalPaise'], 40000);
 
       await db2.close();
     });

@@ -400,32 +400,29 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
         : (_paymentMode == 'PART' ? totalPaise ~/ 2 : 0);
     final paidPaise = totalPaise - udhaarPaise;
 
-    await _outbox.enqueueVanBill(
+    final entry = await _outbox.enqueueVanBill(
       organizationId: orgId,
       userId: userId,
+      tripId: _tripCtrl.text.trim(),
       retailerId: _billRetailerId!,
       deviceSeries: series,
       invoiceSeq: seq,
       paymentMode: _paymentMode,
       paidPaise: paidPaise,
       udhaarPaise: udhaarPaise,
-      totalAmountPaise: totalPaise,
-      tripId: _tripCtrl.text.trim(),
-      items: [
+      lines: [
         {
           'productId': _billProductId,
-          'orderedQuantity': qty,
-          'orderedUnit': 'piece',
-          'multiplierToBaseAtTime': 1,
-          if (unitPrice > 0) 'unitPricePaiseAtTime': unitPrice,
-          if (prod?['gstRateBps'] != null)
-            'gstRate': ((prod!['gstRateBps'] as num) / 100.0),
+          'quantity': qty,
+          'freeQuantity': int.tryParse(_billFreeQtyCtrl.text.trim()) ?? 0,
+          'unitName': prod?['unit']?.toString() ?? 'packet',
+          if (unitPrice > 0) 'unitPricePaise': unitPrice,
         }
       ],
     );
     setState(() => _billSeqCtrl.text = '${seq + 1}');
     await _refreshOutboxSummary();
-    _msg(info: 'Bill $series-$seq queued offline in Drift.');
+    _msg(info: 'Bill ${entry.provisionalBusinessId} queued offline in Drift.');
   }
 
   Future<void> _queueOfflineSkipShop() async {
