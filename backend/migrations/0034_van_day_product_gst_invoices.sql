@@ -17,8 +17,7 @@ ALTER TABLE companies ADD COLUMN upi_id TEXT;
 ALTER TABLE companies ADD COLUMN legal_name TEXT;
 ALTER TABLE companies ADD COLUMN business_address TEXT;
 
--- 3. Order line tax snapshots (stored permanently per line at billing time)
-ALTER TABLE order_items ADD COLUMN hsn_code TEXT;
+-- 3. Order line tax snapshots (stored permanently per line at billing time; hsn_code added in 0019)
 ALTER TABLE order_items ADD COLUMN gst_rate_bps INTEGER;
 ALTER TABLE order_items ADD COLUMN cess_rate_bps INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE order_items ADD COLUMN unit_name TEXT;
@@ -96,17 +95,58 @@ ON gst_invoice_lines(invoice_id);
 -- Prevent editing saved invoice amounts or metadata; only ISSUED -> CANCELLED transition allowed.
 CREATE TRIGGER IF NOT EXISTS trg_immutable_gst_invoices
 BEFORE UPDATE ON gst_invoices
-WHEN OLD.total_paise != NEW.total_paise
-  OR OLD.taxable_paise != NEW.taxable_paise
-  OR OLD.cgst_paise != NEW.cgst_paise
-  OR OLD.sgst_paise != NEW.sgst_paise
-  OR OLD.igst_paise != NEW.igst_paise
-  OR OLD.cess_paise != NEW.cess_paise
-  OR OLD.invoice_number != NEW.invoice_number
-  OR OLD.buyer_id != NEW.buyer_id
-  OR OLD.status = 'CANCELLED'
+WHEN OLD.status = 'CANCELLED'
+  OR NEW.status != 'CANCELLED'
+  OR OLD.id IS NOT NEW.id
+  OR OLD.company_id IS NOT NEW.company_id
+  OR OLD.invoice_number IS NOT NEW.invoice_number
+  OR OLD.financial_year IS NOT NEW.financial_year
+  OR OLD.device_series IS NOT NEW.device_series
+  OR OLD.sequence_no IS NOT NEW.sequence_no
+  OR OLD.order_id IS NOT NEW.order_id
+  OR OLD.doc_type IS NOT NEW.doc_type
+  OR OLD.original_invoice_id IS NOT NEW.original_invoice_id
+  OR OLD.invoice_date IS NOT NEW.invoice_date
+  OR OLD.seller_name IS NOT NEW.seller_name
+  OR OLD.seller_gstin IS NOT NEW.seller_gstin
+  OR OLD.seller_state_code IS NOT NEW.seller_state_code
+  OR OLD.seller_address IS NOT NEW.seller_address
+  OR OLD.buyer_id IS NOT NEW.buyer_id
+  OR OLD.buyer_name IS NOT NEW.buyer_name
+  OR OLD.buyer_gstin IS NOT NEW.buyer_gstin
+  OR OLD.buyer_state_code IS NOT NEW.buyer_state_code
+  OR OLD.buyer_address IS NOT NEW.buyer_address
+  OR OLD.is_inter_state IS NOT NEW.is_inter_state
+  OR OLD.prices_include_gst IS NOT NEW.prices_include_gst
+  OR OLD.taxable_paise IS NOT NEW.taxable_paise
+  OR OLD.cgst_paise IS NOT NEW.cgst_paise
+  OR OLD.sgst_paise IS NOT NEW.sgst_paise
+  OR OLD.igst_paise IS NOT NEW.igst_paise
+  OR OLD.cess_paise IS NOT NEW.cess_paise
+  OR OLD.round_off_paise IS NOT NEW.round_off_paise
+  OR OLD.total_paise IS NOT NEW.total_paise
+  OR OLD.created_by IS NOT NEW.created_by
+  OR OLD.created_at IS NOT NEW.created_at
 BEGIN
     SELECT RAISE(ABORT, 'INVOICE_IMMUTABLE: saved invoices cannot be edited; use cancel or credit note');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_no_delete_gst_invoices
+BEFORE DELETE ON gst_invoices
+BEGIN
+    SELECT RAISE(ABORT, 'INVOICE_IMMUTABLE: saved invoices cannot be deleted; use cancel or credit note');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_immutable_gst_invoice_lines_update
+BEFORE UPDATE ON gst_invoice_lines
+BEGIN
+    SELECT RAISE(ABORT, 'INVOICE_LINE_IMMUTABLE: saved invoice lines cannot be edited');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_no_delete_gst_invoice_lines
+BEFORE DELETE ON gst_invoice_lines
+BEGIN
+    SELECT RAISE(ABORT, 'INVOICE_LINE_IMMUTABLE: saved invoice lines cannot be deleted');
 END;
 
 -- 5. Daily van settlement per salesman (locked once status = 'CLOSED')
@@ -139,4 +179,11 @@ BEFORE UPDATE ON van_settlements
 WHEN OLD.status = 'CLOSED'
 BEGIN
     SELECT RAISE(ABORT, 'SETTLEMENT_CLOSED: closed day settlement cannot be modified');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_no_delete_closed_van_settlement
+BEFORE DELETE ON van_settlements
+WHEN OLD.status = 'CLOSED'
+BEGIN
+    SELECT RAISE(ABORT, 'SETTLEMENT_CLOSED: closed day settlement cannot be deleted');
 END;

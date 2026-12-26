@@ -41,9 +41,9 @@ class GstLineResult {
   });
 }
 
-int _divRoundHalfUp(int num, int den) {
-  if (den <= 0) throw ArgumentError('Division by non-positive denominator');
-  return (num + (den ~/ 2)) ~/ den;
+BigInt _divRoundHalfUp(BigInt num, BigInt den) {
+  if (den <= BigInt.zero) throw ArgumentError('Division by non-positive denominator');
+  return (num + (den ~/ BigInt.two)) ~/ den;
 }
 
 /// Computes GST breakdown for one invoice line using integer paise only.
@@ -70,30 +70,38 @@ GstLineResult computeGstLine(GstLineInput input) {
     throw ArgumentError('INVALID_QTY: quantity must be positive');
   }
 
-  final gross = input.unitPricePaise * input.quantity;
-  late final int taxablePaise;
-  late final int gstTaxPaise;
-  late final int cessPaise;
-  late final int totalLinePaise;
+  final gross = BigInt.from(input.unitPricePaise) * BigInt.from(input.quantity);
+  final gstBps = BigInt.from(gstRateBps);
+  final cessBps = BigInt.from(input.cessRateBps);
+  final tenThousand = BigInt.from(10000);
+  late final BigInt taxableBig;
+  late final BigInt gstTaxBig;
+  late final BigInt cessBig;
+  late final BigInt totalLineBig;
 
   if (input.pricesIncludeGst) {
-    final denom = 10000 + gstRateBps + input.cessRateBps;
-    taxablePaise = _divRoundHalfUp(gross * 10000, denom);
-    final totalTax = gross - taxablePaise;
-    if (input.cessRateBps == 0) {
-      gstTaxPaise = totalTax;
-      cessPaise = 0;
+    final denom = tenThousand + gstBps + cessBps;
+    taxableBig = _divRoundHalfUp(gross * tenThousand, denom);
+    final totalTax = gross - taxableBig;
+    if (cessBps == BigInt.zero) {
+      gstTaxBig = totalTax;
+      cessBig = BigInt.zero;
     } else {
-      cessPaise = _divRoundHalfUp(totalTax * input.cessRateBps, gstRateBps + input.cessRateBps);
-      gstTaxPaise = totalTax - cessPaise;
+      cessBig = _divRoundHalfUp(totalTax * cessBps, gstBps + cessBps);
+      gstTaxBig = totalTax - cessBig;
     }
-    totalLinePaise = gross;
+    totalLineBig = gross;
   } else {
-    taxablePaise = gross;
-    gstTaxPaise = _divRoundHalfUp(taxablePaise * gstRateBps, 10000);
-    cessPaise = _divRoundHalfUp(taxablePaise * input.cessRateBps, 10000);
-    totalLinePaise = taxablePaise + gstTaxPaise + cessPaise;
+    taxableBig = gross;
+    gstTaxBig = _divRoundHalfUp(taxableBig * gstBps, tenThousand);
+    cessBig = _divRoundHalfUp(taxableBig * cessBps, tenThousand);
+    totalLineBig = taxableBig + gstTaxBig + cessBig;
   }
+
+  final taxablePaise = taxableBig.toInt();
+  final gstTaxPaise = gstTaxBig.toInt();
+  final cessPaise = cessBig.toInt();
+  final totalLinePaise = totalLineBig.toInt();
 
   int cgstPaise = 0;
   int sgstPaise = 0;
@@ -118,18 +126,21 @@ GstLineResult computeGstLine(GstLineInput input) {
   );
 }
 
-/// Rounds total paise to nearest whole rupee (100 paise), half-up.
+/// Rounds total paise to nearest whole rupee (100 paise), symmetric half-away-from-zero.
 ({int roundOffPaise, int totalPaise}) computeRoundOff(int rawTotalPaise) {
-  final remainder = ((rawTotalPaise % 100) + 100) % 100;
-  final roundOffPaise = remainder >= 50 ? 100 - remainder : -remainder;
+  final absRem = rawTotalPaise.abs() % 100;
+  int roundOffPaise = 0;
+  if (absRem > 0) {
+    final delta = absRem >= 50 ? 100 - absRem : -absRem;
+    roundOffPaise = rawTotalPaise >= 0 ? delta : -delta;
+  }
   return (roundOffPaise: roundOffPaise, totalPaise: rawTotalPaise + roundOffPaise);
 }
 
-/// Returns Indian financial year code (April 1 – March 31), e.g., 2026-12-26 -> "2627".
+/// Returns Indian financial year code (April 1 – March 31 in IST), e.g., 2026-12-26 -> "2627".
 String getIndianFinancialYearCode(DateTime dateUtcOrIst) {
-  final year = dateUtcOrIst.year;
-  final month = dateUtcOrIst.month;
-  final startYear = month >= 4 ? year : year - 1;
+  final ist = dateUtcOrIst.isUtc ? dateUtcOrIst.add(const Duration(hours: 5, minutes: 30)) : dateUtcOrIst;
+  final startYear = ist.month >= 4 ? ist.year : ist.year - 1;
   final yy1 = (startYear % 100).toString().padLeft(2, '0');
   final yy2 = ((startYear + 1) % 100).toString().padLeft(2, '0');
   return '$yy1$yy2';
@@ -138,9 +149,9 @@ String getIndianFinancialYearCode(DateTime dateUtcOrIst) {
 /// Formats an offline-safe, GST-compliant invoice number (max 16 chars).
 /// Example: formatInvoiceNumber('A1', '2627', 123) => 'A1/2627/000123' (14 chars).
 String formatInvoiceNumber(String deviceSeries, String financialYear, int sequence) {
-  final series = deviceSeries.trim().toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
-  if (series.isEmpty || series.length > 4) {
-    throw ArgumentError('INVALID_SERIES: deviceSeries must be 1..4 alphanumeric chars');
+  final series = deviceSeries.trim().toUpperCase();
+  if (!RegExp(r'^[A-Z0-9]{1,4}$').hasMatch(series)) {
+    throw ArgumentError('INVALID_SERIES: deviceSeries must be 1..4 alphanumeric chars without punctuation');
   }
   if (!RegExp(r'^\d{4}$').hasMatch(financialYear)) {
     throw ArgumentError('INVALID_FY: financialYear must be 4 digits (e.g., 2627)');

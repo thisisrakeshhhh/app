@@ -34,5 +34,21 @@ Safety rules: local commits only (NO push), NO edits to migrations `0001`–`003
   - `flutter test test/gst_invoice_engine_test.dart`: **3/3 PASS (`exit 0`)**.
   - `npm run typecheck`: **PASS (`exit 0`)**.
 
+## Tasks 3, 4, 6, 7 (Backend) & Migration 0034 Hardening: **DONE & VERIFIED**
+- Fixed all 5 findings from the GST Tax Math Reviewer subagent:
+  - `backend/src/gst-invoice.ts` & `flutter/lib/domain/billing/gst_invoice_engine.dart`: `BigInt` integer math (no overflow/precision loss), IST UTC+05:30 FY boundary + ISO timestamp validation, symmetric half-away-from-zero round-off (no `-0`), strict `/^[A-Z0-9]{1,4}$/` `deviceSeries` regex.
+  - `backend/migrations/0034_van_day_product_gst_invoices.sql`: removed duplicate `order_items.hsn_code` (added in `0019`), tightened `trg_immutable_gst_invoices` to guard every column except `status`/`cancel_reason`, added `BEFORE DELETE` triggers on `gst_invoices`, `gst_invoice_lines`, and closed `van_settlements`, plus `BEFORE UPDATE` trigger on `gst_invoice_lines`.
+- Created `backend/src/van-day.ts` and mounted at `/van-day`:
+  - `GET/PUT /van-day/company-settings` (`gstInclusive`, `gstin`, `stateCode`, `upiId`, `legalName`, `businessAddress`).
+  - `POST /van-day/invoices`, `GET /van-day/invoices/:id`, `POST /van-day/invoices/:id/cancel` (product's own HSN/GST bps — NO silent defaults).
+  - `POST /van-day/load` (auto-creates `delivery_trips` row if missing for FK integrity), `GET /van-day/load/:tripId`, `POST /van-day/load/:tripId/accept`, `POST /van-day/unload` (returns saleable stock only, blocks double unload `409`).
+  - `GET /van-day/ledger/:retailerId/statement` (double-entry balance + ageing `0-7`, `8-15`, `16-30`, `30+`), `POST /van-day/ledger/opening-balance` (matches `retailer_ledgers` schema).
+  - `POST /van-day/settlements/compute`, `POST /van-day/settlements/:id/close` (OWNER-only; locked by trigger once `CLOSED`).
+- Removed hardcoded `gstRate: 18.0` in `POST /van-sales/orders` (`backend/src/index.ts:3395`) — now enforces product HSN & `gst_rate_bps`.
+- Verified:
+  - `backend` `npm run typecheck`: **PASS (`exit 0`)**.
+  - `node test/run-isolated.mjs test/van-day-e2e.test.mjs test/gst-and-invoice.test.mjs`: **4/4 PASS (`exit 0`, `1.8s`)**.
+  - `flutter test test/gst_invoice_engine_test.dart`: **3/3 PASS (`exit 0`)**.
+
 ## Next Task
-- **Task 3 — Van load and unload** (wire Flutter to `/van-sales/orders`, confirm, trips, `van_stock_allocations`, returns & damage at unload, stock conservation invariant).
+- **Finish:** Full backend `npm test` regression run, build release APK (`flutter build apk --release`), write `docs/FINAL_REPORT.md` (honestly noting what is DONE vs NOT VERIFIED such as Bluetooth ESC/POS physical printing & Flutter van-day UI screens).

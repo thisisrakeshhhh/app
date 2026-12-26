@@ -17,6 +17,7 @@ import { warehouseRouter } from './warehouse';
 import { plannedRoutesRouter } from './planned-routes';
 import { rolesRouter } from './roles';
 import { syncRouter } from './sync';
+import { createVanDayRouter } from './van-day';
 
 type Bindings = {
   DB: D1Database;
@@ -3383,16 +3384,24 @@ app.post('/van-sales/orders', authMiddleware, async (c) => {
     }
 
     const product = await c.env.DB.prepare(
-      'SELECT id, name, price_paise, is_active FROM products WHERE id = ? AND company_id = ?'
+      'SELECT id, name, price_paise, is_active, hsn_code, gst_rate_bps, cess_rate_bps FROM products WHERE id = ? AND company_id = ?'
     ).bind(item.productId, user.company_id).first<any>();
 
     if (!product || product.is_active === 0) {
       return c.json({ error: `Product ${item.productId} not found or inactive` }, 400);
     }
+    if (!product.hsn_code || product.gst_rate_bps === null || product.gst_rate_bps === undefined) {
+      return c.json({ error: `Product "${product.name}" cannot be billed without HSN code and GST rate` }, 400);
+    }
 
-    // Server-enforced pricing: do not trust unvalidated client prices
+    // Server-enforced pricing: do not trust unvalidated client prices; use product's own GST rate (no default!)
     const pricePaise = product.price_paise;
-    const gst = calculateGstBreakdown({ pricePaise, quantity: qty, gstRate: 18.0 });
+    const gst = calculateGstBreakdown({
+      pricePaise,
+      quantity: qty,
+      gstRate: Number(product.gst_rate_bps) / 100,
+      cessRate: Number(product.cess_rate_bps ?? 0) / 100,
+    });
 
     // Validate van stock allocations exist and satisfy quantity across FEFO batches
     const { results: allocations } = await c.env.DB.prepare(
@@ -4239,6 +4248,7 @@ app.route('/', operatingRouter(authMiddleware));
 app.route('/warehouse', warehouseRouter(authMiddleware));
 app.route('/planned-routes', plannedRoutesRouter(authMiddleware));
 app.route('/roles', rolesRouter(authMiddleware));
+app.route('/van-day', createVanDayRouter(authMiddleware));
 app.route('/', syncRouter(authMiddleware));
 
 export default app;

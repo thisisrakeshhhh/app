@@ -24,12 +24,10 @@ export interface GstLineResult {
   totalLinePaise: number;
 }
 
-/** Integer half-up division for non-negative BigInt numerator & positive denominator. */
-function divRoundHalfUp(num: number, den: number): number {
-  const n = Math.round(num);
-  const d = Math.round(den);
-  if (d <= 0) throw new Error('Division by non-positive denominator');
-  return Math.floor((n + Math.floor(d / 2)) / d);
+/** Exact BigInt half-up division for non-negative numerator & positive denominator. */
+function divRoundHalfUp(num: bigint, den: bigint): bigint {
+  if (den <= 0n) throw new Error('Division by non-positive denominator');
+  return (num + den / 2n) / den;
 }
 
 /**
@@ -58,30 +56,37 @@ export function computeGstLine(input: GstLineInput): GstLineResult {
     throw new Error('INVALID_QTY: quantity must be a positive integer');
   }
 
-  const gross = input.unitPricePaise * input.quantity;
-  let taxablePaise: number;
-  let gstTaxPaise: number;
-  let cessPaise: number;
-  let totalLinePaise: number;
+  const gross = BigInt(input.unitPricePaise) * BigInt(input.quantity);
+  const gstBps = BigInt(input.gstRateBps);
+  const cessBps = BigInt(cessRateBps);
+  let taxableBig: bigint;
+  let gstTaxBig: bigint;
+  let cessBig: bigint;
+  let totalLineBig: bigint;
 
   if (input.pricesIncludeGst) {
-    const denom = 10000 + input.gstRateBps + cessRateBps;
-    taxablePaise = divRoundHalfUp(gross * 10000, denom);
-    const totalTax = gross - taxablePaise;
-    if (cessRateBps === 0) {
-      gstTaxPaise = totalTax;
-      cessPaise = 0;
+    const denom = 10000n + gstBps + cessBps;
+    taxableBig = divRoundHalfUp(gross * 10000n, denom);
+    const totalTax = gross - taxableBig;
+    if (cessBps === 0n) {
+      gstTaxBig = totalTax;
+      cessBig = 0n;
     } else {
-      cessPaise = divRoundHalfUp(totalTax * cessRateBps, input.gstRateBps + cessRateBps);
-      gstTaxPaise = totalTax - cessPaise;
+      cessBig = divRoundHalfUp(totalTax * cessBps, gstBps + cessBps);
+      gstTaxBig = totalTax - cessBig;
     }
-    totalLinePaise = gross;
+    totalLineBig = gross;
   } else {
-    taxablePaise = gross;
-    gstTaxPaise = divRoundHalfUp(taxablePaise * input.gstRateBps, 10000);
-    cessPaise = divRoundHalfUp(taxablePaise * cessRateBps, 10000);
-    totalLinePaise = taxablePaise + gstTaxPaise + cessPaise;
+    taxableBig = gross;
+    gstTaxBig = divRoundHalfUp(taxableBig * gstBps, 10000n);
+    cessBig = divRoundHalfUp(taxableBig * cessBps, 10000n);
+    totalLineBig = taxableBig + gstTaxBig + cessBig;
   }
+
+  const taxablePaise = Number(taxableBig);
+  const gstTaxPaise = Number(gstTaxBig);
+  const cessPaise = Number(cessBig);
+  const totalLinePaise = Number(totalLineBig);
 
   let cgstPaise = 0;
   let sgstPaise = 0;
@@ -106,20 +111,41 @@ export function computeGstLine(input: GstLineInput): GstLineResult {
   };
 }
 
-/** Rounds total paise to nearest whole rupee (100 paise), half-up. */
+/** Rounds total paise to nearest whole rupee (100 paise), symmetric half-away-from-zero. */
 export function computeRoundOff(rawTotalPaise: number): { roundOffPaise: number; totalPaise: number } {
-  const remainder = ((rawTotalPaise % 100) + 100) % 100;
-  const roundOffPaise = remainder === 0 ? 0 : (remainder >= 50 ? 100 - remainder : -remainder);
-  return { roundOffPaise, totalPaise: rawTotalPaise + roundOffPaise };
+  if (!Number.isSafeInteger(rawTotalPaise)) {
+    throw new Error('INVALID_TOTAL: rawTotalPaise must be a safe integer');
+  }
+  const absRem = Math.abs(rawTotalPaise) % 100;
+  let roundOffPaise = 0;
+  if (absRem > 0) {
+    const delta = absRem >= 50 ? 100 - absRem : -absRem;
+    roundOffPaise = rawTotalPaise >= 0 ? delta : -delta;
+  }
+  return { roundOffPaise: roundOffPaise === 0 ? 0 : roundOffPaise, totalPaise: rawTotalPaise + roundOffPaise };
 }
 
-/** Returns Indian financial year code (April 1 – March 31), e.g., 2026-12-26 -> "2627". */
+/** Returns Indian financial year code (April 1 – March 31 in IST), e.g., 2026-12-26 -> "2627". */
 export function getIndianFinancialYearCode(isoDateOrMs: string | number): string {
-  const d = typeof isoDateOrMs === 'string'
-    ? new Date(isoDateOrMs + 'T00:00:00Z')
-    : new Date(isoDateOrMs + 19800000); // shift to IST
+  let d: Date;
+  if (typeof isoDateOrMs === 'string') {
+    const raw = isoDateOrMs.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+      d = new Date(raw + 'T00:00:00+05:30');
+    } else {
+      d = new Date(raw);
+      if (!Number.isNaN(d.getTime())) {
+        d = new Date(d.getTime() + 19800000); // shift UTC timestamp to IST
+      }
+    }
+  } else {
+    d = new Date(isoDateOrMs + 19800000);
+  }
+  if (Number.isNaN(d.getTime())) {
+    throw new Error(`INVALID_DATE: "${isoDateOrMs}" is not a valid date`);
+  }
   const year = d.getUTCFullYear();
-  const month = d.getUTCMonth() + 1; // 1..12
+  const month = d.getUTCMonth() + 1;
   const startYear = month >= 4 ? year : year - 1;
   const yy1 = String(startYear % 100).padStart(2, '0');
   const yy2 = String((startYear + 1) % 100).padStart(2, '0');
@@ -131,9 +157,9 @@ export function getIndianFinancialYearCode(isoDateOrMs: string | number): string
  * Example: formatInvoiceNumber('A1', '2627', 123) => 'A1/2627/000123' (14 chars).
  */
 export function formatInvoiceNumber(deviceSeries: string, financialYear: string, sequence: number): string {
-  const series = deviceSeries.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (!series || series.length > 4) {
-    throw new Error('INVALID_SERIES: deviceSeries must be 1..4 alphanumeric chars');
+  const series = deviceSeries.trim().toUpperCase();
+  if (!/^[A-Z0-9]{1,4}$/.test(series)) {
+    throw new Error('INVALID_SERIES: deviceSeries must be 1..4 alphanumeric chars without punctuation');
   }
   if (!/^\d{4}$/.test(financialYear)) {
     throw new Error('INVALID_FY: financialYear must be 4 digits (e.g., 2627)');
