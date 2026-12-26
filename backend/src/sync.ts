@@ -1451,9 +1451,21 @@ export function syncRouter(authMiddleware: any) {
       } else if (mutationType === 'VAN_RECEIPT') {
         const retailerId = String(payload?.retailerId ?? '').trim();
         const amountPaise = Math.floor(Number(payload?.amountPaise ?? 0));
+        const tripId = payload?.tripId ? String(payload.tripId).trim() : null;
+        const paymentMode = String(payload?.paymentMode ?? 'CASH').trim().toUpperCase();
         if (!retailerId || amountPaise <= 0) {
           results.push({ mutationId, status: 'REJECTED', provisionalBusinessId, errorCode: 'BAD_REQUEST', errorMessage: 'retailerId and positive amountPaise required' });
           continue;
+        }
+        if (tripId) {
+          const tripRow = await c.env.DB.prepare(
+            `SELECT id, driver_user_id FROM delivery_trips WHERE id = ? AND company_id = ?`
+          ).bind(tripId, tenantId).first<{ id: string; driver_user_id: string }>();
+          const callerRole = normalizeRole(user.role);
+          if (tripRow && !['OWNER', 'ADMIN'].includes(callerRole) && tripRow.driver_user_id !== user.sub) {
+            results.push({ mutationId, status: 'REJECTED', provisionalBusinessId, errorCode: 'FORBIDDEN_TRIP_OWNER', errorMessage: `Salesman cannot post receipt on another user's trip '${tripId}'` });
+            continue;
+          }
         }
         const nowMs = Date.now();
         currentSeq++;
@@ -1464,9 +1476,9 @@ export function syncRouter(authMiddleware: any) {
         const receiptId = `rcpt_${nowMs}_${Math.random().toString(36).substring(2, 6)}`;
         await c.env.DB.batch([
           c.env.DB.prepare(
-            `INSERT INTO retailer_ledgers (id, company_id, retailer_id, entry_type, amount_paise, running_balance_paise, reference_id, notes, created_by, created_at)
-             VALUES (?, ?, ?, 'PAYMENT_CREDIT', ?, ?, ?, ?, ?, ?)`
-          ).bind(receiptId, tenantId, retailerId, amountPaise, newRunning, payload?.paymentMode ?? 'CASH', payload?.notes ?? 'Offline van receipt', user.sub, nowMs),
+            `INSERT INTO retailer_ledgers (id, company_id, retailer_id, trip_id, payment_mode, entry_type, amount_paise, running_balance_paise, reference_id, notes, created_by, created_at)
+             VALUES (?, ?, ?, ?, ?, 'PAYMENT_CREDIT', ?, ?, ?, ?, ?, ?)`
+          ).bind(receiptId, tenantId, retailerId, tripId, paymentMode, amountPaise, newRunning, paymentMode, payload?.notes ?? 'Offline van receipt', user.sub, nowMs),
           c.env.DB.prepare(
             `UPDATE retailers SET outstanding_amount_paise = MAX(0, outstanding_amount_paise - ?) WHERE id = ? AND company_id = ?`
           ).bind(amountPaise, retailerId, tenantId),

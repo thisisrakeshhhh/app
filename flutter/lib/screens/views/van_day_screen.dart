@@ -617,6 +617,7 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
       retailerId: _ledgerRetailerId!,
       amountPaise: paise,
       paymentMode: 'CASH',
+      tripId: _activeTripId,
     );
     await _refreshOutboxSummary();
     _msg(info: 'Receipt ${_rs(paise)} queued offline in Drift.');

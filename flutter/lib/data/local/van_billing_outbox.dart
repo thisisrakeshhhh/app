@@ -131,6 +131,7 @@ class VanBillingOutbox {
     required String retailerId,
     required int amountPaise,
     required String paymentMode,
+    String? tripId,
     String? notes,
     String? idempotencyKey,
     int? nowMs,
@@ -150,6 +151,7 @@ class VanBillingOutbox {
         'retailerId': retailerId,
         'amountPaise': amountPaise,
         'paymentMode': paymentMode,
+        if (tripId != null && tripId.isNotEmpty) 'tripId': tripId,
         if (notes != null && notes.isNotEmpty) 'notes': notes,
       }),
     );

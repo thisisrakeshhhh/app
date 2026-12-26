@@ -618,20 +618,35 @@ export function createVanDayRouter(authMiddleware: any) {
     const damagedQty = Number(allocAgg?.damaged_qty ?? 0);
     const shortageQty = loadedQty - soldQty - returnedQty - damagedQty;
 
-    // Server calculates cash/UPI/udhaar strictly from issued GST invoices (client values IGNORED)
+    // Server calculates cash/UPI/udhaar strictly from issued GST invoices + trip receipts (each rupee counted once!)
     const invAgg = tripId
       ? await c.env.DB.prepare(
           `SELECT
-             COALESCE(SUM(CASE WHEN payment_mode = 'CASH' THEN paid_paise WHEN payment_mode = 'PART' THEN paid_paise ELSE 0 END), 0) AS cash_expected_paise,
-             COALESCE(SUM(CASE WHEN payment_mode = 'UPI' THEN paid_paise ELSE 0 END), 0) AS upi_total_paise,
+             COALESCE(SUM(CASE WHEN payment_mode = 'CASH' THEN paid_paise WHEN payment_mode = 'PART' THEN paid_paise ELSE 0 END), 0) AS cash_invoice_paise,
+             COALESCE(SUM(CASE WHEN payment_mode = 'UPI' THEN paid_paise ELSE 0 END), 0) AS upi_invoice_paise,
              COALESCE(SUM(udhaar_paise), 0) AS udhaar_total_paise,
              COALESCE(SUM(credit_limit_exceeded), 0) AS credit_flagged_count
            FROM gst_invoices WHERE company_id = ? AND trip_id = ? AND status = 'ISSUED'`
         ).bind(user.company_id, tripId).first() as any
-      : { cash_expected_paise: 0, upi_total_paise: 0, udhaar_total_paise: 0, credit_flagged_count: 0 };
+      : { cash_invoice_paise: 0, upi_invoice_paise: 0, udhaar_total_paise: 0, credit_flagged_count: 0 };
 
-    const cashExpectedPaise = Number(invAgg?.cash_expected_paise ?? 0);
-    const upiTotalPaise = Number(invAgg?.upi_total_paise ?? 0);
+    const rcptAgg = tripId
+      ? await c.env.DB.prepare(
+          `SELECT
+             COALESCE(SUM(CASE WHEN UPPER(COALESCE(payment_mode, reference_id, 'CASH')) = 'CASH' THEN ABS(amount_paise) ELSE 0 END), 0) AS cash_receipts_paise,
+             COALESCE(SUM(CASE WHEN UPPER(COALESCE(payment_mode, reference_id, '')) = 'UPI' THEN ABS(amount_paise) ELSE 0 END), 0) AS upi_receipts_paise
+           FROM retailer_ledgers
+           WHERE company_id = ? AND trip_id = ? AND entry_type = 'PAYMENT_CREDIT'`
+        ).bind(user.company_id, tripId).first() as any
+      : { cash_receipts_paise: 0, upi_receipts_paise: 0 };
+
+    const cashInvoicePaise = Number(invAgg?.cash_invoice_paise ?? 0);
+    const cashReceiptsPaise = Number(rcptAgg?.cash_receipts_paise ?? 0);
+    const upiInvoicePaise = Number(invAgg?.upi_invoice_paise ?? 0);
+    const upiReceiptsPaise = Number(rcptAgg?.upi_receipts_paise ?? 0);
+
+    const cashExpectedPaise = cashInvoicePaise + cashReceiptsPaise;
+    const upiTotalPaise = upiInvoicePaise + upiReceiptsPaise;
     const udhaarTotalPaise = Number(invAgg?.udhaar_total_paise ?? 0);
     const creditFlaggedCount = Number(invAgg?.credit_flagged_count ?? 0);
     const cashDiffPaise = cashHandedOverPaise - cashExpectedPaise;

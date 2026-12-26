@@ -271,14 +271,26 @@ void main() {
         ],
       );
 
-      // Receipt on R2: ₹100 (10000 paise)
+      // Old-udhaar CASH receipt on R2: ₹100 (10000 paise) linked to this trip
       await outbox1.enqueueReceipt(
         organizationId: orgId,
         userId: salesUserId,
+        tripId: tripId,
         retailerId: 'R2',
         amountPaise: 10000,
         paymentMode: 'CASH',
-        notes: 'Partial udhaar collection',
+        notes: 'Old udhaar cash collection',
+      );
+
+      // Old-udhaar UPI receipt on R1: ₹50 (5000 paise) linked to this trip (MUST stay separate from cash expected!)
+      await outbox1.enqueueReceipt(
+        organizationId: orgId,
+        userId: salesUserId,
+        tripId: tripId,
+        retailerId: 'R1',
+        amountPaise: 5000,
+        paymentMode: 'UPI',
+        notes: 'Old udhaar UPI collection',
       );
 
       // Skip shop R4
@@ -290,7 +302,7 @@ void main() {
       );
 
       final beforeRestart = await outbox1.getSummary(organizationId: orgId, userId: salesUserId);
-      expect(beforeRestart.pendingCount, 5);
+      expect(beforeRestart.pendingCount, 6);
       expect(beforeRestart.rejectedCount, 0);
 
       final printedNums = [
@@ -304,7 +316,7 @@ void main() {
       final db2 = AppDatabase(NativeDatabase(dbFile));
       final outbox2 = VanBillingOutbox(db2);
       final afterRestart = await outbox2.getSummary(organizationId: orgId, userId: salesUserId);
-      expect(afterRestart.pendingCount, 5, reason: 'All 5 offline mutations must survive restart');
+      expect(afterRestart.pendingCount, 6, reason: 'All 6 offline mutations must survive restart');
 
       // === PHASE 3: RECONNECT & SYNC TWICE ===
       final worker = SyncWorker(
@@ -317,7 +329,7 @@ void main() {
 
       final sync1 = await worker.processPendingOutbox(organizationId: orgId, userId: salesUserId);
       expect(sync1.success, isTrue, reason: 'Sync 1 failed: ${sync1.errorMessage}');
-      expect(sync1.syncedCount, 5);
+      expect(sync1.syncedCount, 6);
 
       final sync2 = await worker.processPendingOutbox(organizationId: orgId, userId: salesUserId);
       expect(sync2.success, isTrue);
@@ -388,7 +400,7 @@ void main() {
       );
       final rAfterRaw = jsonDecode(rAfterRes.body);
       final rAfterList = (rAfterRaw is List ? rAfterRaw : rAfterRaw['retailers'] as List).cast<Map>();
-      expect(balOf(rAfterList, 'R1'), r1Before, reason: 'R1 cash bill must not add udhaar');
+      expect(balOf(rAfterList, 'R1'), r1Before - 5000, reason: 'R1 cash bill adds 0 udhaar; old-udhaar UPI receipt reduces by 5000');
       expect(balOf(rAfterList, 'R2'), r2Before + 30000 - 10000, reason: 'R2 udhaar 300 - receipt 100');
       expect(balOf(rAfterList, 'R3'), r3Before + 10000, reason: 'R3 part payment adds 100 udhaar');
 
@@ -528,8 +540,10 @@ void main() {
 
       // Send FAKED settlement numbers — server MUST IGNORE them and calculate from D1!
       // Actual D1: loaded=20, sold=11, returned=9, damaged=0, shortage=0
-      // Cash expected from GST invoices: 50000 (R1) + 10000 (R3 part) = 60000
-      // Udhaar from GST invoices: 30000 (R2) + 10000 (R3 part) + 10000 (lowShop) = 50000
+      // Cash expected = 50000 (R1 cash bill) + 10000 (R3 part cash) + 10000 (R2 old-udhaar cash receipt) = 70000
+      // Hand over 60000 (less by the 10000 cash receipt) -> cashDiffPaise MUST be -10000 (₹100 cash shortage!)
+      // UPI total = 5000 (R1 UPI receipt — kept separate from cash expected!)
+      // Udhaar total = 30000 (R2) + 10000 (R3 part) + 10000 (lowShop) = 50000
       final settleRes = await client.post(
         Uri.parse('$baseUrl/van-day/settlements/compute'),
         headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $salesToken'},
@@ -553,9 +567,10 @@ void main() {
       expect(settlement['returnedQty'], 9);
       expect(settlement['damagedQty'], 0);
       expect(settlement['shortageQty'], 0);
-      expect(settlement['cashExpectedPaise'], 60000);
-      expect(settlement['cashDiffPaise'], 0);
-      expect(settlement['upiTotalPaise'], 0);
+      expect(settlement['cashExpectedPaise'], 70000);
+      expect(settlement['cashHandedOverPaise'], 60000);
+      expect(settlement['cashDiffPaise'], -10000, reason: 'Handing over ₹100 less must show -10000 paise cash shortage');
+      expect(settlement['upiTotalPaise'], 5000, reason: 'UPI receipt stays strictly separate from cash expected');
       expect(settlement['udhaarTotalPaise'], 50000);
       expect(settlement['creditFlaggedCount'], 1);
       expect(settlement['openRejectedBillsCount'], 1);
