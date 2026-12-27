@@ -146,12 +146,12 @@ export function syncRouter(authMiddleware: any) {
         const reqClass = (payload?.classType || payload?.classification || 'NEW').trim();
         const reqCreditLimit = Number(payload?.defaultCreditLimitPaise || 0);
 
-        if (userRole === 'SALES') {
+        if (userRole === 'SALES' || userRole === 'ROUTE_MANAGER') {
           if (reqClass !== 'NEW' || reqCreditLimit > 0) {
             return c.json({
               success: false,
               error: 'FORBIDDEN_ROLE_ACTION',
-              message: 'Salesperson can only create shops with class NEW and credit limit 0 paise'
+              message: `${userRole} can only create shops with class NEW and credit limit 0 paise`
             }, 403);
           }
         } else if (userRole !== 'OWNER' && userRole !== 'ADMIN') {

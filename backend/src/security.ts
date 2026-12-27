@@ -128,7 +128,7 @@ export function canPerform(role: string, action: string): boolean {
       'route:view', 'route:execute'
     ],
     ROUTE_MANAGER: [
-      'retailer:read',
+      'retailer:read', 'retailer:create',
       'team:read',
       'route:view', 'route:read', 'route:plan', 'route:create', 'route:edit',
       'route:publish', 'route:assign', 'route:reassign', 'route:cancel',

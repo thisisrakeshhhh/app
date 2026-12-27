@@ -2706,8 +2706,8 @@ app.post('/inventory/adjust', authMiddleware, async (c) => {
 app.post('/retailers', authMiddleware, async (c) => {
   const user = c.get('user');
   const normRole = normalizeRole(user.role);
-  if (!['OWNER', 'ADMIN', 'SALES'].includes(normRole)) {
-    return c.json({ error: 'Permission denied: owner, admin, or salesperson role required' }, 403);
+  if (!['OWNER', 'ADMIN', 'SALES', 'ROUTE_MANAGER'].includes(normRole)) {
+    return c.json({ error: 'Permission denied: owner, admin, route manager, or salesperson role required' }, 403);
   }
 
   const body = await c.req.json();
@@ -2769,12 +2769,12 @@ app.post('/retailers', authMiddleware, async (c) => {
     }
   }
   const rawCredit = body.creditLimitPaise ?? body.credit_limit_paise;
-  if (normRole === 'SALES') {
+  if (normRole === 'SALES' || normRole === 'ROUTE_MANAGER') {
     if (rawCredit !== undefined && Number(rawCredit) > 0) {
-      return c.json({ error: 'Forbidden: Salesperson cannot set non-zero credit limit' }, 403);
+      return c.json({ error: `Forbidden: ${normRole} cannot set non-zero credit limit` }, 403);
     }
   }
-  const creditLimitPaise = normRole === 'SALES' ? 0 : Number(rawCredit || 0);
+  const creditLimitPaise = (normRole === 'SALES' || normRole === 'ROUTE_MANAGER') ? 0 : Number(rawCredit || 0);
   const paymentTermsDays = body.paymentTermsDays ?? body.payment_terms_days ?? 7;
   const latitude = typeof body.latitude === 'number' ? body.latitude : (body.latitude ? parseFloat(body.latitude) : null);
   const longitude = typeof body.longitude === 'number' ? body.longitude : (body.longitude ? parseFloat(body.longitude) : null);
@@ -2848,8 +2848,8 @@ app.post('/retailers', authMiddleware, async (c) => {
 app.put('/retailers/:id', authMiddleware, async (c) => {
   const user = c.get('user');
   const normRole = normalizeRole(user.role);
-  if (!['OWNER', 'ADMIN', 'FIELD_SALES_REP', 'SALES'].includes(normRole)) {
-    return c.json({ error: 'Permission denied: owner, admin or sales role required' }, 403);
+  if (!['OWNER', 'ADMIN', 'FIELD_SALES_REP', 'SALES', 'ROUTE_MANAGER'].includes(normRole)) {
+    return c.json({ error: 'Permission denied: owner, admin, route manager or sales role required' }, 403);
   }
 
   const id = c.req.param('id');
@@ -2858,6 +2858,44 @@ app.put('/retailers/:id', authMiddleware, async (c) => {
     .bind(id, user.company_id).first() as any;
 
   if (!existing) return c.json({ error: 'Retailer not found' }, 404);
+
+  // ROUTE_MANAGER may ONLY update GPS location (latitude / longitude) — never credit, money, name, phone, or status
+  if (normRole === 'ROUTE_MANAGER') {
+    const allowedKeys = new Set(['latitude', 'longitude']);
+    const disallowed = Object.keys(body).filter(k => !allowedKeys.has(k));
+    if (disallowed.length > 0) {
+      return c.json({
+        error: `Forbidden: ROUTE_MANAGER may only update shop location (latitude, longitude). Disallowed: ${disallowed.join(', ')}`,
+      }, 403);
+    }
+    const lat = typeof body.latitude === 'number' ? body.latitude : (body.latitude !== undefined ? parseFloat(body.latitude) : existing.latitude);
+    const lng = typeof body.longitude === 'number' ? body.longitude : (body.longitude !== undefined ? parseFloat(body.longitude) : existing.longitude);
+    if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      return c.json({ error: 'Valid latitude (-90..90) and longitude (-180..180) are required' }, 400);
+    }
+    await c.env.DB.prepare(
+      `UPDATE retailers SET latitude = ?, longitude = ? WHERE id = ? AND company_id = ?`
+    ).bind(lat, lng, id, user.company_id).run();
+    await c.env.DB.prepare(
+      `INSERT INTO audit_logs (id, company_id, user_id, action, entity_id, details, timestamp) VALUES (?, ?, ?, 'RETAILER_LOCATION_UPDATED', ?, ?, ?)`
+    ).bind(crypto.randomUUID(), user.company_id, user.sub, id, `Location updated by ROUTE_MANAGER: Lat=${lat}, Lng=${lng}`, Date.now()).run();
+    return c.json({
+      success: true,
+      retailer: {
+        id: existing.id,
+        name: existing.name,
+        beatId: existing.beat_id,
+        address: existing.address,
+        contactNumber: existing.contact_number,
+        latitude: lat,
+        longitude: lng,
+        creditLimitPaise: existing.credit_limit_paise,
+        outstandingAmountPaise: existing.outstanding_amount_paise,
+        isActive: Boolean(existing.is_active),
+        paymentTermsDays: existing.payment_terms_days,
+      },
+    });
+  }
 
   const canOverrideCredit = canPerform(normRole, 'retailer:credit_override');
   if (!canOverrideCredit && (body.creditLimitPaise !== undefined || body.credit_limit_paise !== undefined || body.paymentTermsDays !== undefined || body.payment_terms_days !== undefined || body.isActive !== undefined)) {

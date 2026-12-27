@@ -9,6 +9,7 @@ import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
 import '../../theme/airbnb_theme.dart';
 import 'add_shop_sheet.dart';
+import 'map_pin_picker_dialog.dart';
 
 /// Lightweight salesperson entry returned by GET /employees (filtered to SALES role).
 class RouteSalespersonOption {
@@ -839,9 +840,142 @@ class _CreateEditRouteScreenState extends State<CreateEditRouteScreen> {
 
   int seqNumber(int zeroIdx) => zeroIdx + 1;
 
+  Future<void> _openSetLocationForShop(RetailerShop shop) async {
+    final pin = await MapPinPickerDialog.show(
+      context,
+      shopName: shop.name,
+      initialArea: shop.area,
+      targetRouteName: _nameCtrl.text.trim().isNotEmpty ? _nameCtrl.text.trim() : null,
+      existingShops: _allShops.where(_hasValidCoords).toList(),
+    );
+    if (pin == null || !mounted) return;
+
+    final headers = await _authHeaders();
+    if (!headers.containsKey('Authorization')) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Session expired. Please sign in again.'), backgroundColor: Color(0xFFB91C1C)),
+      );
+      return;
+    }
+
+    try {
+      final res = await http.put(
+        _uri('/retailers/${shop.id}'),
+        headers: headers,
+        body: jsonEncode({
+          'latitude': pin.latitude,
+          'longitude': pin.longitude,
+        }),
+      );
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        if (!mounted) return;
+        setState(() {
+          final idx = _allShops.indexWhere((s) => s.id == shop.id);
+          if (idx >= 0) {
+            final cur = _allShops[idx];
+            _allShops[idx] = RetailerShop(
+              id: cur.id,
+              name: cur.name,
+              ownerName: cur.ownerName,
+              phone: cur.phone,
+              address: cur.address,
+              area: cur.area,
+              routeId: cur.routeId,
+              shopType: cur.shopType,
+              creditLimitPaise: cur.creditLimitPaise,
+              outstandingPaise: cur.outstandingPaise,
+              visitedToday: cur.visitedToday,
+              latitude: pin.latitude,
+              longitude: pin.longitude,
+            );
+          }
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Location saved for ${shop.name}.'), backgroundColor: const Color(0xFF047857)),
+        );
+      } else {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not save location (HTTP ${res.statusCode}).'), backgroundColor: const Color(0xFFB91C1C)),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to save location: $e'), backgroundColor: const Color(0xFFB91C1C)),
+      );
+    }
+  }
+
+  void _openMissingLocationsSheet(List<RetailerShop> missing) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.of(ctx).size.height * 0.65,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                child: Row(
+                  children: [
+                    const Icon(Icons.location_off, color: Color(0xFF92400E)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Set Location (${missing.length} without GPS)',
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close)),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: ListView.separated(
+                  itemCount: missing.length,
+                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  itemBuilder: (_, i) {
+                    final s = missing[i];
+                    return ListTile(
+                      title: Text(s.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                      subtitle: Text(
+                        [s.area, s.phone, s.address].where((x) => x.isNotEmpty).join(' • '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: ElevatedButton.icon(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          _openSetLocationForShop(s);
+                        },
+                        icon: const Icon(Icons.add_location_alt_outlined, size: 16),
+                        label: const Text('Set'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF0284C7),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildMapMode() {
     final located = _filteredShops.where(_hasValidCoords).toList();
-    final missingCount = _filteredShops.length - located.length;
+    final missing = _filteredShops.where((s) => !_hasValidCoords(s)).toList();
+    final missingCount = missing.length;
 
     final markers = <Marker>{};
     for (final s in located) {
@@ -904,6 +1038,10 @@ class _CreateEditRouteScreenState extends State<CreateEditRouteScreen> {
                   ),
                 ),
                 TextButton(
+                  onPressed: () => _openMissingLocationsSheet(missing),
+                  child: const Text('Set Location', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF0284C7))),
+                ),
+                TextButton(
                   onPressed: () => setState(() => _activeTab = 0),
                   child: const Text('List Mode', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
                 ),
@@ -932,7 +1070,15 @@ class _CreateEditRouteScreenState extends State<CreateEditRouteScreen> {
                         const SizedBox(height: 8),
                         const Text('No shops have GPS coordinates yet.', style: TextStyle(fontWeight: FontWeight.w700)),
                         const SizedBox(height: 8),
-                        ElevatedButton(
+                        if (missing.isNotEmpty) ...[
+                          ElevatedButton.icon(
+                            onPressed: () => _openMissingLocationsSheet(missing),
+                            icon: const Icon(Icons.add_location_alt_outlined, size: 18),
+                            label: Text('Set Location (${missing.length})'),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                        OutlinedButton(
                           onPressed: () => setState(() => _activeTab = 0),
                           child: const Text('Select Shops in List Mode'),
                         ),
