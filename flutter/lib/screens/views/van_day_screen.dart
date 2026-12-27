@@ -30,6 +30,7 @@ class VanDayScreen extends StatefulWidget {
 class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderStateMixin {
   late final TabController _tabs;
   bool _loading = false;
+  bool _savingBill = false;
   String? _error;
   String? _info;
 
@@ -184,12 +185,49 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
     }
   }
 
+  Future<int> _computeNextBillSeq({List<Map<String, dynamic>>? serverInvoices}) async {
+    int maxSeq = 0;
+    final series = _assignedSeries?.trim().toUpperCase();
+    final savedSeq = int.tryParse((await _readMeta('van_next_bill_seq')) ?? '') ?? 0;
+    if (savedSeq > maxSeq) maxSeq = savedSeq - 1;
+
+    try {
+      final rows = await (widget.api.db.select(widget.api.db.outboxMutations)
+            ..where((t) => t.mutationType.equals('VAN_SALE')))
+          .get();
+      for (final row in rows) {
+        try {
+          final p = jsonDecode(row.payloadJson) as Map<String, dynamic>;
+          final rowSeries = p['deviceSeries']?.toString().trim().toUpperCase();
+          final rowSeq = (p['invoiceSeq'] as num?)?.toInt() ?? 0;
+          if ((series == null || series.isEmpty || rowSeries == series) && rowSeq > maxSeq) {
+            maxSeq = rowSeq;
+          }
+        } catch (_) {}
+      }
+    } catch (_) {}
+
+    if (serverInvoices != null) {
+      for (final inv in serverInvoices) {
+        final invSeries = inv['device_series']?.toString().trim().toUpperCase();
+        final invSeq = (inv['sequence_no'] as num?)?.toInt() ?? 0;
+        if ((series == null || series.isEmpty || invSeries == series) && invSeq > maxSeq) {
+          maxSeq = invSeq;
+        }
+      }
+    }
+
+    final next = maxSeq + 1;
+    await _writeMeta('van_next_bill_seq', '$next');
+    if (mounted) {
+      _billSeqCtrl.text = '$next';
+    }
+    return next;
+  }
+
   Future<void> _loadOfflineCache() async {
     await _loadCachedDeviceSeries();
-    final savedSeq = int.tryParse((await _readMeta('van_next_bill_seq')) ?? '');
-    if (savedSeq != null && savedSeq > 0) {
-      _billSeqCtrl.text = '$savedSeq';
-    }
+    await _computeNextBillSeq();
     try {
       final pRaw = await _readMeta('van_cache_products');
       if (pRaw != null && pRaw.isNotEmpty) {
@@ -301,6 +339,18 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
           _refreshVanTrip(),
           _refreshServerRejectedBills(),
         ]);
+      }
+      try {
+        final invRes = await http.get(_uri('/van-day/invoices'), headers: h);
+        if (invRes.statusCode == 200) {
+          final ij = jsonDecode(invRes.body) as Map<String, dynamic>;
+          final invList = ((ij['invoices'] ?? []) as List).whereType<Map<String, dynamic>>().toList();
+          await _computeNextBillSeq(serverInvoices: invList);
+        } else {
+          await _computeNextBillSeq();
+        }
+      } catch (_) {
+        await _computeNextBillSeq();
       }
       await _saveOfflineCache();
     } catch (_) {
@@ -611,6 +661,7 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
   }
 
   Future<void> _queueOfflineBill() async {
+    if (_savingBill) return; // Double-tap guard: must create exactly 1 bill
     final orgId = _orgId;
     final userId = _userId;
     final tripId = _activeTripId;
@@ -622,52 +673,62 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
       return _msg(err: 'Device bill series not assigned by server yet. Connect online once.');
     }
     final qty = int.tryParse(_billQtyCtrl.text.trim()) ?? 0;
-    final seq = int.tryParse(_billSeqCtrl.text.trim()) ?? 0;
-    if (qty <= 0 || seq <= 0) return _msg(err: 'Quantity and sequence must be > 0');
-    final prod = _products.where((p) => p['id']?.toString() == _billProductId).firstOrNull;
-    final unitPrice = (prod?['pricePaise'] as num?)?.toInt() ?? 0;
-    final totalPaise = unitPrice * qty;
-    final udhaarPaise = _paymentMode == 'UDHAAR'
-        ? totalPaise
-        : (_paymentMode == 'PART' ? totalPaise ~/ 2 : 0);
-    final paidPaise = totalPaise - udhaarPaise;
+    if (qty <= 0) return _msg(err: 'Quantity must be > 0');
 
-    // Offline credit limit warning (never drops bill already given to shop)
-    String? creditWarn;
-    if (udhaarPaise > 0) {
-      final shop = _retailers.where((r) => r['id']?.toString() == _billRetailerId).firstOrNull;
-      final limit = ((shop?['credit_limit_paise'] ?? shop?['creditLimitPaise']) as num?)?.toInt() ?? 0;
-      final outstanding = ((shop?['outstanding_amount_paise'] ?? shop?['outstandingAmountPaise']) as num?)?.toInt() ?? 0;
-      if (limit > 0 && (outstanding + udhaarPaise) > limit) {
-        creditWarn = ' ⚠️ Credit limit exceeded — flagged for Owner on sync.';
-      }
-    }
+    setState(() => _savingBill = true);
+    try {
+      final minNext = await _computeNextBillSeq();
+      final typedSeq = int.tryParse(_billSeqCtrl.text.trim()) ?? 0;
+      final seq = typedSeq >= minNext ? typedSeq : minNext;
+      final prod = _products.where((p) => p['id']?.toString() == _billProductId).firstOrNull;
+      final unitPrice = (prod?['pricePaise'] as num?)?.toInt() ?? 0;
+      final totalPaise = unitPrice * qty;
+      final udhaarPaise = _paymentMode == 'UDHAAR'
+          ? totalPaise
+          : (_paymentMode == 'PART' ? totalPaise ~/ 2 : 0);
+      final paidPaise = totalPaise - udhaarPaise;
 
-    final entry = await _outbox.enqueueVanBill(
-      organizationId: orgId,
-      userId: userId,
-      tripId: tripId,
-      retailerId: _billRetailerId!,
-      deviceSeries: series,
-      invoiceSeq: seq,
-      paymentMode: _paymentMode,
-      paidPaise: paidPaise,
-      udhaarPaise: udhaarPaise,
-      lines: [
-        {
-          'productId': _billProductId,
-          'quantity': qty,
-          'freeQuantity': int.tryParse(_billFreeQtyCtrl.text.trim()) ?? 0,
-          'unitName': prod?['unit']?.toString() ?? 'packet',
-          if (unitPrice > 0) 'unitPricePaise': unitPrice,
+      // Offline credit limit warning (never drops bill already given to shop)
+      String? creditWarn;
+      if (udhaarPaise > 0) {
+        final shop = _retailers.where((r) => r['id']?.toString() == _billRetailerId).firstOrNull;
+        final limit = ((shop?['credit_limit_paise'] ?? shop?['creditLimitPaise']) as num?)?.toInt() ?? 0;
+        final outstanding = ((shop?['outstanding_amount_paise'] ?? shop?['outstandingAmountPaise']) as num?)?.toInt() ?? 0;
+        if (limit > 0 && (outstanding + udhaarPaise) > limit) {
+          creditWarn = ' ⚠️ Credit limit exceeded — flagged for Owner on sync.';
         }
-      ],
-    );
-    final nextSeq = seq + 1;
-    await _writeMeta('van_next_bill_seq', '$nextSeq');
-    setState(() => _billSeqCtrl.text = '$nextSeq');
-    await _refreshOutboxSummary();
-    _msg(info: 'Bill ${entry.provisionalBusinessId} queued offline.$creditWarn');
+      }
+
+      final entry = await _outbox.enqueueVanBill(
+        organizationId: orgId,
+        userId: userId,
+        tripId: tripId,
+        retailerId: _billRetailerId!,
+        deviceSeries: series,
+        invoiceSeq: seq,
+        paymentMode: _paymentMode,
+        paidPaise: paidPaise,
+        udhaarPaise: udhaarPaise,
+        lines: [
+          {
+            'productId': _billProductId,
+            'quantity': qty,
+            'freeQuantity': int.tryParse(_billFreeQtyCtrl.text.trim()) ?? 0,
+            'unitName': prod?['unit']?.toString() ?? 'packet',
+            if (unitPrice > 0) 'unitPricePaise': unitPrice,
+          }
+        ],
+      );
+      final nextSeq = seq + 1;
+      await _writeMeta('van_next_bill_seq', '$nextSeq');
+      if (mounted) setState(() => _billSeqCtrl.text = '$nextSeq');
+      await _refreshOutboxSummary();
+      _msg(info: 'Bill ${entry.provisionalBusinessId} queued offline.$creditWarn');
+    } catch (e) {
+      _msg(err: 'Could not queue offline bill: $e');
+    } finally {
+      if (mounted) setState(() => _savingBill = false);
+    }
   }
 
   Future<void> _queueOfflineSkipShop() async {
