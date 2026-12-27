@@ -110,7 +110,7 @@ class HttpAuthRepository implements AuthRepository {
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode(payload),
       );
-      if (response.statusCode == 401 && _isDemoUser(cleanUser)) {
+      if (kDebugMode && response.statusCode == 401 && _isDemoUser(cleanUser)) {
         final mappedUser = switch (cleanUser.toLowerCase()) {
           'sales_rep' => 'sales',
           'dist_owner' => 'owner',
@@ -137,22 +137,22 @@ class HttpAuthRepository implements AuthRepository {
         // When staging does not have seeded demo quick-fill accounts (or password differs),
         // return a properly structured local session response so all 6 roles work smoothly
         // with the exact same save/clear token lifecycle.
-        if (response.statusCode == 401) {
+        if (kDebugMode && response.statusCode == 401) {
           return _buildDebugDemoResponse(cleanUser);
         }
       }
     } on SocketException catch (_) {
-      if (_isDemoUser(username)) {
+      if (kDebugMode && _isDemoUser(username)) {
         return _buildDebugDemoResponse(username);
       }
       throw const NetworkUnavailableException('Unable to reach authentication server');
     } on http.ClientException catch (_) {
-      if (_isDemoUser(username)) {
+      if (kDebugMode && _isDemoUser(username)) {
         return _buildDebugDemoResponse(username);
       }
       throw const NetworkUnavailableException('Network error during login request');
     } catch (_) {
-      if (_isDemoUser(username)) {
+      if (kDebugMode && _isDemoUser(username)) {
         return _buildDebugDemoResponse(username);
       }
       throw const NetworkUnavailableException('Unable to reach authentication server');
@@ -228,7 +228,7 @@ class HttpAuthRepository implements AuthRepository {
 
   @override
   Future<TokenRefreshResult> refreshToken({required String refreshToken}) async {
-    if (refreshToken.startsWith('debug_demo_refresh_token_')) {
+    if (kDebugMode && refreshToken.startsWith('debug_demo_refresh_token_')) {
       final username = refreshToken.replaceFirst('debug_demo_refresh_token_', '');
       final demo = _buildDebugDemoResponse(username);
       return TokenRefreshResult(
@@ -249,7 +249,7 @@ class HttpAuthRepository implements AuthRepository {
         body: jsonEncode(payload),
       );
     } on SocketException catch (_) {
-      if (refreshToken.startsWith('debug_demo_refresh_token_')) {
+      if (kDebugMode && refreshToken.startsWith('debug_demo_refresh_token_')) {
         final username = refreshToken.replaceFirst('debug_demo_refresh_token_', '');
         final demo = _buildDebugDemoResponse(username);
         return TokenRefreshResult(
@@ -260,7 +260,7 @@ class HttpAuthRepository implements AuthRepository {
       }
       throw const NetworkUnavailableException('Unable to reach server during token refresh');
     } on http.ClientException catch (_) {
-      if (refreshToken.startsWith('debug_demo_refresh_token_')) {
+      if (kDebugMode && refreshToken.startsWith('debug_demo_refresh_token_')) {
         final username = refreshToken.replaceFirst('debug_demo_refresh_token_', '');
         final demo = _buildDebugDemoResponse(username);
         return TokenRefreshResult(
@@ -271,7 +271,7 @@ class HttpAuthRepository implements AuthRepository {
       }
       throw const NetworkUnavailableException('Network error during token refresh');
     } catch (_) {
-      if (refreshToken.startsWith('debug_demo_refresh_token_')) {
+      if (kDebugMode && refreshToken.startsWith('debug_demo_refresh_token_')) {
         final username = refreshToken.replaceFirst('debug_demo_refresh_token_', '');
         final demo = _buildDebugDemoResponse(username);
         return TokenRefreshResult(

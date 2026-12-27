@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../data/auth/auth_repository.dart';
 import '../data/auth/secure_token_storage.dart';
@@ -364,16 +365,6 @@ class AuthService extends ChangeNotifier {
   Future<void> logout() async {
     // 1. Invalidate session generation SYNCHRONOUSLY to fence any in-flight refresh calls
     _sessionGeneration++;
-    _state = const AuthState(status: AuthStatus.loggingOut);
-    notifyListeners();
-
-    // 2. Clear transient in-memory business state (cart, orders, stops)
-    if (onLogoutCleanup != null) {
-      try {
-        await onLogoutCleanup!();
-      } catch (_) {}
-    }
-
     final currentToken = _coordinator.currentAccessToken;
 
     // 2. Clear RAM access token immediately
@@ -384,21 +375,28 @@ class AuthService extends ChangeNotifier {
       await secureStorage.clearAll();
     } catch (_) {}
 
-    // 4. Best-effort remote revocation with short timeout (never block local logout)
+    // 4. Clear transient in-memory business state (cart, orders, stops)
+    if (onLogoutCleanup != null) {
+      try {
+        await onLogoutCleanup!();
+      } catch (_) {}
+    }
+
+    // 5. Transition immediately to unauthenticated so UI never hangs on a logout spinner
+    _state = const AuthState.unauthenticated();
+    notifyListeners();
+
+    // 6. Best-effort remote revocation in background (never block UI or login screen)
     if (currentToken != null &&
         currentToken.isNotEmpty &&
         !currentToken.contains('debug_demo_signature')) {
-      try {
-        await repository
+      unawaited(
+        repository
             .logout(accessToken: currentToken)
-            .timeout(const Duration(seconds: 2));
-      } catch (_) {
-        // Discard remote network/timeout error; local logout has already succeeded
-      }
+            .timeout(const Duration(seconds: 2))
+            .catchError((_) {}),
+      );
     }
-
-    _state = const AuthState.unauthenticated();
-    notifyListeners();
   }
 
   /// Internal handler for security revocation events (e.g. token reuse detected).

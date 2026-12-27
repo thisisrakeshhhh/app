@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -102,7 +103,9 @@ class _RoutidrowAppState extends State<RoutidrowApp> {
       _auth.dismissTenantBoundaryBlock();
     }
     if (_auth.isAuthenticated && !_auth.isTenantBoundaryBlocked) {
-      _api.reseedInitialStateIfEmpty();
+      if (kDebugMode) {
+        _api.reseedInitialStateIfEmpty();
+      }
       _syncWorker.startPeriodicRunner();
       _syncWorker.processPendingOutbox();
     } else {

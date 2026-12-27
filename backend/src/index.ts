@@ -44,6 +44,38 @@ type Variables = {
   user: UserPayload;
 };
 
+// Matches GET /retailers visibility rule: a SALES user is assigned to a retailer
+// if they have a matching beat assignment OR the retailer is a stop on a PUBLISHED
+// planned route assigned to them in the same company.
+async function isSalespersonAssignedToRetailer(
+  db: D1Database,
+  companyId: string,
+  userId: string,
+  retailerId: string,
+  beatId: string | null | undefined
+): Promise<boolean> {
+  if (beatId) {
+    const beatAssignment = await db.prepare(
+      'SELECT 1 FROM user_beat_assignments WHERE user_id = ? AND beat_id = ? AND company_id = ?'
+    )
+      .bind(userId, beatId, companyId)
+      .first();
+    if (beatAssignment) return true;
+  }
+
+  const routeStop = await db.prepare(
+    `SELECT 1
+     FROM planned_route_stops prs
+     INNER JOIN planned_routes pr ON pr.id = prs.route_id
+     WHERE pr.company_id = ? AND pr.salesperson_id = ? AND pr.status = 'PUBLISHED' AND prs.retailer_id = ?
+     LIMIT 1`
+  )
+    .bind(companyId, userId, retailerId)
+    .first();
+
+  return Boolean(routeStop);
+}
+
 const app = new Hono<{ Bindings: Bindings; Variables: Variables }>();
 app.use('*', cors({
   origin: '*',
@@ -731,16 +763,18 @@ app.post('/orders', authMiddleware, async (c) => {
     return c.json({ error: 'Retailer not found in this company' }, 400);
   }
 
-  // Salesperson beat assignment enforcement
+  // Salesperson beat or published planned-route assignment enforcement
   if (normRole === 'SALES') {
-    const beatAssignment = await c.env.DB.prepare(
-      'SELECT 1 FROM user_beat_assignments WHERE user_id = ? AND beat_id = ? AND company_id = ?'
-    )
-      .bind(user.sub, retailer.beat_id, user.company_id)
-      .first();
+    const assigned = await isSalespersonAssignedToRetailer(
+      c.env.DB,
+      user.company_id,
+      user.sub,
+      order.retailerId,
+      retailer.beat_id
+    );
 
-    if (!beatAssignment) {
-      return c.json({ error: `Permission denied: salesperson not assigned to retailer beat ${retailer.beat_id}` }, 403);
+    if (!assigned) {
+      return c.json({ error: `Permission denied: salesperson not assigned to retailer beat ${retailer.beat_id || '(none)'} or published route` }, 403);
     }
   }
 
@@ -3456,11 +3490,14 @@ app.post('/van-sales/orders', authMiddleware, async (c) => {
   const isDriver = trip.driver_user_id === user.sub;
   const isTripSales = trip.salesperson_user_id === user.sub;
   let isBeatAssigned = false;
-  if (!isPrivileged && !isDriver && !isTripSales && retailer.beat_id) {
-    const beatCheck = await c.env.DB.prepare(
-      'SELECT 1 FROM user_beat_assignments WHERE user_id = ? AND beat_id = ? AND company_id = ?'
-    ).bind(user.sub, retailer.beat_id, user.company_id).first();
-    isBeatAssigned = Boolean(beatCheck);
+  if (!isPrivileged && !isDriver && !isTripSales) {
+    isBeatAssigned = await isSalespersonAssignedToRetailer(
+      c.env.DB,
+      user.company_id,
+      user.sub,
+      order.retailerId,
+      retailer.beat_id
+    );
   }
 
   if (!isPrivileged && !isDriver && !isTripSales && !isBeatAssigned) {
@@ -3877,11 +3914,14 @@ app.post('/van-sales/orders/:id/confirm', authMiddleware, async (c) => {
     const retailer = await c.env.DB.prepare(
       'SELECT beat_id FROM retailers WHERE id = ? AND company_id = ?'
     ).bind(order.retailer_id, user.company_id).first<{ beat_id: string }>();
-    if (retailer?.beat_id) {
-      const beatCheck = await c.env.DB.prepare(
-        'SELECT 1 FROM user_beat_assignments WHERE user_id = ? AND beat_id = ? AND company_id = ?'
-      ).bind(user.sub, retailer.beat_id, user.company_id).first();
-      isBeatAssigned = Boolean(beatCheck);
+    if (retailer) {
+      isBeatAssigned = await isSalespersonAssignedToRetailer(
+        c.env.DB,
+        user.company_id,
+        user.sub,
+        order.retailer_id,
+        retailer.beat_id
+      );
     }
   }
 

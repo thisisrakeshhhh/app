@@ -150,7 +150,7 @@ class _WarehouseLoadingViewState extends State<WarehouseLoadingView> {
 
   void _showHandoverConfirmationDialog(DistributorOrder ord, DeliveryTruck truck) {
     final driverCtrl = TextEditingController(text: truck.driverName);
-    final handedByCtrl = TextEditingController(text: 'Manoj Kumar');
+    final handedByCtrl = TextEditingController(text: widget.api.currentSession?.name ?? '');
 
     showDialog(
       context: context,
@@ -206,7 +206,9 @@ class _WarehouseLoadingViewState extends State<WarehouseLoadingView> {
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton.icon(
             onPressed: () {
-              final handedBy = handedByCtrl.text.trim().isEmpty ? 'Manoj Kumar' : handedByCtrl.text.trim();
+              final handedBy = handedByCtrl.text.trim().isEmpty
+                  ? (widget.api.currentSession?.name ?? '')
+                  : handedByCtrl.text.trim();
               final driver = driverCtrl.text.trim().isEmpty ? truck.driverName : driverCtrl.text.trim();
               final ok = widget.api.confirmOrderHandoverToDriver(
                 ord.id,

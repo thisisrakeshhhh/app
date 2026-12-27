@@ -232,3 +232,45 @@ test('3. Route Assignment -> Sales Order -> Admin Approve -> Inventory Pick/Pack
   const activeId = activeRes.data.activeTrip?.id || activeRes.data.trip?.id || activeRes.data.id;
   assert.equal(activeId, tripId, 'DELIVERY must see newly assigned QA trip');
 });
+
+test('4. Unassigned shop (no beat and no PUBLISHED route) still returns 403 for SALES order', async () => {
+  assert.ok(state.prodId);
+  const unassignedPhone = `97${String(Date.now()).slice(-8)}`;
+  const shopRes = await api('/retailers', {
+    method: 'POST',
+    token: state.ownerToken,
+    body: {
+      name: `${tag} Unassigned Shop`,
+      ownerName: `${tag} Other Owner`,
+      contactNumber: unassignedPhone,
+      address: '999 Outside Area',
+      creditLimitPaise: 1000000,
+    },
+  });
+  assert.ok(shopRes.status === 200 || shopRes.status === 201, JSON.stringify(shopRes.data));
+  const unassignedShopId = shopRes.data.id || shopRes.data.retailer?.id;
+  assert.ok(unassignedShopId);
+
+  const now = Date.now();
+  const orderId = `ORD_UNASSIGNED_${tag}`;
+  const ordRes = await api('/orders', {
+    method: 'POST',
+    token: state.salesToken,
+    body: {
+      order: {
+        id: orderId,
+        retailerId: unassignedShopId,
+        employeeId: state.salesId,
+        status: 'SUBMITTED',
+        totalAmountPaise: 10000,
+        createdAt: now,
+        updatedAt: now,
+      },
+      items: [
+        { id: `${orderId}_i1`, productId: state.prodId, quantity: 1, freeQuantity: 0, pricePaiseAtTime: 10000, isPicked: false },
+      ],
+      idempotencyKey: `idemp_${orderId}`,
+    },
+  });
+  assert.equal(ordRes.status, 403, `Expected 403 for unassigned shop order, got ${ordRes.status}: ${JSON.stringify(ordRes.data)}`);
+});

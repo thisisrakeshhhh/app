@@ -554,7 +554,7 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
                             shopName: widget.shop.name,
                             items: [lineItem],
                             recordedByRole: 'Sales / Admin',
-                            recordedByName: 'Rakesh Kumar',
+                            recordedByName: widget.api.currentSession?.name ?? '',
                             applyCreditToKhata: applyToKhata,
                             remarks: remarksCtrl.text.trim(),
                           );
@@ -920,7 +920,7 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
                               shopId: widget.shop.id,
                               shopName: widget.shop.name,
                               recordedByRole: 'Sales / Admin',
-                              recordedByName: 'Rakesh Kumar',
+                              recordedByName: widget.api.currentSession?.name ?? '',
                               recordedAt: e.date,
                               status: ReturnClaimStatus.verifiedAndCredited,
                               items: [

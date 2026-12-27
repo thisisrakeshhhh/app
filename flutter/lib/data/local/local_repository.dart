@@ -1551,6 +1551,43 @@ class LocalRepository {
     });
   }
 
+  /// Purges known hardcoded demo rows (retailers, their stops/visits) from old installs.
+  /// Safety: skips any ID referenced by a PENDING/IN_FLIGHT outbox mutation so real or
+  /// unsynced user data is never deleted.
+  Future<void> purgeKnownDemoRows() async {
+    const demoRetailerIds = {
+      'RET-CHD-01', 'RET-CHD-02', 'RET-CHD-03', 'RET-CHD-04',
+      'RET-MOH-05', 'RET-MOH-06',
+      'RET-JDH-001', 'RET-JDH-002',
+      'RET-JDH-01', 'RET-JDH-02', 'RET-JDH-03', 'RET-JDH-04', 'RET-JDH-05',
+      'RET-JDH-06', 'RET-JDH-07', 'RET-JDH-08', 'RET-JDH-09', 'RET-JDH-10',
+      'RET-JDH-11', 'RET-JDH-12', 'RET-JDH-13', 'RET-JDH-14', 'RET-JDH-15',
+      'RET-JDH-16', 'RET-JDH-17', 'RET-JDH-18', 'RET-JDH-19', 'RET-JDH-20',
+      'RET-JDH-21', 'RET-JDH-22', 'RET-JDH-23', 'RET-JDH-24', 'RET-JDH-25',
+      'RET-JDH-26', 'RET-JDH-27', 'RET-JDH-28', 'RET-JDH-29', 'RET-JDH-30',
+      'RET-JDH-31', 'RET-JDH-32', 'RET-JDH-33', 'RET-JDH-34',
+    };
+
+    final pendingMutations = await (db.select(db.outboxMutations)
+          ..where((t) =>
+              t.syncStatus.equals('PENDING') |
+              t.syncStatus.equals('IN_FLIGHT')))
+        .get();
+    final protectedText = pendingMutations.map((p) => p.payloadJson).join('\n');
+
+    await db.transaction(() async {
+      for (final rid in demoRetailerIds) {
+        if (protectedText.contains(rid)) continue;
+        await (db.delete(db.routeStops)..where((t) => t.retailerId.equals(rid))).go();
+        await (db.delete(db.visits)..where((t) => t.retailerId.equals(rid))).go();
+        await (db.delete(db.retailers)..where((t) => t.id.equals(rid))).go();
+      }
+      await (db.delete(db.databaseMetadata)
+            ..where((t) => t.key.equals('demo_mode_loaded')))
+          .go();
+    });
+  }
+
   // Pre-seed data on initial installation
   Future<void> seedIfEmpty(
     List<ProductItem> seedProducts,

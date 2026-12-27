@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../services/api_service.dart';
 import '../../services/sync_worker.dart';
@@ -65,19 +66,21 @@ class AdminDashboard extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   const Text(
-                    'No products or retailers loaded yet. Start adding shops and inward stock, or load sample data.',
+                    'No products or retailers loaded yet. Start adding shops and inward stock from the server.',
                     style: TextStyle(fontSize: 12, color: Color(0xFF1E293B)),
                   ),
-                  const SizedBox(height: 12),
-                  ElevatedButton.icon(
-                    onPressed: () => api.loadDemoData(),
-                    icon: const Icon(Icons.download, size: 18),
-                    label: const Text('Load Demo Shops & Products'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF1E40AF),
-                      foregroundColor: Colors.white,
+                  if (kDebugMode) ...[
+                    const SizedBox(height: 12),
+                    ElevatedButton.icon(
+                      onPressed: () => api.loadDemoData(),
+                      icon: const Icon(Icons.download, size: 18),
+                      label: const Text('Load Demo Shops & Products'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF1E40AF),
+                        foregroundColor: Colors.white,
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),

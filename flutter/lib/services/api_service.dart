@@ -131,7 +131,9 @@ class ApiService extends ChangeNotifier {
     db = database ?? AppDatabase();
     repository = localRepo ?? LocalRepository(db);
     _sessionProvider = sessionProvider;
-    _initializeData();
+    if (kDebugMode) {
+      _initializeData();
+    }
     _syncFuture = _syncFromDatabase();
   }
 
@@ -165,6 +167,7 @@ class ApiService extends ChangeNotifier {
 
   /// Populates demo FMCG catalog, sample retailers, and initial inventory behind explicit user opt-in
   Future<void> loadDemoData() async {
+    if (!kDebugMode) return;
     _initializeData();
     _isDemoModeLoaded = true;
     await repository.setMetadata('demo_mode_loaded', 'true');
@@ -316,43 +319,57 @@ class ApiService extends ChangeNotifier {
   }
 
   // Active Vehicle / Car Logistics & Multi-Truck Fleet
-  String _carNumber = 'RJ-19-GB-4021';
+  String _carNumber = kDebugMode ? 'RJ-19-GB-4021' : '';
   String get carNumber => _carNumber;
 
-  final List<DeliveryTruck> _deliveryTrucks = [
-    DeliveryTruck(
-      id: 'truck-1',
-      vehicleNumber: 'RJ-19-GB-4021',
-      vehicleModel: 'Tata Ace Gold',
-      driverName: 'Ramesh Choudhary',
-      driverPhone: '+91 98290 12345',
-      capacityBoxes: 150,
-    ),
-    DeliveryTruck(
-      id: 'truck-2',
-      vehicleNumber: 'RJ-19-GA-8822',
-      vehicleModel: 'Mahindra Bolero Maxi Truck',
-      driverName: 'Suresh Gehlot',
-      driverPhone: '+91 98290 54321',
-      capacityBoxes: 250,
-    ),
-    DeliveryTruck(
-      id: 'truck-3',
-      vehicleNumber: 'RJ-19-GC-1104',
-      vehicleModel: 'Eicher Pro 2049',
-      driverName: 'Vikas Bhati',
-      driverPhone: '+91 94140 98765',
-      capacityBoxes: 400,
-    ),
-  ];
+  final List<DeliveryTruck> _deliveryTrucks = kDebugMode
+      ? [
+          DeliveryTruck(
+            id: 'truck-1',
+            vehicleNumber: 'RJ-19-GB-4021',
+            vehicleModel: 'Tata Ace Gold',
+            driverName: 'Ramesh Choudhary',
+            driverPhone: '+91 98290 12345',
+            capacityBoxes: 150,
+          ),
+          DeliveryTruck(
+            id: 'truck-2',
+            vehicleNumber: 'RJ-19-GA-8822',
+            vehicleModel: 'Mahindra Bolero Maxi Truck',
+            driverName: 'Suresh Gehlot',
+            driverPhone: '+91 98290 54321',
+            capacityBoxes: 250,
+          ),
+          DeliveryTruck(
+            id: 'truck-3',
+            vehicleNumber: 'RJ-19-GC-1104',
+            vehicleModel: 'Eicher Pro 2049',
+            driverName: 'Vikas Bhati',
+            driverPhone: '+91 94140 98765',
+            capacityBoxes: 400,
+          ),
+        ]
+      : [];
 
-  String _selectedTruckId = 'truck-1';
+  String _selectedTruckId = kDebugMode ? 'truck-1' : '';
   List<DeliveryTruck> get deliveryTrucks => List.unmodifiable(_deliveryTrucks);
 
-  DeliveryTruck get activeTruck => _deliveryTrucks.firstWhere(
-    (t) => t.id == _selectedTruckId,
-    orElse: () => _deliveryTrucks.first,
-  );
+  DeliveryTruck get activeTruck {
+    if (_deliveryTrucks.isEmpty) {
+      return DeliveryTruck(
+        id: '',
+        vehicleNumber: _carNumber,
+        vehicleModel: '',
+        driverName: '',
+        driverPhone: '',
+        capacityBoxes: 0,
+      );
+    }
+    return _deliveryTrucks.firstWhere(
+      (t) => t.id == _selectedTruckId,
+      orElse: () => _deliveryTrucks.first,
+    );
+  }
 
   void selectTruck(String truckId) {
     if (_deliveryTrucks.any((t) => t.id == truckId)) {
@@ -1401,6 +1418,7 @@ class ApiService extends ChangeNotifier {
   List<FleetStaffLocation> _fleetStaffRoster = [];
 
   void _initFleetStaffRosterIfNeeded() {
+    if (!kDebugMode) return;
     if (_fleetStaffRoster.isNotEmpty) return;
     final now = DateTime.now();
     _fleetStaffRoster = [
@@ -3019,6 +3037,7 @@ class ApiService extends ChangeNotifier {
 
   /// Reseeds demo transactions (orders, delivery stops, logs) if empty after re-login.
   void reseedInitialStateIfEmpty() {
+    if (!kDebugMode) return;
     if (_orders.isEmpty && _products.length >= 4) {
       _orders.addAll([
         DistributorOrder(
@@ -3319,12 +3338,12 @@ class ApiService extends ChangeNotifier {
   }
 
   /// Starts picking for an owner-approved order.
-  bool startPickingOrder(String orderId, {String workerName = 'Manoj Kumar'}) {
+  bool startPickingOrder(String orderId, {String workerName = ''}) {
     final idx = _orders.indexWhere((o) => o.id == orderId || o.orderNumber == orderId);
     if (idx == -1) return false;
     final order = _orders[idx];
     if (!order.isOwnerApproved || order.stage != OrderLifecycleStage.booking) return false;
-    order.assignedWorkerName = workerName;
+    order.assignedWorkerName = workerName.isNotEmpty ? workerName : (currentSession?.name ?? '');
     order.warehouseTaskStage = WarehouseTaskStage.pickingInProgress;
     notifyListeners();
     return true;
@@ -3406,7 +3425,7 @@ class ApiService extends ChangeNotifier {
   bool completePackingOrder(
     String orderId, {
     required int cartonCount,
-    String packingWorkerName = 'Manoj Kumar',
+    String packingWorkerName = '',
   }) {
     final idx = _orders.indexWhere((o) => o.id == orderId || o.orderNumber == orderId);
     if (idx == -1) return false;
@@ -7034,6 +7053,7 @@ class ApiService extends ChangeNotifier {
   Future<void> _syncFromDatabase({TenantBoundaryGate? boundaryGate}) async {
     final capturedGen = _transientGeneration;
     try {
+      await repository.purgeKnownDemoRows();
       // 1. Startup reconstruction: Restore pending bookings from outbox mutations.
       // Outbox records are strictly tenant-isolated via organization_id & user_id.
       final session = currentSession;

@@ -465,11 +465,14 @@ class _WarehouseDashboardState extends State<WarehouseDashboard> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Welcome, Manoj Kumar!',
+                Text(
+                  () {
+                    final n = (widget.api.currentSession?.name ?? '').trim();
+                    return n.isNotEmpty ? 'Welcome, $n!' : 'Warehouse Desk';
+                  }(),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 15.5,
                     fontWeight: FontWeight.w900,
                     color: WarehouseDesign.textPrimary,

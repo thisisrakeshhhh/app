@@ -1059,7 +1059,7 @@ class _WarehousePickingViewState extends State<WarehousePickingView> {
                                   final ok = widget.api.completePackingOrder(
                                     ord.id,
                                     cartonCount: cartonCount,
-                                    packingWorkerName: 'Manoj Kumar',
+                                    packingWorkerName: widget.api.currentSession?.name ?? '',
                                   );
                                   Navigator.pop(ctx);
                                   if (mounted) {

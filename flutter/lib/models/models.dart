@@ -25,22 +25,22 @@ extension AppRoleExtension on AppRole {
   String get personaName {
     switch (this) {
       case AppRole.sales:
-        return 'Vikram Rathore (Beat Sales)';
+        return 'Sales Executive';
       case AppRole.inventory:
-        return 'Central Godown (Basni)';
+        return 'Warehouse Desk';
       case AppRole.logistics:
-        return 'Suresh Yadav (Van 04)';
+        return 'Delivery Executive';
     }
   }
 
   String get subtitle {
     switch (this) {
       case AppRole.sales:
-        return 'Jodhpur Central Beat (Sardarpura)';
+        return 'Assigned Route & Field Orders';
       case AppRole.inventory:
         return 'Godown Stock Intake & Live Inventory';
       case AppRole.logistics:
-        return 'RJ-19-GB-4021 • Tata Ace';
+        return 'Dispatch & Delivery Trips';
     }
   }
 }
@@ -970,7 +970,7 @@ class DistributorOrder {
     this.discountPaise = 0,
     required this.paymentMode,
     this.stage = OrderLifecycleStage.booking,
-    this.assignedCarNumber = 'RJ-19-GB-4021',
+    this.assignedCarNumber = '',
     required this.otp,
     required this.createdAt,
     this.isPaid = false,

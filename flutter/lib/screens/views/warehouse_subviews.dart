@@ -146,7 +146,7 @@ class _WarehouseStockViewState extends State<WarehouseStockView> {
 
   void _showQuickAddBoxesDialog(ProductItem product) {
     final qtyCtrl = TextEditingController(text: '10');
-    final truckCtrl = TextEditingController(text: 'RJ-19-GA-1102');
+    final truckCtrl = TextEditingController();
 
     showDialog(
       context: context,
@@ -2101,9 +2101,9 @@ class WarehouseInwardView extends StatefulWidget {
 }
 
 class _WarehouseInwardViewState extends State<WarehouseInwardView> {
-  final _truckCtrl = TextEditingController(text: 'RJ-19-GA-1102');
-  final _driverCtrl = TextEditingController(text: 'Kailash Singh');
-  final _supplierCtrl = TextEditingController(text: 'Bikaji Foods Central Plant');
+  final _truckCtrl = TextEditingController();
+  final _driverCtrl = TextEditingController();
+  final _supplierCtrl = TextEditingController();
 
   ProductItem? _selectedProduct;
   String _selectedInwardCategory = 'All';
