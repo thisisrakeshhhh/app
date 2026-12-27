@@ -147,3 +147,33 @@ Migration applied to staging: **`0038_van_settlement_per_trip.sql` ✅** (`8.56m
   - `shop_profile_screen.dart`: balance, ledger entries, Call, Directions, WhatsApp Statement, Collect Payment, Last Order, Repeat This Order.
 - Verified: `flutter analyze lib/screens/views/add_shop_sheet.dart` → **No issues found (`6.1s`)**.
 - **NOT TESTED (UI opening udhaar on Add Shop):** Owner/Admin can post opening balance via `POST /van-day/ledger/opening-balance` (already live on server & `VanDayScreen` `Udhaar / उधार` tab).
+
+## Stage 2 — "Bahi-Khata Meets Modern" Theme & 3 Core Screens: **DONE (`3501744`)**
+- Added `flutter/lib/theme/bahi_khata_theme.dart`: paper `#FAF5E9`, card `#FFFCF5`, ink `#1F1A17`, maroon `#8B1E2D`, green `#1E6B45`, due red `#A3261B`, marigold `#E8A01D` (highlights only).
+- Applied `BahiKhataTheme.light()` to `VanDayScreen` (`Load / लोड`, `Bill / बिल`, `Udhaar / उधार`, `Settle / हिसाब`).
+- Built release APK (`70.7 MB`, `No issues found!`) and installed in-place on Vivo 1935 (`adb install -r` → `Success`).
+- Saved 3 themed Vivo screenshots for owner review (`C:\Users\Rakesh kumar\.gemini\antigravity\brain\ab2a8d7c-7734-42ff-a2f4-f17e336c10f5\scratch\vivo_qa\`):
+  - `stage2_01_load.png` (`Load / लोड`)
+  - `stage2_02_bill.png` (`Bill / बिल`)
+  - `stage2_03_settle.png` (`Settle / हिसाब`)
+
+## Stages 3–5 — Core Workflow, Print/Hardening & Full Verification Gates: **DONE**
+- **Full Backend Regression Gate (`npm run typecheck && npm test`, 13 suites):** **112/112 PASS (`fail 0`, `65.5s`)**.
+- **Backend Van-Sale Parity & GST Gates (`run-isolated.mjs`):**
+  - `van-sale-parity.test.mjs`: **1/1 PASS** (online & offline share `executeVanSale`, oversell `409`/`REJECTED`, unresolved rejected bill blocks close, cancel-then-close passes, per-trip settlement on same day succeeds).
+  - `van-day-e2e.test.mjs`: **1/1 PASS**.
+  - `gst-and-invoice.test.mjs`: **3/3 PASS**.
+- **Flutter Core Verification Gate:** **20/20 PASS (`17s`)** (`gst_invoice_engine_test.dart`, `offline_van_billing_wire_test.dart`, `sales_schedule_filter_test.dart`, `role_routing_test.dart`).
+- **Existing Print / Billing / Scheme Modules Audited:** `flutter/lib/domain/billing/thermal_receipt_formatter.dart`, `gst_invoice_engine.dart`, `scheme_engine.dart`, `gst_invoice_dialog.dart`, `day_close_report_dialog.dart`, `credit_note_dialog.dart`, `van_settlement_dialog.dart`.
+
+### Items Marked `NOT TESTED` (Owner Action Required)
+1. **Bluetooth thermal printer output:** `NOT TESTED` — requires physical 58mm/80mm ESC/POS printer paired with the Vivo to verify Hindi/English receipt rendering via `thermal_receipt_formatter.dart`.
+2. **True offline radio-off test (`svc wifi/data disable`):** `NOT TESTED` — PC internet is currently tethered to the Vivo's mobile hotspot (`192.168.43.107` / gateway `192.168.43.173`). Connect the PC to a separate Wi-Fi network, then run radio-off → force-close → offline bill → reconnect → sync.
+3. **Production release signing:** `NOT TESTED` — release APKs are signed with the debug keystore because `flutter/android/key.properties` is not configured. Provide keystore + `key.properties` before Play Store / client production signing.
+4. **Pre-existing non-van-day Flutter test failures:** 7 UI/map tests + 2 role-label expectation tests remain documented under Stage 0 (`435 passed / 10 failed` full suite; `offline_van_billing_wire_test.dart` passes 2/2 solo).
+5. **Pre-fix QA records (left untouched, read-only):**
+   - `trip_qa_stage0_489801` / `P_870e3b3f`: `van_sold=1`, `invoiced=4` (delta `3` from pre-fix online bills `000006` + `000008`).
+   - `V1/2627/000004` & `V1/2627/000005`: `CASH`, `paid=0`, `udhaar=0`, `trip=null`.
+6. **Git history cleanup for `images/`:** Screenshots remain in older commits (untracked going forward). Run `git filter-repo` if permanent removal from GitHub history is required.
+
+**Status:** Branch `feature/van-day` local commits only (NO push, NO production deploy, `comp_brd_jodhpur` untouched). Staging Worker: `f6e823a9-847e-4edb-8981-ef635724eecf`.
