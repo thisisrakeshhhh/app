@@ -137,3 +137,13 @@ Migration applied to staging: **`0038_van_settlement_per_trip.sql` ✅** (`8.56m
 5. **Live Vivo 1935 proof (`trip_qa_pre1_160017`, release APK `70.7 MB`, `adb install -r` → `Success`):**
    - Online bill `V1/2627/000010` (`CASH`, `Qty: 2`) → `pre1_02_unload_prefill.png` shows **`Loaded: 10 • Sold: 2 • Shortage: 8`** and **`Return` pre-filled with `8`** (NOT `10`).
    - `Settle / हिसाब` on same day `2026-12-27` (after `trip_qa_van_v3_706751` was already `CLOSED`) → `pre1_03_settle_per_trip.png` shows **`Server computed settlement (shortage: 18).`**, `Status: OPEN`, `Loaded: 20 • Sold: 2 • Cash Expected: ₹200.00 • Cash Diff: ₹-200.00`.
+
+## Stage 1 — Shops & Routes: **DONE (`add_shop_sheet.dart` cleaned; existing features verified)**
+- Removed hardcoded mock area `'Sardarpura, Jodhpur'` and hardcoded default route `'route_sojati_01'` from `flutter/lib/screens/views/add_shop_sheet.dart`.
+- Made **Owner Name** optional so **only Shop Name, Mobile, and Route are required** (<30s field add).
+- Verified existing Stage 1 features already implemented in-place (no duplicate screens):
+  - `add_shop_sheet.dart`: GSTIN (auto-PAN extract), GPS pin picker, route insertion position (`AT_END`, `AT_START`, `AFTER_SHOP`), nearby route suggestion, duplicate warning (`checkDuplicateRetailer` + `_showDuplicateWarning`), offline durable save (`createRetailerDurable`).
+  - `create_edit_route_screen.dart`: launches `AddShopSheet.show(...)` directly from the route editor.
+  - `shop_profile_screen.dart`: balance, ledger entries, Call, Directions, WhatsApp Statement, Collect Payment, Last Order, Repeat This Order.
+- Verified: `flutter analyze lib/screens/views/add_shop_sheet.dart` → **No issues found (`6.1s`)**.
+- **NOT TESTED (UI opening udhaar on Add Shop):** Owner/Admin can post opening balance via `POST /van-day/ledger/opening-balance` (already live on server & `VanDayScreen` `Udhaar / उधार` tab).

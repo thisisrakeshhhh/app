@@ -9,6 +9,7 @@ import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/sync_worker.dart';
 import '../../theme/airbnb_theme.dart';
+import '../../theme/bahi_khata_theme.dart';
 
 /// Unified Van-Sales Day Screen (Hindi + English, big sunlight-readable controls).
 /// Wires directly to verified /van-day/* endpoints + shared BigInt gst_invoice_engine.dart.
@@ -971,68 +972,81 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      resizeToAvoidBottomInset: true,
-      appBar: AppBar(
-        title: const Text('Van Day • वैन दिन', style: TextStyle(fontWeight: FontWeight.w800)),
-        bottom: TabBar(
-          controller: _tabs,
-          labelColor: AirbnbTheme.coral,
-          isScrollable: true,
-          tabs: const [
-            Tab(text: 'Load / लोड'),
-            Tab(text: 'Bill / बिल'),
-            Tab(text: 'Udhaar / उधार'),
-            Tab(text: 'Settle / हिसाब'),
-          ],
-        ),
-      ),
-      body: Column(
-        children: [
-          if (_loading) const LinearProgressIndicator(minHeight: 2, color: AirbnbTheme.coral),
-          _outboxStrip(),
-          _banner(),
-          Expanded(
-            child: TabBarView(
-              controller: _tabs,
-              children: [_buildLoadTab(), _buildBillTab(), _buildLedgerTab(), _buildSettlementTab()],
-            ),
+    return Theme(
+      data: BahiKhataTheme.light(),
+      child: Scaffold(
+        backgroundColor: BahiKhataColors.paper,
+        resizeToAvoidBottomInset: true,
+        appBar: AppBar(
+          backgroundColor: BahiKhataColors.maroon,
+          foregroundColor: Colors.white,
+          title: const Text('Van Day • वैन दिन', style: TextStyle(fontWeight: FontWeight.w800)),
+          bottom: TabBar(
+            controller: _tabs,
+            labelColor: Colors.white,
+            unselectedLabelColor: Colors.white70,
+            indicatorColor: BahiKhataColors.marigold,
+            indicatorWeight: 3.5,
+            isScrollable: true,
+            tabs: const [
+              Tab(text: 'Load / लोड'),
+              Tab(text: 'Bill / बिल'),
+              Tab(text: 'Udhaar / उधार'),
+              Tab(text: 'Settle / हिसाब'),
+            ],
           ),
-          // Sticky action bar on Bill tab so Save buttons stay reachable above keyboard!
-          if (_tabs.index == 1)
-            Container(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                border: Border(top: BorderSide(color: Colors.grey.shade200)),
+        ),
+        body: Column(
+          children: [
+            if (_loading) const LinearProgressIndicator(minHeight: 2, color: BahiKhataColors.marigold),
+            _outboxStrip(),
+            _banner(),
+            Expanded(
+              child: TabBarView(
+                controller: _tabs,
+                children: [_buildLoadTab(), _buildBillTab(), _buildLedgerTab(), _buildSettlementTab()],
               ),
-              child: SafeArea(
-                top: false,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _loading ? null : _queueOfflineBill,
-                        icon: const Icon(Icons.cloud_off, size: 18),
-                        label: const Text('Save Offline'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: _loading ? null : _saveInvoice,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AirbnbTheme.coral,
-                          foregroundColor: Colors.white,
+            ),
+            // Sticky action bar on Bill tab so Save buttons stay reachable above keyboard!
+            if (_tabs.index == 1)
+              Container(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                decoration: const BoxDecoration(
+                  color: BahiKhataColors.paperCard,
+                  border: Border(top: BorderSide(color: BahiKhataColors.ruleLine)),
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _loading ? null : _queueOfflineBill,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: BahiKhataColors.maroon,
+                            side: const BorderSide(color: BahiKhataColors.maroon),
+                          ),
+                          icon: const Icon(Icons.cloud_off, size: 18),
+                          label: const Text('Save Offline'),
                         ),
-                        child: const Text('Save Invoice / सेव', style: TextStyle(fontWeight: FontWeight.w800)),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: _loading ? null : _saveInvoice,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: BahiKhataColors.maroon,
+                            foregroundColor: Colors.white,
+                          ),
+                          child: const Text('Save Invoice / सेव', style: TextStyle(fontWeight: FontWeight.w800)),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

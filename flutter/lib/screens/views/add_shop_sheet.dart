@@ -185,10 +185,8 @@ class _AddShopSheetState extends State<AddShopSheet> {
   @override
   void initState() {
     super.initState();
-    _areaCtrl = TextEditingController(
-      text: 'Sardarpura, Jodhpur',
-    );
-    _selectedRouteId = widget.defaultRouteId ?? 'route_sojati_01';
+    _areaCtrl = TextEditingController();
+    _selectedRouteId = widget.defaultRouteId;
     _loadRoutes();
 
     // Auto extract PAN from 15-digit GSTIN
@@ -211,7 +209,6 @@ class _AddShopSheetState extends State<AddShopSheet> {
   Future<void> _loadRoutes() async {
     final routes = await widget.api.getAvailableRoutes();
     if (mounted) {
-      const preferredRouteId = 'route_sojati_01';
       final uniqueRoutes = <String, RouteEntry>{};
       for (final r in routes) {
         uniqueRoutes.putIfAbsent(r.id, () => r);
@@ -219,9 +216,9 @@ class _AddShopSheetState extends State<AddShopSheet> {
       final deduped = uniqueRoutes.values.toList();
       setState(() {
         _availableRoutes = deduped;
-        _selectedRouteId ??= deduped.any((r) => r.id == preferredRouteId)
-            ? preferredRouteId
-            : (deduped.isNotEmpty ? deduped.first.id : 'route_sojati_01');
+        if (_selectedRouteId == null || !deduped.any((r) => r.id == _selectedRouteId)) {
+          _selectedRouteId = deduped.isNotEmpty ? deduped.first.id : null;
+        }
       });
     }
   }
@@ -356,12 +353,13 @@ class _AddShopSheetState extends State<AddShopSheet> {
 
     setState(() {
       _nameError = name.isEmpty ? 'दुकान का नाम आवश्यक है (Shop Name is required)' : null;
-      _ownerError = owner.isEmpty ? 'मालिक का नाम आवश्यक है (Owner Name is required)' : null;
+      // Stage 1: Only shop name, mobile, and route are required for <30s field add
+      _ownerError = null;
       _phoneError = PhoneSanitizer.validateIndianMobile(rawPhone);
       _sheetErrorMessage = null;
     });
 
-    if (_nameError != null || _ownerError != null || _phoneError != null) {
+    if (_nameError != null || _phoneError != null) {
       HapticFeedback.heavyImpact();
       setState(() {
         _sheetErrorMessage = _nameError ?? _ownerError ?? _phoneError;
@@ -389,13 +387,10 @@ class _AddShopSheetState extends State<AddShopSheet> {
       }
     }
 
-    const fallbackArea = 'Sardarpura, Jodhpur';
-
-    // 1. Check for duplicates
     final dupResult = widget.api.checkDuplicateRetailer(
       phone: rawPhone,
       name: name,
-      area: _areaCtrl.text.trim().isNotEmpty ? _areaCtrl.text.trim() : fallbackArea,
+      area: _areaCtrl.text.trim(),
       gstin: _gstinCtrl.text.trim(),
       latitude: _latitude,
       longitude: _longitude,
@@ -416,8 +411,8 @@ class _AddShopSheetState extends State<AddShopSheet> {
         ownerName: owner,
         phone: rawPhone,
         address: _addressCtrl.text.trim().isNotEmpty ? _addressCtrl.text.trim() : _areaCtrl.text.trim(),
-        area: _areaCtrl.text.trim().isNotEmpty ? _areaCtrl.text.trim() : fallbackArea,
-        routeId: _selectedRouteId ?? 'route_sojati_01',
+        area: _areaCtrl.text.trim(),
+        routeId: _selectedRouteId ?? '',
         shopType: _selectedShopType,
         gstin: _gstinCtrl.text.trim().isNotEmpty ? _gstinCtrl.text.trim().toUpperCase() : null,
         pincode: _pincodeCtrl.text.trim().isNotEmpty ? _pincodeCtrl.text.trim() : null,
