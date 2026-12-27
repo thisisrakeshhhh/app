@@ -427,7 +427,7 @@ app.get('/retailers', authMiddleware, async (c) => {
   const user = c.get('user');
   const normRole = normalizeRole(user.role);
 
-  let query = 'SELECT id, name, beat_id AS beatId, address, contact_number AS contactNumber, latitude, longitude, credit_limit_paise AS creditLimitPaise, outstanding_amount_paise AS outstandingAmountPaise, is_active AS isActive, payment_terms_days AS paymentTermsDays FROM retailers WHERE company_id = ?';
+  let query = 'SELECT id, name, owner_name AS ownerName, beat_id AS beatId, address, contact_number AS contactNumber, latitude, longitude, credit_limit_paise AS creditLimitPaise, outstanding_amount_paise AS outstandingAmountPaise, is_active AS isActive, payment_terms_days AS paymentTermsDays FROM retailers WHERE company_id = ?';
   const params: any[] = [user.company_id];
 
   if (normRole === 'SALES') {
@@ -2721,7 +2721,53 @@ app.post('/retailers', authMiddleware, async (c) => {
   }
 
   const address = body.address?.trim() || '';
-  const contactNumber = body.contactNumber || body.contact_number || '';
+  const contactNumber = String(body.contactNumber ?? body.contact_number ?? '').trim();
+  const normalizedPhone = contactNumber.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '').replace(/^0(?=\d{10}$)/, '');
+  const ownerName = body.ownerName ? String(body.ownerName).trim() : (body.owner_name ? String(body.owner_name).trim() : null);
+  const allowSimilarName = Boolean(body.allowSimilarName ?? body.similarNameOverride ?? false);
+
+  // Server-side duplicate mobile block (same company, 10-digit normalized Indian phone)
+  if (normalizedPhone.length === 10 && !/^0+$/.test(normalizedPhone)) {
+    const candidates = await c.env.DB.prepare(
+      `SELECT id, name, owner_name, contact_number, address, beat_id
+       FROM retailers
+       WHERE company_id = ? AND (contact_number = ? OR contact_number LIKE ?)`
+    ).bind(user.company_id, normalizedPhone, `%${normalizedPhone}`).all<any>();
+    const dupPhone = (candidates.results || []).find((r: any) => {
+      const p = String(r.contact_number ?? '').replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '').replace(/^0(?=\d{10}$)/, '');
+      return p === normalizedPhone;
+    });
+    if (dupPhone) {
+      return c.json({
+        error: 'DUPLICATE_RETAILER_PHONE',
+        message: `A shop with mobile '${normalizedPhone}' already exists: '${dupPhone.name}'.`,
+        existingRetailer: dupPhone,
+      }, 409);
+    }
+  }
+
+  // Server-side similar-name check on the same route/beat (allow "Add anyway" with audit log)
+  let similarMatch: any = null;
+  const normName = (s: string) => s.toLowerCase().replace(/[\s\-_.,'"`]+/g, '').replace(/kiranna|kiraana|kirana|kiran/g, 'kirana').replace(/store|stor/g, 'store');
+  if (beatId) {
+    const routeShops = await c.env.DB.prepare(
+      `SELECT id, name, owner_name, contact_number, address, beat_id
+       FROM retailers
+       WHERE company_id = ? AND beat_id = ? AND is_active = 1`
+    ).bind(user.company_id, beatId).all<any>();
+    const targetNorm = normName(name);
+    if (targetNorm.length >= 4) {
+      similarMatch = (routeShops.results || []).find((r: any) => normName(String(r.name ?? '')) === targetNorm) || null;
+      if (similarMatch && !allowSimilarName) {
+        return c.json({
+          error: 'SIMILAR_RETAILER_NAME',
+          message: `A shop with a similar name already exists on route '${beatId}': '${similarMatch.name}'.`,
+          existingRetailer: similarMatch,
+          canOverride: true,
+        }, 409);
+      }
+    }
+  }
   const rawCredit = body.creditLimitPaise ?? body.credit_limit_paise;
   if (normRole === 'SALES') {
     if (rawCredit !== undefined && Number(rawCredit) > 0) {
@@ -2756,12 +2802,27 @@ app.post('/retailers', authMiddleware, async (c) => {
 
   const statements = [
     c.env.DB.prepare(
-      `INSERT INTO retailers (id, company_id, name, beat_id, address, contact_number, latitude, longitude, credit_limit_paise, outstanding_amount_paise, is_active, payment_terms_days)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?)`
-    ).bind(id, user.company_id, name, beatId, address, contactNumber, latitude, longitude, creditLimitPaise, paymentTermsDays),
+      `INSERT INTO retailers (id, company_id, name, beat_id, address, contact_number, owner_name, latitude, longitude, credit_limit_paise, outstanding_amount_paise, is_active, payment_terms_days)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?)`
+    ).bind(id, user.company_id, name, beatId, address, contactNumber, ownerName, latitude, longitude, creditLimitPaise, paymentTermsDays),
     c.env.DB.prepare(
       'INSERT INTO audit_logs (id, company_id, user_id, action, entity_id, details, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?)'
     ).bind(crypto.randomUUID(), user.company_id, user.sub, 'RETAILER_CREATED', id, `Retailer: ${name}, Beat: ${beatId}, Route: ${routeLink.routeId ?? 'NONE'}, Limit: ${creditLimitPaise}, Lat: ${latitude}, Lng: ${longitude}`, now),
+    ...(similarMatch && allowSimilarName
+      ? [
+          c.env.DB.prepare(
+            'INSERT INTO audit_logs (id, company_id, user_id, action, entity_id, details, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?)'
+          ).bind(
+            crypto.randomUUID(),
+            user.company_id,
+            user.sub,
+            'RETAILER_SIMILAR_NAME_OVERRIDE',
+            id,
+            `Added "${name}" anyway despite similar existing shop "${similarMatch.name}" (${similarMatch.id}) on beat "${beatId}".`,
+            now
+          ),
+        ]
+      : []),
     ...routeLink.stmts,
   ];
 

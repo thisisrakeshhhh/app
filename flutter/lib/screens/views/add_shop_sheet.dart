@@ -8,6 +8,7 @@ import '../../models/models.dart';
 import '../../services/api_service.dart';
 import '../../theme/airbnb_theme.dart';
 import 'map_pin_picker_dialog.dart';
+import 'shop_profile_screen.dart';
 
 class AddShopSheet extends StatefulWidget {
   final ApiService api;
@@ -55,6 +56,25 @@ class _AddShopSheetState extends State<AddShopSheet> {
   String? _ownerError;
   String? _phoneError;
   String? _sheetErrorMessage;
+  DuplicateCheckResult? _liveDup;
+
+  void _runLiveDuplicateCheck() {
+    final name = _nameCtrl.text.trim();
+    final phone = _phoneCtrl.text.trim();
+    if (name.length < 3 && phone.length < 10) {
+      if (_liveDup != null) setState(() => _liveDup = null);
+      return;
+    }
+    final res = widget.api.checkDuplicateRetailer(
+      phone: phone,
+      name: name,
+      area: _areaCtrl.text.trim(),
+      gstin: _gstinCtrl.text.trim(),
+      latitude: _latitude,
+      longitude: _longitude,
+    );
+    setState(() => _liveDup = res.hasDuplicate ? res : null);
+  }
 
   final _addressCtrl = TextEditingController();
   late final TextEditingController _areaCtrl;
@@ -729,6 +749,7 @@ class _AddShopSheetState extends State<AddShopSheet> {
                     _sheetErrorMessage = null;
                   });
                 }
+                _runLiveDuplicateCheck();
               },
               decoration: InputDecoration(
                 labelText: AppStrings.shopNameLabel,
@@ -777,6 +798,7 @@ class _AddShopSheetState extends State<AddShopSheet> {
                     _sheetErrorMessage = null;
                   });
                 }
+                _runLiveDuplicateCheck();
               },
               decoration: InputDecoration(
                 labelText: AppStrings.mobileLabel,
@@ -787,6 +809,90 @@ class _AddShopSheetState extends State<AddShopSheet> {
                 contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               ),
             ),
+            if (_liveDup != null && _liveDup!.matchedShop != null) ...[
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: _liveDup!.requiresStrictConfirmation
+                      ? Colors.red.shade50
+                      : Colors.amber.shade50,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: _liveDup!.requiresStrictConfirmation
+                        ? Colors.red.shade300
+                        : Colors.amber.shade400,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          _liveDup!.requiresStrictConfirmation
+                              ? Icons.error_outline
+                              : Icons.warning_amber_rounded,
+                          size: 18,
+                          color: _liveDup!.requiresStrictConfirmation
+                              ? Colors.red.shade700
+                              : Colors.orange.shade800,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            _liveDup!.requiresStrictConfirmation
+                                ? 'Duplicate mobile found (blocked on server)'
+                                : 'Similar shop already exists on this route',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: _liveDup!.requiresStrictConfirmation
+                                  ? Colors.red.shade900
+                                  : Colors.brown.shade900,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      _liveDup!.matchedShop!.name,
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+                    ),
+                    Text(
+                      'Owner: ${_liveDup!.matchedShop!.ownerName.isNotEmpty ? _liveDup!.matchedShop!.ownerName : "-"} • Mobile: ${_liveDup!.matchedShop!.phone}',
+                      style: const TextStyle(fontSize: 11.5),
+                    ),
+                    Text(
+                      'Area: ${_liveDup!.matchedShop!.area.isNotEmpty ? _liveDup!.matchedShop!.area : "-"} • Route: ${_liveDup!.matchedShop!.routeId ?? "-"}',
+                      style: const TextStyle(fontSize: 11.5),
+                    ),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          final existing = _liveDup!.matchedShop!;
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => ShopProfileScreen(
+                                api: widget.api,
+                                shop: existing,
+                              ),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.storefront, size: 16),
+                        label: const Text('Open existing shop'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 8),
 
             // WhatsApp Toggle
