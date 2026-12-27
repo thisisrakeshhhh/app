@@ -2692,8 +2692,8 @@ class ApiService extends ChangeNotifier {
 
   double? _lastTrackedLat;
   double? _lastTrackedLng;
-  double _shiftDistanceTravelledKm = 14.2;
-  final DateTime _shiftStartTime = DateTime.now().subtract(const Duration(hours: 2, minutes: 45));
+  double _shiftDistanceTravelledKm = 0.0;
+  final DateTime _shiftStartTime = DateTime.now();
 
   double get shiftDistanceTravelledKm => _shiftDistanceTravelledKm;
   int get shiftTravelDurationMinutes => DateTime.now().difference(_shiftStartTime).inMinutes;

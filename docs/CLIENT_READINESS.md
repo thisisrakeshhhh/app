@@ -1,29 +1,29 @@
 # Routidrow — Client Readiness Audit
 
 **Date:** 2026-12-27  
-**Branch / HEAD:** `feature/van-day` @ `8e16373` (local only — **NO push**, **NO production deploy**)  
-**Staging Worker:** `https://routeflow-api-staging.thisisrakesh21.workers.dev` (Version `f6e823a9-847e-4edb-8981-ef635724eecf`)  
+**Branch / HEAD:** `feature/van-day` (local only — **NO push**, **NO production deploy**)  
+**Staging Worker:** `https://routeflow-api-staging.thisisrakesh21.workers.dev` (Version `47c4d612-0acb-4522-8ded-c34cef7d03c8`)  
 **Release APK:** `flutter/build/app/outputs/flutter-apk/app-release.apk` (`70.7 MB`, installed in-place on Vivo 1935 `4bc99b28`)  
 **Test Org:** `ROUTIDROW QA` (`comp_6d60e9859b61`) — **`comp_brd_jodhpur` untouched**
 
 ## Overall Verdict: **NOT READY FOR CLIENT DELIVERY**
 
-Per audit policy, this app **cannot** be called client-ready while any money, stock, database provisioning, or security item is `FAIL` or `NOT TESTED`.
+Per audit policy, this app **cannot** be called client-ready while any blocker remains `FAIL` or `NOT TESTED`.
 
 ---
 
-## 1. Critical Blockers (Fix Before Production / Client Delivery)
+## 1. Status of Blockers (Blockers First)
 
 | # | Area | Status | Evidence & Exact Impact |
 |---|---|---|---|
-| **B1** | **Database — Clean Migrations (`0001..0038`)** | **FAIL** | Applying all migrations to a fresh empty local D1 failed at **`0027_product_packaging_units.sql`** with `FOREIGN KEY constraint failed: SQLITE_CONSTRAINT (extended: SQLITE_CONSTRAINT_FOREIGNKEY)`. Existing staging D1 works, but fresh provisioning / disaster recovery from scratch is blocked. (Do not edit applied migrations without owner approval; requires a forward-compatible strategy or clean baseline snapshot.) |
-| **B2** | **Cold-Start Release UI (`SalesDashboard`)** | **FAIL** | Verified on Vivo screenshot `audit_02_after_restart.png` after `am force-stop` + relaunch: shows truncated label **`TODAY'S ASSIGNE...`**, inconsistent visit counts (**`Visits 2/10`** vs **`All Routes (1/10 done)`**), and stale/demo-looking territory data (**`14.2 km`**, **`2h 45m`**, **`#1 1st Katla Bazaar 3.0km`**, **`#2 2nd Clock Tower`**, **`My Assigned Beats (0)`** with badge `10`). |
-| **B3** | **Production APK Signing** | **NOT TESTED** | `flutter/android/key.properties` does not exist. The `70.7 MB` release APK is signed with the **debug keystore**. Play Store / production client delivery requires a real release keystore. |
-| **B4** | **True Offline Radio-Off Test on Vivo** | **NOT TESTED** | `svc wifi disable` / `svc data disable` could not be executed safely because the PC's internet is tethered to the Vivo's mobile hotspot (`192.168.43.107` / gateway `192.168.43.173`). Offline queue & sync *were* verified via `Save Offline` → `Sync Now` and automated Drift→D1 wire tests, but true radio-off → force-close → reconnect on the phone remains `NOT TESTED`. |
-| **B5** | **Bluetooth Thermal Printer (58mm/80mm)** | **NOT TESTED** | No physical ESC/POS printer paired with the Vivo to verify Hindi/English receipt output from `thermal_receipt_formatter.dart`. |
-| **B6** | **Live Unload Tap + Owner Close UI on `trip_qa_pre1_160017`** | **NOT TESTED** | In `audit_01_unloaded_reconciled.png`, `Unload` buttons were still disabled while `_loading` finished after `Accept Load`. Automated tests (`van-day-e2e`, `van-sale-parity`, `offline_van_billing_wire_test`) passed unload/double-unload/shortage=0/close, and `pre1_02_unload_prefill.png` verified `Return` pre-fill `8` (`Sold: 2`). |
-| **B7** | **Pre-Fix QA Stock & Invoice Mismatches (Historical QA Only)** | **INFO / OPEN** | Left untouched (read-only): `trip_qa_stage0_489801` / `P_870e3b3f` has `van_sold=1, invoiced=4` (delta `3` from pre-fix online bills `000006` + `000008`); `V1/2627/000004` (`₹300`) and `V1/2627/000005` (`₹200`) have `paid=0, udhaar=0, trip=null`. **All post-fix invoices reconcile to ₹0.00 diff.** |
-| **B8** | **9 Pre-Existing Flutter Test Failures** | **FAIL** | Full `flutter test` returned **`437 passed / 9 failed`** (listed in Section 5). |
+| **B1** | **Database — Clean Migrations (`0001..0038`)** | **FIXED / PASS (`d3b40fa`)** | Removed sample `comp_1`/`prod_1`/`prod_2` `INSERT` from `0027_product_packaging_units.sql` (owner-approved exception). **All 38 migrations (`0001..0038`) applied cleanly to a fresh empty local D1 → `80` tables, zero errors.** |
+| **B2** | **Auto-Attach Shop to Route & No Silent `BEAT-04`** | **FIXED / PASS (`235e9af`)** | Added `backend/src/retailer-route-link.ts`, wired into both online `POST /retailers` and offline `POST /sync/push` `CREATE_RETAILER`. Removed silent `'BEAT-04'` defaults from `backend/src/index.ts` and `governance.ts`. If a salesman has no active route, returns `routeWarning` and logs `SHOP_UNASSIGNED_NO_ROUTE` for Owner review. Verified by `retailer-route-autolink.test.mjs` (**1/1 PASS**) + live staging Owner → Sales A → Sales B flow (`a30fb8f9-ce15-4c58-b1e4-f17e336c10f5`, stop count `2`, `salesA_sees=False`, `salesB_sees=True`). |
+| **B3** | **Cold-Start `SalesDashboard` Demo Telemetry & Truncation** | **PARTIALLY FIXED** | Fixed fake `_shiftDistanceTravelledKm = 14.2` → `0.0` & `_shiftStartTime = DateTime.now()` (eliminates fake `14.2 km` / `2h 45m`), and removed `Flexible` around the `N shops` badge to prevent `TODAY'S ASSIGNE...` truncation. Cold-start mock retailer list (`Katla Bazaar` / `Clock Tower`) inside `api_service.dart` demo seed still needs full gating verification on a rebuilt APK. |
+| **B4** | **Production APK Signing** | **NOT TESTED** | `flutter/android/key.properties` does not exist. The `70.7 MB` release APK is signed with the **debug keystore**. |
+| **B5** | **True Offline Radio-Off Test on Vivo** | **NOT TESTED** | PC internet is tethered to the Vivo's hotspot (`192.168.43.107`). Switch PC to separate Wi-Fi to run radio-off → force-close → bill → reconnect → sync. |
+| **B6** | **Bluetooth Thermal Printer (58mm/80mm)** | **NOT TESTED** | No physical ESC/POS printer paired with the Vivo. |
+| **B7** | **Live Unload Tap & Owner Close UI on `trip_qa_pre1_160017`** | **NOT TESTED** | `Unload` was disabled during loading in `audit_01_unloaded_reconciled.png` (automated tests + `Return` pre-fill `8` passed). |
+| **B8** | **9 Pre-Existing Flutter Test Failures** | **FAIL (OPEN)** | Full `flutter test` returned **`437 passed / 9 failed`** (not weakened; listed in Section 5). |
 
 ---
 
