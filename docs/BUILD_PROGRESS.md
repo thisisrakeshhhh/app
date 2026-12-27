@@ -64,3 +64,55 @@ Safety rules: local commits only (NO push), NO edits to migrations `0001`–`003
   - Backend `van-day-e2e` + `gst-and-invoice` + `sync-endpoints`: **23/23 PASS (`exit 0`, `4.0s`)**.
   - Flutter `flutter analyze lib/screens/views/van_day_screen.dart`: **No issues found (`exit 0`)**.
   - Flutter `gst_invoice_engine_test.dart` + `sales_schedule_filter_test.dart` + `role_routing_test.dart`: **18/18 PASS (`exit 0`, `18s`)**.
+
+## Stage 0 — Close What Is Open: **DONE (STOPPED FOR OWNER "continue")**
+Commit HEAD: `dcf18ba` (`feature/van-day`, local only, NO push). Staging Worker: `41faa23a-d569-4781-9c15-d7de292bf93b`.  
+Release APK installed in-place on Vivo 1935 (`4bc99b28`): `flutter/build/app/outputs/flutter-apk/app-release.apk` (`70.7 MB`, `adb install -r` → `Success`).  
+Screenshots dir: `C:\Users\Rakesh kumar\.gemini\antigravity\brain\ab2a8d7c-7734-42ff-a2f4-f17e336c10f5\scratch\vivo_qa\`.
+
+### 1. Stage 0 Vivo 1935 Phone UI Table (`trip_qa_stage0_489801` in `ROUTIDROW QA`)
+| Step | Status | Evidence / Details |
+|---|---|---|
+| Release APK `adb install -r` (`44b4dfc` → `dcf18ba`) | **PASS** | `Performing Streamed Install / Success`; demo chip `Sardarpura Commercial` removed (`stage0_01_home.png`). |
+| Accept Load | **PASS** | `Accepted 2 allocation(s).` (`stage0_02_load_accepted.png`, `stage0_03_online_bill.png`). |
+| Online bill (`UDHAAR`, `Qty: 2`) | **PASS** | `V1/2627/000006` saved in D1: `UDHAAR`, `total=20000`, `paid=0`, `udhaar=20000`, `trip=trip_qa_stage0_489801`. |
+| Manual `Sync Now` (no `TENANT_MISMATCH`) | **PASS** | `Synced 0 offline item(s).`, `Series: V1 • Pending: 0 • Rejected: 0` (`stage0_04_manual_sync.png`). |
+| `Save Offline` queue bug (`44b4dfc`) | **FAIL → FIXED (`dcf18ba`)** | Before fix: queued duplicate `V1/2627/000006` even though UI showed `7` → `DUPLICATE_INVOICE_NUMBER` (`stage0_05`, `stage0_06`). Root cause: `_saveInvoice` didn't persist `van_next_bill_seq` and `_queueOfflineBill` called `_computeNextBillSeq()` before reading `_billSeqCtrl.text`. |
+| Oversell reject (`Qty: 11`) | **PASS** | Rejected `V1/2627/000007`: `INSUFFICIENT_VAN_STOCK` (`stage0_07_oversell_rejected.png`). |
+| Cancel rejected bills (keep record) | **PASS** | Both cancelled via `Cancel (Keep Record)` → `Bill cancelled (record kept).`, `Rejected: 0` (`stage0_08`, `stage0_08b`). |
+| Online `000008` → immediate `Save Offline` `000009` (`dcf18ba`) | **PASS** | `Invoice V1/2627/000008 saved on server.` (`Seq #` → `9`), then `Bill V1/2627/000009 queued offline.` (`Seq #` → `10`), auto-synced with `Pending: 0 • Rejected: 0` (`stage0_09`, `stage0_10`, `stage0_11`). D1 confirmed both `CASH`, `total=10000`, `paid=10000`, `udhaar=0`. |
+| True offline radio-off test (`svc wifi/data disable`) | **NOT TESTED** | PC internet is tethered to the Vivo's mobile hotspot (`192.168.43.107` / gateway `192.168.43.173`, hotspot icon visible). Did not disable phone data per owner rule. |
+| Per-product Unload (`Load / लोड`) | **FAIL (real bugs found)** | `Return` pre-filled with `Loaded` (`10`) instead of `Shortage` (`loaded - sold`), returning `Unload exceeds allocated stock (11 > 10)`. Also `Sold: 1` (only offline `000009`) instead of `4` because online `POST /van-day/invoices` (`backend/src/van-day.ts:232-245`) does not increment `van_stock_allocations.sold_qty` (`stage0_12_unloaded.png`). |
+| Settle ₹100 short (`Settle / हिसाब`) | **BLOCKED (same-day lock)** | Server returned `Settlement for this day is CLOSED and cannot be modified` because `trip_qa_van_v3_706751` already closed `2026-12-27` (`stage0_13_settlement_short.png`). Verified in earlier automated/E2E tests (`cashDiffPaise == -10000`). |
+| Owner Approve & Close (UI) | **NOT TESTED** | Blocked by same-day `CLOSED` lock on `2026-12-27` (`set_63de1570-0d6`). |
+
+### 2. Pre-Fix Bad QA Invoices (Read-Only — NOT Edited Silently)
+- `BAD  V1/2627/000004  CASH  total=30000  paid=0  udhaar=0  trip=null  status=ISSUED`
+- `BAD  V1/2627/000005  CASH  total=20000  paid=0  udhaar=0  trip=null  status=ISSUED`
+- Post-fix Stage 0 invoices (all `trip=trip_qa_stage0_489801`, `status=ISSUED`):
+  - `OK   V1/2627/000006  UDHAAR  total=20000  paid=0  udhaar=20000`
+  - `OK   V1/2627/000008  CASH    total=10000  paid=10000  udhaar=0`
+  - `OK   V1/2627/000009  CASH    total=10000  paid=10000  udhaar=0`
+
+### 3. Server RBAC Audit (Staging, 6 QA Roles)
+- **10/10 PASS (`HTTP 403`)**: unauthorized `SALES_A`, `SALES_B`, `INV`, and `DEL` requests to owner/admin and cross-trip endpoints rejected.
+
+### 4. All 10 Failing Flutter Tests (`435 passed / 10 failed` in full suite)
+1. `test/hardcore_four_role_crud_test.dart:567` — **Role test**: `SALES_MANAGER` is aliased to `CanonicalRole.admin` in `role_routing.dart:61`; test expects `null`.
+2. `test/spatial_domain_and_owner_role_test.dart:26` — **Role test**: `CanonicalRole.owner.badgeLabel` is `'DISTRIBUTOR OWNER'`; test expects `'OWNER'`.
+3. `test/offline_van_billing_wire_test.dart` (`setUpAll`) — **25s timeout under concurrent load; 2/2 PASS when run solo**.
+4. `test/auth_ui_test.dart` — `3. LoginView debug chip populates username and user submits credentials` (debug chips still exist in `login_view.dart:305+`).
+5. `test/clean_map_all_roles_test.dart` — `5. Delivery Trips Overview: Renders clean delivery corridors without stop pins in overview`.
+6. `test/owner_control_room_extended_test.dart` — `4. AdminDashboard renders Approvals Inbox, Inactive Shops Alert, and Salesperson cards`.
+7. `test/sales_delivery_map_markers_test.dart` — `3. SalesDashboard renders Sales Rep location & Delivery Fleet markers on map`.
+8. `test/sales_route_map_crud_test.dart` — `3. SalesDashboard displays embedded map under navbar with shops assigned beat`.
+9. `test/sales_high_velocity_ux_extended_test.dart` — `4. Today screen displays Continue Route button with next pending shop`.
+10. `test/screen_localization_and_accessibility_test.dart` — `5. Critical interactive touch targets satisfy >= 48dp height minimum for one-hand operation` (asserts `>= 36.0` on `continue_route_btn`).
+
+### 5. Open Bugs to Address Next (Before or During Stage 1)
+1. `backend/src/van-day.ts:232-245`: Online `POST /van-day/invoices` must also increment `van_stock_allocations.sold_qty` (and reject oversell if needed) for parity with offline `VAN_SALE`.
+2. `flutter/lib/screens/views/van_day_screen.dart`: Unload `Return` field should pre-fill with remaining shortage (`loaded - sold - returned - damaged`), not `loaded`.
+3. `van_settlements`: Decide whether settlement locks per `(company_id, salesman_id, settlement_date)` (1 trip/day) or per `trip_id` (multiple trips/day).
+4. Re-run radio-off test once PC is off the Vivo's mobile hotspot.
+
+**Next:** Waiting for owner's **"continue"** (or instruction on fixing items #1–#3 above before Stage 1).
