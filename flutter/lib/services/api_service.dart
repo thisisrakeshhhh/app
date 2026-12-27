@@ -1056,7 +1056,9 @@ class ApiService extends ChangeNotifier {
     );
   }
 
-  List<RouteEntry> _customRoutes = [
+  List<RouteEntry> _customRoutes = kReleaseMode
+      ? <RouteEntry>[]
+      : [
     RouteEntry(
       id: 'route_sardarpura_02',
       name: 'Sardarpura Commercial Beat',

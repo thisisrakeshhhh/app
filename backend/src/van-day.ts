@@ -216,14 +216,25 @@ export function createVanDayRouter(authMiddleware: any) {
     }
 
     const { roundOffPaise, totalPaise } = computeRoundOff(rawTotal);
+    const paymentMode = String(body.paymentMode ?? 'CASH').trim().toUpperCase();
+    const tripId = body.tripId ? String(body.tripId).trim() : null;
+    let udhaarPaise = 0;
+    let paidPaise = totalPaise;
+    if (paymentMode === 'UDHAAR') {
+      udhaarPaise = totalPaise;
+      paidPaise = 0;
+    } else if (paymentMode === 'PART') {
+      udhaarPaise = Math.max(0, Math.min(totalPaise, Math.floor(Number(body.udhaarPaise ?? 0))));
+      paidPaise = totalPaise - udhaarPaise;
+    }
 
     try {
       await c.env.DB.batch([
         c.env.DB.prepare(
-          `INSERT INTO gst_invoices (id, company_id, invoice_number, financial_year, device_series, sequence_no, order_id, doc_type, invoice_date, seller_name, seller_gstin, seller_state_code, seller_address, buyer_id, buyer_name, buyer_gstin, buyer_state_code, buyer_address, is_inter_state, prices_include_gst, taxable_paise, cgst_paise, sgst_paise, igst_paise, cess_paise, round_off_paise, total_paise, status, created_by, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 'INVOICE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ISSUED', ?, ?)`
+          `INSERT INTO gst_invoices (id, company_id, invoice_number, financial_year, device_series, sequence_no, order_id, trip_id, payment_mode, paid_paise, udhaar_paise, doc_type, invoice_date, seller_name, seller_gstin, seller_state_code, seller_address, buyer_id, buyer_name, buyer_gstin, buyer_state_code, buyer_address, is_inter_state, prices_include_gst, taxable_paise, cgst_paise, sgst_paise, igst_paise, cess_paise, round_off_paise, total_paise, status, created_by, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'INVOICE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ISSUED', ?, ?)`
         ).bind(
-          invoiceId, user.company_id, invoiceNumber, fy, deviceSeries, seqNo, body.orderId ?? null, invoiceDateMs,
+          invoiceId, user.company_id, invoiceNumber, fy, deviceSeries, seqNo, body.orderId ?? null, tripId, paymentMode, paidPaise, udhaarPaise, invoiceDateMs,
           company.legal_name || company.name, company.gstin ?? null, company.state_code ?? null, company.business_address ?? null,
           buyer.id, buyer.name, body.buyerGstin ?? null, buyerStateCode ?? null, buyer.address ?? null,
           isInterState ? 1 : 0, pricesIncludeGst ? 1 : 0,

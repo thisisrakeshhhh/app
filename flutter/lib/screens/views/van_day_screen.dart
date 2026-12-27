@@ -121,8 +121,12 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
 
   VanBillingOutbox get _outbox => VanBillingOutbox(widget.api.db);
 
-  String? get _orgId => widget.api.currentSession?.activeOrganizationId;
-  String? get _userId => widget.api.currentSession?.userId;
+  String? get _orgId =>
+      widget.authService?.session?.activeOrganizationId ??
+      widget.api.currentSession?.activeOrganizationId;
+  String? get _userId =>
+      widget.authService?.session?.userId ??
+      widget.api.currentSession?.userId;
 
   Future<String?> _readMeta(String key) async {
     final row = await (widget.api.db.select(widget.api.db.databaseMetadata)
@@ -614,11 +618,23 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
 
     setState(() => _loading = true);
     try {
+      final prod = _products.where((p) => p['id']?.toString() == _billProductId).firstOrNull;
+      final unitPrice = (prod?['pricePaise'] as num?)?.toInt() ?? 0;
+      final totalPaise = unitPrice * qty;
+      final udhaarPaise = _paymentMode == 'UDHAAR'
+          ? totalPaise
+          : (_paymentMode == 'PART' ? totalPaise ~/ 2 : 0);
+      final paidPaise = totalPaise - udhaarPaise;
+
       final res = await http.post(
         _uri('/van-day/invoices'),
         headers: await _headers(),
         body: jsonEncode({
           'buyerId': _billRetailerId,
+          'tripId': _activeTripId,
+          'paymentMode': _paymentMode,
+          'paidPaise': paidPaise,
+          'udhaarPaise': udhaarPaise,
           'deviceSeries': _assignedSeries,
           'sequenceNo': seq,
           'lines': [
@@ -723,7 +739,7 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
       await _writeMeta('van_next_bill_seq', '$nextSeq');
       if (mounted) setState(() => _billSeqCtrl.text = '$nextSeq');
       await _refreshOutboxSummary();
-      _msg(info: 'Bill ${entry.provisionalBusinessId} queued offline.$creditWarn');
+      _msg(info: 'Bill ${entry.provisionalBusinessId} queued offline.${creditWarn ?? ''}');
     } catch (e) {
       _msg(err: 'Could not queue offline bill: $e');
     } finally {
