@@ -222,11 +222,13 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
     }
 
     final next = maxSeq + 1;
-    await _writeMeta('van_next_bill_seq', '$next');
+    final currentUiSeq = int.tryParse(_billSeqCtrl.text.trim()) ?? 0;
+    final effectiveNext = currentUiSeq > next ? currentUiSeq : next;
+    await _writeMeta('van_next_bill_seq', '$effectiveNext');
     if (mounted) {
-      _billSeqCtrl.text = '$next';
+      _billSeqCtrl.text = '$effectiveNext';
     }
-    return next;
+    return effectiveNext;
   }
 
   Future<void> _loadOfflineCache() async {
@@ -644,9 +646,11 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
       );
       final j = jsonDecode(res.body);
       if (res.statusCode >= 300) throw Exception(j['error'] ?? 'HTTP ${res.statusCode}');
+      final nextSeq = seq + 1;
+      await _writeMeta('van_next_bill_seq', '$nextSeq');
       setState(() {
         _lastInvoice = j['invoice'] as Map<String, dynamic>?;
-        _billSeqCtrl.text = '${seq + 1}';
+        _billSeqCtrl.text = '$nextSeq';
       });
       _msg(info: 'Invoice ${_lastInvoice?['invoiceNumber']} saved on server.');
     } catch (e) {
@@ -693,8 +697,8 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
 
     setState(() => _savingBill = true);
     try {
-      final minNext = await _computeNextBillSeq();
       final typedSeq = int.tryParse(_billSeqCtrl.text.trim()) ?? 0;
+      final minNext = await _computeNextBillSeq();
       final seq = typedSeq >= minNext ? typedSeq : minNext;
       final prod = _products.where((p) => p['id']?.toString() == _billProductId).firstOrNull;
       final unitPrice = (prod?['pricePaise'] as num?)?.toInt() ?? 0;
