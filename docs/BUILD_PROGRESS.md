@@ -115,4 +115,25 @@ Screenshots dir: `C:\Users\Rakesh kumar\.gemini\antigravity\brain\ab2a8d7c-7734-
 3. `van_settlements`: Decide whether settlement locks per `(company_id, salesman_id, settlement_date)` (1 trip/day) or per `trip_id` (multiple trips/day).
 4. Re-run radio-off test once PC is off the Vivo's mobile hotspot.
 
-**Next:** Waiting for owner's **"continue"** (or instruction on fixing items #1–#3 above before Stage 1).
+**Next:** Proceeding directly to Pre-Stage-1 critical fixes, then Stages 1–5 (per owner instruction).
+
+## Pre-Stage-1 Critical Fixes: **DONE & PROVEN ON VIVO (`658bd56`)**
+Staging Worker deployed: **`f6e823a9-847e-4edb-8981-ef635724eecf`** (D1 backup: `backend/backups/staging_pre_0038_20261227.sql`, `2,627,145` bytes).  
+Migration applied to staging: **`0038_van_settlement_per_trip.sql` ✅** (`8.56ms`).
+
+1. **ONE shared server van-sale engine** (`backend/src/van-sale-engine.ts`):
+   - Both online `POST /van-day/invoices` (`van-day.ts`) and offline `POST /sync/push` `VAN_SALE` (`sync.ts`) now execute `executeVanSale(...)` identically (trip ownership, exact invoice number, HSN/GST validation, van stock check & `delivered_qty += qty`, atomic `gst_invoices` + `gst_invoice_lines`, cash/UPI/part/udhaar split, `retailer_ledgers` debit + `retailers.outstanding_amount_paise`, credit-limit exceed flag).
+   - Verified with `backend/test/van-sale-parity.test.mjs` (**1/1 PASS**), `van-day-e2e.test.mjs` (**1/1 PASS**), `gst-and-invoice.test.mjs` (**3/3 PASS**).
+2. **Unload pre-fills remaining quantity** (`flutter/lib/screens/views/van_day_screen.dart`):
+   - `_refreshVanTrip()` updates `Return` to `max(0, loaded - sold - returned - damaged)`; `_saveInvoice()` now calls `_refreshVanTrip()` immediately after saving an online bill.
+3. **Settlement & close locked per trip** (`0038_van_settlement_per_trip.sql` + `van-day.ts`):
+   - `van_settlements` uniqueness changed from `(company_id, salesperson_id, settlement_date)` to `(company_id, trip_id)`. One closed trip no longer blocks another trip or salesman on the same day.
+4. **Read-only QA trip stock audit (NO silent edits):**
+   - `trip_qa_stage0_489801` | `P_870e3b3f`: `alloc=10 van_sold=1 invoiced=4 ret=0 dmg=0` **<-- MISMATCH (delta 3 from pre-fix online bills `000006` qty 2 + `000008` qty 1; NOT edited)**
+   - `trip_qa_stage0_489801` | `P_1a0f2d56`: `alloc=10 van_sold=0 invoiced=0` **(OK)**
+   - `trip_qa_van_fresh_894901` | both products: **(OK)** (`P_870e3b3f`: `van_sold=5 invoiced=5`)
+   - `trip_qa_van_v2_444287` | both products: **(OK)** (`0/0`)
+   - `trip_qa_van_v3_706751` | both products: **(OK, RECONCILED)** (`P_870e3b3f`: `van_sold=8 invoiced=8 ret=12`)
+5. **Live Vivo 1935 proof (`trip_qa_pre1_160017`, release APK `70.7 MB`, `adb install -r` → `Success`):**
+   - Online bill `V1/2627/000010` (`CASH`, `Qty: 2`) → `pre1_02_unload_prefill.png` shows **`Loaded: 10 • Sold: 2 • Shortage: 8`** and **`Return` pre-filled with `8`** (NOT `10`).
+   - `Settle / हिसाब` on same day `2026-12-27` (after `trip_qa_van_v3_706751` was already `CLOSED`) → `pre1_03_settle_per_trip.png` shows **`Server computed settlement (shortage: 18).`**, `Status: OPEN`, `Loaded: 20 • Sold: 2 • Cash Expected: ₹200.00 • Cash Diff: ₹-200.00`.
