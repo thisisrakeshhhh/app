@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import '../theme/airbnb_theme.dart';
@@ -281,7 +282,8 @@ class _LoginViewState extends State<LoginView> {
                     ),
                     const SizedBox(height: 32),
 
-                    // Quick-Fill Presets for rapid role testing and quick access
+                    // Quick-Fill Presets (DEBUG BUILDS ONLY — hidden in release APKs)
+                    if (kDebugMode) ...[
                     const Divider(color: AirbnbTheme.border),
                     const SizedBox(height: 12),
                     const Text(
@@ -418,6 +420,7 @@ class _LoginViewState extends State<LoginView> {
                         ),
                       ),
                     ),
+                    ],
                   ],
                 ),
               ),

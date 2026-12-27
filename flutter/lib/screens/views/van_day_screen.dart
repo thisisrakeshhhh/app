@@ -144,41 +144,6 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
     if (mounted) setState(() => _outboxSummary = summary);
   }
 
-  Future<void> _ensureDeviceSeries() async {
-    var devId = await _readMeta('van_device_id');
-    if (devId == null || devId.isEmpty) {
-      final rnd = Random.secure();
-      devId = 'dev_${DateTime.now().millisecondsSinceEpoch}_${rnd.nextInt(1 << 20).toRadixString(16)}';
-      await _writeMeta('van_device_id', devId);
-    }
-
-    final cachedSeries = await _readMeta('van_device_series');
-    if (cachedSeries != null && cachedSeries.isNotEmpty) {
-      _assignedSeries = cachedSeries;
-      _deviceSeriesCtrl.text = cachedSeries;
-    }
-
-    try {
-      final h = await _headers();
-      final res = await http.post(
-        _uri('/van-day/device-series'),
-        headers: h,
-        body: jsonEncode({'deviceId': devId}),
-      );
-      if (res.statusCode >= 200 && res.statusCode < 300) {
-        final j = jsonDecode(res.body) as Map<String, dynamic>;
-        final code = j['seriesCode']?.toString().trim().toUpperCase();
-        if (code != null && code.isNotEmpty) {
-          _assignedSeries = code;
-          _deviceSeriesCtrl.text = code;
-          await _writeMeta('van_device_series', code);
-        }
-      }
-    } catch (_) {
-      // Offline: keep cached server-assigned series if present; never fabricate 'A1'
-    }
-  }
-
   Future<void> _syncNow() async {
     final orgId = _orgId;
     final userId = _userId;
@@ -222,13 +187,20 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
       _error = null;
     });
     await _refreshOutboxSummary();
-    await _ensureDeviceSeries();
     try {
       final h = await _headers();
-      final pRes = await http.get(_uri('/products'), headers: h);
-      final rRes = await http.get(_uri('/retailers'), headers: h);
-      final sRes = await http.get(_uri('/van-day/company-settings'), headers: h);
-      final tRes = await http.get(_uri('/van-day/trips/active'), headers: h);
+      final results = await Future.wait([
+        _ensureDeviceSeriesWithHeaders(h),
+        http.get(_uri('/products'), headers: h),
+        http.get(_uri('/retailers'), headers: h),
+        http.get(_uri('/van-day/company-settings'), headers: h),
+        http.get(_uri('/van-day/trips/active'), headers: h),
+      ]);
+      final pRes = results[1] as http.Response;
+      final rRes = results[2] as http.Response;
+      final sRes = results[3] as http.Response;
+      final tRes = results[4] as http.Response;
+
       if (tRes.statusCode == 200) {
         final tj = jsonDecode(tRes.body) as Map<String, dynamic>;
         _activeTrips = ((tj['trips'] ?? []) as List).whereType<Map<String, dynamic>>().toList();
@@ -236,7 +208,6 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
           _activeTripId ??= _activeTrips.first['id']?.toString();
         }
       }
-
       if (pRes.statusCode == 200) {
         final raw = jsonDecode(pRes.body);
         final list = (raw is List ? raw : (raw['products'] ?? [])) as List;
@@ -259,13 +230,52 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
         _companySettings = jsonDecode(sRes.body) as Map<String, dynamic>;
       }
       if (_activeTripId != null && _activeTripId!.isNotEmpty) {
-        await _refreshVanTrip();
-        await _refreshServerRejectedBills();
+        await Future.wait([
+          _refreshVanTrip(),
+          _refreshServerRejectedBills(),
+        ]);
       }
     } catch (e) {
+      await _loadCachedDeviceSeries();
       _error = 'Failed to load server data: $e';
     }
     if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _loadCachedDeviceSeries() async {
+    final cachedSeries = await _readMeta('van_device_series');
+    if (cachedSeries != null && cachedSeries.isNotEmpty) {
+      _assignedSeries = cachedSeries;
+      _deviceSeriesCtrl.text = cachedSeries;
+    }
+  }
+
+  Future<void> _ensureDeviceSeriesWithHeaders(Map<String, String> h) async {
+    var devId = await _readMeta('van_device_id');
+    if (devId == null || devId.isEmpty) {
+      final rnd = Random.secure();
+      devId = 'dev_${DateTime.now().millisecondsSinceEpoch}_${rnd.nextInt(1 << 20).toRadixString(16)}';
+      await _writeMeta('van_device_id', devId);
+    }
+    await _loadCachedDeviceSeries();
+    try {
+      final res = await http.post(
+        _uri('/van-day/device-series'),
+        headers: h,
+        body: jsonEncode({'deviceId': devId}),
+      );
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        final j = jsonDecode(res.body) as Map<String, dynamic>;
+        final code = j['seriesCode']?.toString().trim().toUpperCase();
+        if (code != null && code.isNotEmpty) {
+          _assignedSeries = code;
+          _deviceSeriesCtrl.text = code;
+          await _writeMeta('van_device_series', code);
+        }
+      }
+    } catch (_) {
+      // Offline: keep cached server-assigned series if present; never fabricate 'A1'
+    }
   }
 
   String _rs(num paise) => '₹${(paise / 100).toStringAsFixed(2)}';
@@ -750,7 +760,7 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
             children: [
               Expanded(
                 child: Text(
-                  'Series: ${_assignedSeries ?? 'Unassigned'}  •  Pending: $pending  •  Rejected: $rejected',
+                  'Series: ${_assignedSeries ?? (_loading ? 'Loading…' : 'Unassigned')}  •  Pending: $pending  •  Rejected: $rejected',
                   style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
                 ),
               ),
@@ -829,10 +839,13 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
         padding: const EdgeInsets.all(16),
         children: [
           if (_activeTrips.isEmpty)
-            const Card(
+            Card(
               child: Padding(
-                padding: EdgeInsets.all(12),
-                child: Text('No active trip assigned to you.', style: TextStyle(fontWeight: FontWeight.w700)),
+                padding: const EdgeInsets.all(12),
+                child: Text(
+                  _loading ? 'Loading active trip…' : 'No active trip assigned to you.',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
               ),
             )
           else if (_activeTrips.length == 1)
@@ -907,8 +920,18 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
                         Text('${a['status']}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 11)),
                       ],
                     ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 2,
+                      children: [
+                        Text('Loaded: $loaded'),
+                        Text('Sold: $sold'),
+                        Text('Returned: $ret'),
+                        Text('Damaged: $dmg'),
+                      ],
+                    ),
                     const SizedBox(height: 4),
-                    Text('Loaded: $loaded • Sold: $sold • Returned: $ret • Damaged: $dmg'),
                     Text(
                       'Shortage: $shortage',
                       style: TextStyle(
@@ -923,7 +946,7 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
                           child: TextField(
                             controller: _unloadRetCtrls[id],
                             keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(labelText: 'Return Qty', border: OutlineInputBorder(), isDense: true),
+                            decoration: const InputDecoration(labelText: 'Return', border: OutlineInputBorder(), isDense: true),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -931,7 +954,7 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
                           child: TextField(
                             controller: _unloadDmgCtrls[id],
                             keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(labelText: 'Damaged Qty', border: OutlineInputBorder(), isDense: true),
+                            decoration: const InputDecoration(labelText: 'Damaged', border: OutlineInputBorder(), isDense: true),
                           ),
                         ),
                         const SizedBox(width: 8),
