@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { normalizeRole, canPerform, resolveRetailerIdForUser } from './security';
 import { computeGstLine, computeRoundOff, formatInvoiceNumber, getIndianFinancialYearCode } from './gst-invoice';
+import { executeVanSale } from './van-sale-engine';
 
 type Bindings = {
   DB: D1Database;
@@ -1132,320 +1133,66 @@ export function syncRouter(authMiddleware: any) {
           ).run();
         };
 
-        if (!tripId || !retailerId || !deviceSeries || seqNo <= 0 || linesInput.length === 0) {
-          const msg = 'tripId, retailerId, deviceSeries, positive invoiceSeq, and non-empty lines[] are required for VAN_SALE';
+        if (!tripId) {
+          const msg = 'tripId is required for VAN_SALE';
           await recordRejectedVanSale('BAD_REQUEST', msg, clientInvoiceNumber || null);
           results.push({ mutationId, status: 'REJECTED', provisionalBusinessId, errorCode: 'BAD_REQUEST', errorMessage: msg });
           continue;
         }
 
-        // Trip ownership check: salesman can ONLY bill on his own assigned trip
-        const tripRow = await c.env.DB.prepare(
-          `SELECT id, driver_user_id FROM delivery_trips WHERE id = ? AND company_id = ?`
-        ).bind(tripId, tenantId).first<{ id: string; driver_user_id: string }>();
-        if (!tripRow) {
-          const msg = `Trip not found: ${tripId}`;
-          await recordRejectedVanSale('TRIP_NOT_FOUND', msg, clientInvoiceNumber || null);
-          results.push({ mutationId, status: 'REJECTED', provisionalBusinessId, errorCode: 'TRIP_NOT_FOUND', errorMessage: msg });
-          continue;
-        }
-        const callerRole = normalizeRole(user.role);
-        if (!['OWNER', 'ADMIN'].includes(callerRole) && tripRow.driver_user_id !== user.sub) {
-          const msg = `Forbidden: salesman cannot bill on another user's trip '${tripId}'`;
-          await recordRejectedVanSale('FORBIDDEN_TRIP_OWNER', msg, clientInvoiceNumber || null);
-          results.push({ mutationId, status: 'REJECTED', provisionalBusinessId, errorCode: 'FORBIDDEN_TRIP_OWNER', errorMessage: msg });
-          continue;
-        }
-
-        const fy = getIndianFinancialYearCode(invoiceDateMs);
-        let invoiceNumber: string;
-        try {
-          invoiceNumber = formatInvoiceNumber(deviceSeries, fy, seqNo);
-        } catch (e: any) {
-          const msg = e?.message || 'Invalid invoice number format';
-          await recordRejectedVanSale('INVALID_INVOICE_NUMBER', msg, clientInvoiceNumber || null);
-          results.push({ mutationId, status: 'REJECTED', provisionalBusinessId, errorCode: 'INVALID_INVOICE_NUMBER', errorMessage: msg });
-          continue;
-        }
-        // Never silently renumber: if client printed a bill number offline, it MUST match
-        if (clientInvoiceNumber && clientInvoiceNumber !== invoiceNumber) {
-          const msg = `Offline printed bill number '${clientInvoiceNumber}' does not match '${invoiceNumber}'`;
-          await recordRejectedVanSale('INVOICE_NUMBER_MISMATCH', msg, clientInvoiceNumber);
-          results.push({ mutationId, status: 'REJECTED', provisionalBusinessId, errorCode: 'INVOICE_NUMBER_MISMATCH', errorMessage: msg });
-          continue;
-        }
-
-        const company = await c.env.DB.prepare(
-          `SELECT name, legal_name, gstin, state_code, business_address, gst_inclusive FROM companies WHERE id = ?`
-        ).bind(tenantId).first<any>();
-        const buyer = await c.env.DB.prepare(
-          `SELECT id, name, address, credit_limit_paise, outstanding_amount_paise FROM retailers WHERE id = ? AND company_id = ?`
-        ).bind(retailerId, tenantId).first<any>();
-        if (!company || !buyer) {
-          const msg = !company ? 'Company not found' : `Retailer not found: ${retailerId}`;
-          await recordRejectedVanSale('NOT_FOUND', msg, invoiceNumber);
-          results.push({ mutationId, status: 'REJECTED', provisionalBusinessId, errorCode: 'NOT_FOUND', errorMessage: msg });
-          continue;
-        }
-
-        const pricesIncludeGst = payload?.pricesIncludeGst !== undefined
-          ? Boolean(payload.pricesIncludeGst)
-          : Boolean(company.gst_inclusive ?? 1);
-        const buyerStateCode = payload?.buyerStateCode ? String(payload.buyerStateCode).trim() : company.state_code;
-        const isInterState = Boolean(company.state_code && buyerStateCode && company.state_code !== buyerStateCode);
-
-        const invoiceId = `INV_${crypto.randomUUID().slice(0, 12)}`;
+        const nextSeq = currentSeq + 1;
         const nowMs = Date.now();
-        let totalTaxable = 0;
-        let totalCgst = 0;
-        let totalSgst = 0;
-        let totalIgst = 0;
-        let totalCess = 0;
-        let rawTotal = 0;
-        let validationError: { code: string; msg: string } | null = null;
+        const invoiceId = `INV_${crypto.randomUUID().slice(0, 12)}`;
+        const auditStmt = c.env.DB.prepare(
+          `INSERT INTO server_outbox_audit (id, organization_id, user_id, idempotency_key, mutation_type, payload_hash, payload_json, provisional_business_id, server_business_id, client_sequence_order, server_sequence_order, processed_at_epoch_ms)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).bind(`audit_${nowMs}_${Math.random().toString(36).substring(2, 9)}_${nextSeq}`, tenantId, user.sub, idempotencyKey, mutationType, payloadHash, payloadString, provisionalBusinessId || null, invoiceId, sequenceOrder || 0, nextSeq, nowMs);
 
-        const qtyByProduct = new Map<string, number>();
-        const lineStmts: D1PreparedStatement[] = [];
+        const saleRes = await executeVanSale({
+          db: c.env.DB,
+          companyId: tenantId,
+          userId: user.sub,
+          userRole: normalizeRole(user.role),
+          buyerId: retailerId,
+          tripId,
+          deviceSeries,
+          sequenceNo: seqNo,
+          clientInvoiceNumber,
+          invoiceDateMs,
+          paymentMode,
+          paidPaise: payload?.paidPaise !== undefined ? Math.floor(Number(payload.paidPaise)) : undefined,
+          udhaarPaise: payload?.udhaarPaise !== undefined ? Math.floor(Number(payload.udhaarPaise)) : undefined,
+          pricesIncludeGst: payload?.pricesIncludeGst !== undefined ? Boolean(payload.pricesIncludeGst) : undefined,
+          buyerGstin: payload?.buyerGstin ?? null,
+          buyerStateCode: payload?.buyerStateCode ? String(payload.buyerStateCode).trim() : null,
+          lines: linesInput,
+          invoiceId,
+          extraBatchStmts: [auditStmt],
+        });
 
-        for (const item of linesInput) {
-          const productId = String(item.productId ?? '').trim();
-          const qty = Math.floor(Number(item.quantity ?? item.orderedQuantity ?? 0));
-          const freeQty = Math.floor(Number(item.freeQuantity ?? 0));
-          if (!productId || qty <= 0) {
-            validationError = { code: 'BAD_REQUEST', msg: 'Each VAN_SALE line requires productId and positive quantity' };
-            break;
+        if (!saleRes.ok) {
+          if (saleRes.recordRejection) {
+            await recordRejectedVanSale(saleRes.errorCode, saleRes.errorMessage, saleRes.invoiceNumber ?? null);
           }
-          const product = await c.env.DB.prepare(
-            `SELECT id, name, price_paise, unit, hsn_code, gst_rate_bps, cess_rate_bps
-             FROM products WHERE id = ? AND company_id = ?`
-          ).bind(productId, tenantId).first<any>();
-          if (!product) {
-            validationError = { code: 'PRODUCT_NOT_FOUND', msg: `Product not found: ${productId}` };
-            break;
-          }
-
-          let calc;
-          try {
-            calc = computeGstLine({
-              hsnCode: product.hsn_code,
-              unitPricePaise: Math.floor(Number(item.unitPricePaise ?? product.price_paise)),
-              quantity: qty,
-              gstRateBps: product.gst_rate_bps,
-              cessRateBps: product.cess_rate_bps ?? 0,
-              pricesIncludeGst,
-              isInterState,
-            });
-          } catch (e: any) {
-            validationError = { code: 'TAX_VALIDATION_FAILED', msg: `Product '${product.name}': ${e?.message}` };
-            break;
-          }
-
-          totalTaxable += calc.taxablePaise;
-          totalCgst += calc.cgstPaise;
-          totalSgst += calc.sgstPaise;
-          totalIgst += calc.igstPaise;
-          totalCess += calc.cessPaise;
-          rawTotal += calc.totalLinePaise;
-          qtyByProduct.set(productId, (qtyByProduct.get(productId) ?? 0) + qty);
-
-          lineStmts.push(
-            c.env.DB.prepare(
-              `INSERT INTO gst_invoice_lines (id, invoice_id, company_id, product_id, product_name, hsn_code, gst_rate_bps, cess_rate_bps, quantity, free_quantity, unit_name, rate_paise, taxable_paise, cgst_paise, sgst_paise, igst_paise, cess_paise, total_paise)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-            ).bind(
-              `INVL_${crypto.randomUUID().slice(0, 10)}`,
-              invoiceId,
-              tenantId,
-              product.id,
-              product.name,
-              product.hsn_code,
-              product.gst_rate_bps,
-              product.cess_rate_bps ?? 0,
-              qty,
-              freeQty,
-              String(item.unitName ?? item.orderedUnit ?? product.unit ?? 'packet'),
-              Math.floor(Number(item.unitPricePaise ?? product.price_paise)),
-              calc.taxablePaise,
-              calc.cgstPaise,
-              calc.sgstPaise,
-              calc.igstPaise,
-              calc.cessPaise,
-              calc.totalLinePaise
-            )
-          );
-        }
-
-        if (validationError) {
           results.push({
             mutationId,
             status: 'REJECTED',
             provisionalBusinessId,
-            errorCode: validationError.code,
-            errorMessage: validationError.msg,
+            errorCode: saleRes.errorCode,
+            errorMessage: saleRes.errorMessage,
           });
           continue;
         }
 
-        // Check & deduct from trip's van_stock_allocations ONLY (never godown/reserved stock)
-        const vanDeductStmts: D1PreparedStatement[] = [];
-        for (const [productId, requiredQty] of qtyByProduct.entries()) {
-          const { results: allocs } = await c.env.DB.prepare(
-            `SELECT id, allocated_qty, delivered_qty, returned_qty, damaged_qty
-             FROM van_stock_allocations
-             WHERE company_id = ? AND trip_id = ? AND product_id = ? AND status != 'RECONCILED'
-             ORDER BY created_at ASC`
-          ).bind(tenantId, tripId, productId).all<any>();
-
-          const availableVan = (allocs || []).reduce(
-            (sum: number, a: any) =>
-              sum + Math.max(0, Number(a.allocated_qty) - Number(a.delivered_qty) - Number(a.returned_qty) - Number(a.damaged_qty)),
-            0
-          );
-          if (availableVan < requiredQty) {
-            validationError = {
-              code: 'INSUFFICIENT_VAN_STOCK',
-              msg: `Insufficient van stock on trip '${tripId}' for '${productId}': available ${availableVan}, requested ${requiredQty}`,
-            };
-            break;
-          }
-
-          let remainingToDeduct = requiredQty;
-          for (const a of (allocs || [])) {
-            if (remainingToDeduct <= 0) break;
-            const rowAvail = Math.max(
-              0,
-              Number(a.allocated_qty) - Number(a.delivered_qty) - Number(a.returned_qty) - Number(a.damaged_qty)
-            );
-            if (rowAvail <= 0) continue;
-            const take = Math.min(rowAvail, remainingToDeduct);
-            vanDeductStmts.push(
-              c.env.DB.prepare(
-                `UPDATE van_stock_allocations
-                 SET delivered_qty = delivered_qty + ?, updated_at = ?
-                 WHERE id = ? AND company_id = ? AND status != 'RECONCILED'
-                   AND (allocated_qty - delivered_qty - returned_qty - damaged_qty) >= ?`
-              ).bind(take, nowMs, a.id, tenantId, take)
-            );
-            remainingToDeduct -= take;
-          }
-        }
-
-        if (validationError) {
-          await recordRejectedVanSale(validationError.code, validationError.msg, invoiceNumber);
-          results.push({
-            mutationId,
-            status: 'REJECTED',
-            provisionalBusinessId,
-            errorCode: validationError.code,
-            errorMessage: validationError.msg,
-          });
-          continue;
-        }
-
-        const { roundOffPaise, totalPaise } = computeRoundOff(rawTotal);
-
-        // Payment split (udhaar portion posts atomically to retailer_ledgers + retailers.outstanding_amount_paise)
-        let udhaarPaise = 0;
-        let paidPaise = totalPaise;
-        if (paymentMode === 'UDHAAR') {
-          udhaarPaise = totalPaise;
-          paidPaise = 0;
-        } else if (paymentMode === 'PART') {
-          udhaarPaise = Math.max(0, Math.min(totalPaise, Math.floor(Number(payload?.udhaarPaise ?? 0))));
-          paidPaise = totalPaise - udhaarPaise;
-        }
-
-        // Credit limit check: NEVER drop a bill already given to a shop — flag it for the Owner!
-        const creditLimitPaise = Number(buyer.credit_limit_paise ?? 0);
-        const currentOutstandingPaise = Number(buyer.outstanding_amount_paise ?? 0);
-        const projectedOutstandingPaise = currentOutstandingPaise + udhaarPaise;
-        const creditLimitExceeded = udhaarPaise > 0 && creditLimitPaise > 0 && projectedOutstandingPaise > creditLimitPaise ? 1 : 0;
-        const creditLimitFlagReason = creditLimitExceeded
-          ? `Credit limit exceeded for ${buyer.name}: outstanding ₹${(projectedOutstandingPaise / 100).toFixed(2)} > limit ₹${(creditLimitPaise / 100).toFixed(2)}`
-          : null;
-
-        const ledgerStmts: D1PreparedStatement[] = [];
-        if (udhaarPaise > 0) {
-          const prevLed = await c.env.DB.prepare(
-            `SELECT running_balance_paise FROM retailer_ledgers WHERE company_id = ? AND retailer_id = ? ORDER BY created_at DESC LIMIT 1`
-          ).bind(tenantId, retailerId).first<{ running_balance_paise: number }>();
-          const newRunning = Number(prevLed?.running_balance_paise ?? 0) + udhaarPaise;
-          ledgerStmts.push(
-            c.env.DB.prepare(
-              `INSERT INTO retailer_ledgers (id, company_id, retailer_id, entry_type, amount_paise, running_balance_paise, reference_id, notes, created_by, created_at)
-               VALUES (?, ?, ?, 'INVOICE_DEBIT', ?, ?, ?, ?, ?, ?)`
-            ).bind(
-              `led_vs_${nowMs}_${Math.random().toString(36).substring(2, 6)}`,
-              tenantId,
-              retailerId,
-              udhaarPaise,
-              newRunning,
-              invoiceId,
-              `Van sale ${invoiceNumber} (${paymentMode})`,
-              user.sub,
-              nowMs
-            ),
-            c.env.DB.prepare(
-              `UPDATE retailers SET outstanding_amount_paise = outstanding_amount_paise + ? WHERE id = ? AND company_id = ?`
-            ).bind(udhaarPaise, retailerId, tenantId)
-          );
-        }
-        if (creditLimitExceeded) {
-          ledgerStmts.push(
-            c.env.DB.prepare(
-              `INSERT INTO audit_logs (id, company_id, user_id, action, entity_id, details, timestamp)
-               VALUES (?, ?, ?, 'CREDIT_LIMIT_EXCEEDED', ?, ?, ?)`
-            ).bind(`aud_cl_${nowMs}_${Math.random().toString(36).substring(2, 6)}`, tenantId, user.sub, invoiceId, creditLimitFlagReason, nowMs)
-          );
-        }
-
-        currentSeq++;
-        try {
-          await c.env.DB.batch([
-            c.env.DB.prepare(
-              `INSERT INTO gst_invoices (id, company_id, invoice_number, financial_year, device_series, sequence_no, order_id, trip_id, payment_mode, paid_paise, udhaar_paise, credit_limit_exceeded, credit_limit_flag_reason, doc_type, invoice_date, seller_name, seller_gstin, seller_state_code, seller_address, buyer_id, buyer_name, buyer_gstin, buyer_state_code, buyer_address, is_inter_state, prices_include_gst, taxable_paise, cgst_paise, sgst_paise, igst_paise, cess_paise, round_off_paise, total_paise, status, created_by, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, 'INVOICE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ISSUED', ?, ?)`
-            ).bind(
-              invoiceId, tenantId, invoiceNumber, fy, deviceSeries, seqNo, tripId, paymentMode, paidPaise, udhaarPaise, creditLimitExceeded, creditLimitFlagReason, invoiceDateMs,
-              company.legal_name || company.name, company.gstin ?? null, company.state_code ?? null, company.business_address ?? null,
-              buyer.id, buyer.name, payload?.buyerGstin ?? null, buyerStateCode ?? null, buyer.address ?? null,
-              isInterState ? 1 : 0, pricesIncludeGst ? 1 : 0,
-              totalTaxable, totalCgst, totalSgst, totalIgst, totalCess, roundOffPaise, totalPaise,
-              user.sub, nowMs
-            ),
-            ...lineStmts,
-            ...vanDeductStmts,
-            ...ledgerStmts,
-            c.env.DB.prepare(
-              `INSERT INTO server_outbox_audit (id, organization_id, user_id, idempotency_key, mutation_type, payload_hash, payload_json, provisional_business_id, server_business_id, client_sequence_order, server_sequence_order, processed_at_epoch_ms)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-            ).bind(`audit_${nowMs}_${Math.random().toString(36).substring(2, 9)}_${currentSeq}`, tenantId, user.sub, idempotencyKey, mutationType, payloadHash, payloadString, provisionalBusinessId || null, invoiceId, sequenceOrder || 0, currentSeq, nowMs),
-          ]);
-        } catch (err: any) {
-          const msg = String(err?.message || '');
-          if (msg.includes('UNIQUE') && msg.includes('invoice_number')) {
-            const dupMsg = `Duplicate invoice number '${invoiceNumber}' for FY ${fy}. Never renumbered.`;
-            await recordRejectedVanSale('DUPLICATE_INVOICE_NUMBER', dupMsg, invoiceNumber);
-            results.push({
-              mutationId,
-              status: 'REJECTED',
-              provisionalBusinessId,
-              errorCode: 'DUPLICATE_INVOICE_NUMBER',
-              errorMessage: dupMsg,
-            });
-            continue;
-          }
-          throw err;
-        }
-
+        currentSeq = nextSeq;
         results.push({
           mutationId,
           status: 'COMMITTED',
           provisionalBusinessId,
-          serverBusinessId: invoiceId,
+          serverBusinessId: saleRes.invoiceId,
           serverSequence: currentSeq,
-          creditLimitExceeded: Boolean(creditLimitExceeded),
-          creditLimitFlagReason,
+          creditLimitExceeded: saleRes.creditLimitExceeded,
+          creditLimitFlagReason: saleRes.creditLimitFlagReason,
         });
 
       } else if (mutationType === 'VAN_RECEIPT') {

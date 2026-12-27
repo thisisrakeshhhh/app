@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { computeGstLine, computeRoundOff, formatInvoiceNumber, getIndianFinancialYearCode } from './gst-invoice';
+import { executeVanSale } from './van-sale-engine';
 import { normalizeRole } from './security';
 
 /**
@@ -102,7 +103,8 @@ export function createVanDayRouter(authMiddleware: any) {
   });
 
   // --------------------------------------------------------------------------
-  // 2. Immutable GST Invoices (using product's own HSN & GST bps — NO defaults)
+  // 2. Immutable GST Invoices — uses shared executeVanSale() engine
+  //    (identical stock check, van sold qty, GST invoice, udhaar & cash logic)
   // --------------------------------------------------------------------------
   router.post('/invoices', async (c) => {
     const user = c.get('user');
@@ -111,152 +113,52 @@ export function createVanDayRouter(authMiddleware: any) {
       return c.json({ error: 'Permission denied' }, 403);
     }
     const body = await c.req.json();
-    const buyerId = String(body.buyerId ?? body.retailerId ?? '').trim();
-    const deviceSeries = String(body.deviceSeries ?? 'A1').trim().toUpperCase();
-    const seqNo = Math.floor(Number(body.sequenceNo ?? 0));
-    const linesInput = Array.isArray(body.lines) ? body.lines : [];
-    const invoiceDateMs = Number(body.invoiceDateMs ?? Date.now());
-    const fy = getIndianFinancialYearCode(invoiceDateMs);
+    const res = await executeVanSale({
+      db: c.env.DB,
+      companyId: user.company_id,
+      userId: user.sub,
+      userRole: role,
+      buyerId: String(body.buyerId ?? body.retailerId ?? '').trim(),
+      tripId: body.tripId ? String(body.tripId).trim() : null,
+      orderId: body.orderId ?? null,
+      deviceSeries: String(body.deviceSeries ?? '').trim().toUpperCase(),
+      sequenceNo: Math.floor(Number(body.sequenceNo ?? 0)),
+      invoiceDateMs: body.invoiceDateMs !== undefined ? Number(body.invoiceDateMs) : undefined,
+      paymentMode: String(body.paymentMode ?? 'CASH').trim().toUpperCase(),
+      paidPaise: body.paidPaise !== undefined ? Math.floor(Number(body.paidPaise)) : undefined,
+      udhaarPaise: body.udhaarPaise !== undefined ? Math.floor(Number(body.udhaarPaise)) : undefined,
+      pricesIncludeGst: body.pricesIncludeGst !== undefined ? Boolean(body.pricesIncludeGst) : undefined,
+      buyerGstin: body.buyerGstin ?? null,
+      buyerStateCode: body.buyerStateCode ? String(body.buyerStateCode).trim() : null,
+      lines: Array.isArray(body.lines) ? body.lines : [],
+      invoiceId: body.id || undefined,
+    });
 
-    if (!buyerId || linesInput.length === 0 || seqNo <= 0) {
-      return c.json({ error: 'buyerId, positive sequenceNo, and non-empty lines[] are required' }, 400);
-    }
-
-    let invoiceNumber: string;
-    try {
-      invoiceNumber = formatInvoiceNumber(deviceSeries, fy, seqNo);
-    } catch (e: any) {
-      return c.json({ error: e.message }, 400);
-    }
-
-    const company = await c.env.DB.prepare(
-      `SELECT name, legal_name, gstin, state_code, business_address, gst_inclusive
-       FROM companies WHERE id = ?`
-    ).bind(user.company_id).first() as any;
-    const buyer = await c.env.DB.prepare(
-      `SELECT id, name, address FROM retailers WHERE id = ? AND company_id = ?`
-    ).bind(buyerId, user.company_id).first() as any;
-    if (!company || !buyer) return c.json({ error: 'Company or buyer not found' }, 404);
-
-    const pricesIncludeGst = body.pricesIncludeGst !== undefined
-      ? Boolean(body.pricesIncludeGst)
-      : Boolean(company.gst_inclusive ?? 1);
-    const buyerStateCode = body.buyerStateCode ? String(body.buyerStateCode).trim() : company.state_code;
-    const isInterState = Boolean(company.state_code && buyerStateCode && company.state_code !== buyerStateCode);
-
-    const invoiceId = body.id || `INV_${crypto.randomUUID().slice(0, 12)}`;
-    const now = Date.now();
-    let totalTaxable = 0;
-    let totalCgst = 0;
-    let totalSgst = 0;
-    let totalIgst = 0;
-    let totalCess = 0;
-    let rawTotal = 0;
-
-    const lineStmts: any[] = [];
-    const computedLines: any[] = [];
-
-    for (const item of linesInput) {
-      const productId = String(item.productId ?? '').trim();
-      const qty = Math.floor(Number(item.quantity ?? 0));
-      const freeQty = Math.floor(Number(item.freeQuantity ?? 0));
-      const product = await c.env.DB.prepare(
-        `SELECT id, name, price_paise, unit, hsn_code, gst_rate_bps, cess_rate_bps
-         FROM products WHERE id = ? AND company_id = ?`
-      ).bind(productId, user.company_id).first() as any;
-      if (!product) return c.json({ error: `Product not found: ${productId}` }, 404);
-
-      let calc;
-      try {
-        calc = computeGstLine({
-          hsnCode: product.hsn_code,
-          unitPricePaise: Math.floor(Number(item.unitPricePaise ?? product.price_paise)),
-          quantity: qty,
-          gstRateBps: product.gst_rate_bps,
-          cessRateBps: product.cess_rate_bps ?? 0,
-          pricesIncludeGst,
-          isInterState,
-        });
-      } catch (e: any) {
-        return c.json({ error: `Product "${product.name}": ${e.message}` }, 400);
-      }
-
-      totalTaxable += calc.taxablePaise;
-      totalCgst += calc.cgstPaise;
-      totalSgst += calc.sgstPaise;
-      totalIgst += calc.igstPaise;
-      totalCess += calc.cessPaise;
-      rawTotal += calc.totalLinePaise;
-
-      const lineObj = {
-        id: `INVL_${crypto.randomUUID().slice(0, 10)}`,
-        productId: product.id,
-        productName: product.name,
-        hsnCode: product.hsn_code,
-        gstRateBps: product.gst_rate_bps,
-        cessRateBps: product.cess_rate_bps ?? 0,
-        quantity: qty,
-        freeQuantity: freeQty,
-        unitName: String(item.unitName ?? product.unit ?? 'packet'),
-        ratePaise: Math.floor(Number(item.unitPricePaise ?? product.price_paise)),
-        ...calc,
-      };
-      computedLines.push(lineObj);
-      lineStmts.push(
-        c.env.DB.prepare(
-          `INSERT INTO gst_invoice_lines (id, invoice_id, company_id, product_id, product_name, hsn_code, gst_rate_bps, cess_rate_bps, quantity, free_quantity, unit_name, rate_paise, taxable_paise, cgst_paise, sgst_paise, igst_paise, cess_paise, total_paise)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-        ).bind(
-          lineObj.id, invoiceId, user.company_id, lineObj.productId, lineObj.productName,
-          lineObj.hsnCode, lineObj.gstRateBps, lineObj.cessRateBps, lineObj.quantity, lineObj.freeQuantity,
-          lineObj.unitName, lineObj.ratePaise, lineObj.taxablePaise, lineObj.cgstPaise, lineObj.sgstPaise,
-          lineObj.igstPaise, lineObj.cessPaise, lineObj.totalLinePaise
-        )
-      );
-    }
-
-    const { roundOffPaise, totalPaise } = computeRoundOff(rawTotal);
-    const paymentMode = String(body.paymentMode ?? 'CASH').trim().toUpperCase();
-    const tripId = body.tripId ? String(body.tripId).trim() : null;
-    let udhaarPaise = 0;
-    let paidPaise = totalPaise;
-    if (paymentMode === 'UDHAAR') {
-      udhaarPaise = totalPaise;
-      paidPaise = 0;
-    } else if (paymentMode === 'PART') {
-      udhaarPaise = Math.max(0, Math.min(totalPaise, Math.floor(Number(body.udhaarPaise ?? 0))));
-      paidPaise = totalPaise - udhaarPaise;
-    }
-
-    try {
-      await c.env.DB.batch([
-        c.env.DB.prepare(
-          `INSERT INTO gst_invoices (id, company_id, invoice_number, financial_year, device_series, sequence_no, order_id, trip_id, payment_mode, paid_paise, udhaar_paise, doc_type, invoice_date, seller_name, seller_gstin, seller_state_code, seller_address, buyer_id, buyer_name, buyer_gstin, buyer_state_code, buyer_address, is_inter_state, prices_include_gst, taxable_paise, cgst_paise, sgst_paise, igst_paise, cess_paise, round_off_paise, total_paise, status, created_by, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'INVOICE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ISSUED', ?, ?)`
-        ).bind(
-          invoiceId, user.company_id, invoiceNumber, fy, deviceSeries, seqNo, body.orderId ?? null, tripId, paymentMode, paidPaise, udhaarPaise, invoiceDateMs,
-          company.legal_name || company.name, company.gstin ?? null, company.state_code ?? null, company.business_address ?? null,
-          buyer.id, buyer.name, body.buyerGstin ?? null, buyerStateCode ?? null, buyer.address ?? null,
-          isInterState ? 1 : 0, pricesIncludeGst ? 1 : 0,
-          totalTaxable, totalCgst, totalSgst, totalIgst, totalCess, roundOffPaise, totalPaise,
-          user.sub, now
-        ),
-        ...lineStmts,
-      ]);
-    } catch (err: any) {
-      if (String(err?.message || '').includes('UNIQUE')) {
-        return c.json({ error: `Duplicate invoice number: ${invoiceNumber} for FY ${fy}` }, 409);
-      }
-      throw err;
+    if (!res.ok) {
+      return c.json({ error: res.errorMessage, code: res.errorCode }, res.httpStatus);
     }
 
     return c.json({
       success: true,
       invoice: {
-        id: invoiceId, invoiceNumber, financialYear: fy, status: 'ISSUED',
-        taxablePaise: totalTaxable, cgstPaise: totalCgst, sgstPaise: totalSgst,
-        igstPaise: totalIgst, cessPaise: totalCess, roundOffPaise, totalPaise,
-        lines: computedLines,
+        id: res.invoiceId,
+        invoiceNumber: res.invoiceNumber,
+        financialYear: res.financialYear,
+        tripId: res.tripId,
+        paymentMode: res.paymentMode,
+        status: 'ISSUED',
+        taxablePaise: res.taxablePaise,
+        cgstPaise: res.cgstPaise,
+        sgstPaise: res.sgstPaise,
+        igstPaise: res.igstPaise,
+        cessPaise: res.cessPaise,
+        roundOffPaise: res.roundOffPaise,
+        totalPaise: res.totalPaise,
+        paidPaise: res.paidPaise,
+        udhaarPaise: res.udhaarPaise,
+        creditLimitExceeded: res.creditLimitExceeded,
+        creditLimitFlagReason: res.creditLimitFlagReason,
+        lines: res.lines,
       },
     }, 201);
   });
@@ -669,12 +571,16 @@ export function createVanDayRouter(authMiddleware: any) {
       : { cnt: 0 };
     const openRejectedBillsCount = Number(rejRow?.cnt ?? 0);
 
-    const existing = await c.env.DB.prepare(
-      `SELECT id, status FROM van_settlements WHERE company_id = ? AND salesperson_id = ? AND settlement_date = ?`
-    ).bind(user.company_id, salespersonId, settlementDate).first() as any;
+    const existing = tripId
+      ? await c.env.DB.prepare(
+          `SELECT id, status FROM van_settlements WHERE company_id = ? AND trip_id = ?`
+        ).bind(user.company_id, tripId).first() as any
+      : await c.env.DB.prepare(
+          `SELECT id, status FROM van_settlements WHERE company_id = ? AND salesperson_id = ? AND settlement_date = ? AND trip_id IS NULL`
+        ).bind(user.company_id, salespersonId, settlementDate).first() as any;
 
     if (existing && existing.status === 'CLOSED') {
-      return c.json({ error: 'Settlement for this day is CLOSED and cannot be modified' }, 409);
+      return c.json({ error: 'Settlement for this trip is CLOSED and cannot be modified' }, 409);
     }
 
     const now = Date.now();

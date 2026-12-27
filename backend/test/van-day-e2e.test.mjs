@@ -141,7 +141,9 @@ test('Van-Day E2E: CSV import, HSN/GST billing guard, immutable invoice, van loa
   assert.ok(stmt.json.ageing.d0_7 >= 50000);
 
   // 7. Evening settlement compute -> close -> locked against further edits
+  //    Server ignores client-supplied quantities & totals and computes from DB records!
   const setComp = await req('POST', '/van-day/settlements/compute', token, {
+    tripId,
     settlementDate: '2026-12-26',
     loadedQty: 100,
     soldQty: 90,
@@ -153,19 +155,18 @@ test('Van-Day E2E: CSV import, HSN/GST billing guard, immutable invoice, van loa
     udhaarTotalPaise: 5000,
   });
   assert.equal(setComp.status, 200);
-  assert.equal(setComp.json.settlement.shortageQty, 3);
-  assert.equal(setComp.json.settlement.cashDiffPaise, -500);
+  // Real server math: loaded 100 - sold 0 - returned 5 - damaged 2 = 93 (client soldQty=90 ignored)
+  assert.equal(setComp.json.settlement.shortageQty, 93);
+  assert.equal(setComp.json.settlement.cashExpectedPaise, 0);
+  assert.equal(setComp.json.settlement.cashDiffPaise, 29500);
 
   const closed = await req('POST', `/van-day/settlements/${setComp.json.settlement.id}/close`, token);
   assert.equal(closed.status, 200);
   assert.equal(closed.json.status, 'CLOSED');
 
   const editClosed = await req('POST', '/van-day/settlements/compute', token, {
+    tripId,
     settlementDate: '2026-12-26',
-    loadedQty: 100,
-    soldQty: 93,
-    returnedQty: 5,
-    damagedQty: 2,
   });
   assert.equal(editClosed.status, 409);
 });

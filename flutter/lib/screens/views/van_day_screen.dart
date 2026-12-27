@@ -552,7 +552,18 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
       final list = ((j['allocations'] ?? []) as List).whereType<Map<String, dynamic>>().toList();
       for (final a in list) {
         final id = a['id'].toString();
-        _unloadRetCtrls.putIfAbsent(id, () => TextEditingController(text: '${a['available_qty'] ?? 0}'));
+        final loaded = (a['allocated_qty'] as num?)?.toInt() ?? 0;
+        final sold = (a['delivered_qty'] as num?)?.toInt() ?? 0;
+        final ret = (a['returned_qty'] as num?)?.toInt() ?? 0;
+        final dmg = (a['damaged_qty'] as num?)?.toInt() ?? 0;
+        final rem = (loaded - sold - ret - dmg).clamp(0, loaded);
+        final ctrl = _unloadRetCtrls[id];
+        if (ctrl == null) {
+          _unloadRetCtrls[id] = TextEditingController(text: '$rem');
+        } else {
+          // Always keep default pre-fill synchronized to remaining qty after sales
+          ctrl.text = '$rem';
+        }
         _unloadDmgCtrls.putIfAbsent(id, () => TextEditingController(text: '0'));
       }
       if (mounted) setState(() => _allocations = list);
@@ -652,6 +663,7 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
         _lastInvoice = j['invoice'] as Map<String, dynamic>?;
         _billSeqCtrl.text = '$nextSeq';
       });
+      await _refreshVanTrip();
       _msg(info: 'Invoice ${_lastInvoice?['invoiceNumber']} saved on server.');
     } catch (e) {
       _msg(err: '$e');
