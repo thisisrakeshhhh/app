@@ -18,6 +18,7 @@ import { plannedRoutesRouter } from './planned-routes';
 import { rolesRouter } from './roles';
 import { syncRouter } from './sync';
 import { createVanDayRouter } from './van-day';
+import { buildAttachRetailerToActiveRoute } from './retailer-route-link';
 
 type Bindings = {
   DB: D1Database;
@@ -2711,13 +2712,12 @@ app.post('/retailers', authMiddleware, async (c) => {
 
   const body = await c.req.json();
   const name = body.name?.trim();
-  let beatId = body.beatId || body.beat_id;
+  let beatId = String(body.beatId ?? body.beat_id ?? '').trim();
+  const preferredRouteId = String(body.routeId ?? body.route_id ?? '').trim() || null;
   if (!beatId && normRole === 'SALES') {
     const assigned = await c.env.DB.prepare('SELECT beat_id FROM user_beat_assignments WHERE user_id = ? AND company_id = ?')
       .bind(user.sub, user.company_id).first() as any;
-    beatId = assigned?.beat_id || 'BEAT-04';
-  } else if (!beatId) {
-    beatId = 'BEAT-04';
+    beatId = String(assigned?.beat_id ?? '').trim();
   }
 
   const address = body.address?.trim() || '';
@@ -2740,6 +2740,20 @@ app.post('/retailers', authMiddleware, async (c) => {
   const id = body.id || `ret_${crypto.randomUUID().slice(0, 8)}`;
   const now = Date.now();
 
+  const routeLink = await buildAttachRetailerToActiveRoute({
+    db: c.env.DB,
+    companyId: user.company_id,
+    userId: user.sub,
+    userRole: normRole,
+    retailerId: id,
+    retailerName: name,
+    address,
+    contactNumber,
+    latitude,
+    longitude,
+    preferredRouteId,
+  });
+
   const statements = [
     c.env.DB.prepare(
       `INSERT INTO retailers (id, company_id, name, beat_id, address, contact_number, latitude, longitude, credit_limit_paise, outstanding_amount_paise, is_active, payment_terms_days)
@@ -2747,7 +2761,8 @@ app.post('/retailers', authMiddleware, async (c) => {
     ).bind(id, user.company_id, name, beatId, address, contactNumber, latitude, longitude, creditLimitPaise, paymentTermsDays),
     c.env.DB.prepare(
       'INSERT INTO audit_logs (id, company_id, user_id, action, entity_id, details, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?)'
-    ).bind(crypto.randomUUID(), user.company_id, user.sub, 'RETAILER_CREATED', id, `Retailer: ${name}, Beat: ${beatId}, Limit: ${creditLimitPaise}, Lat: ${latitude}, Lng: ${longitude}`, now)
+    ).bind(crypto.randomUUID(), user.company_id, user.sub, 'RETAILER_CREATED', id, `Retailer: ${name}, Beat: ${beatId}, Route: ${routeLink.routeId ?? 'NONE'}, Limit: ${creditLimitPaise}, Lat: ${latitude}, Lng: ${longitude}`, now),
+    ...routeLink.stmts,
   ];
 
   try {
@@ -2761,6 +2776,10 @@ app.post('/retailers', authMiddleware, async (c) => {
   }
   return c.json({
     success: true,
+    routeAttached: routeLink.attached,
+    assignedRouteId: routeLink.routeId,
+    assignedRouteName: routeLink.routeName,
+    routeWarning: routeLink.warning,
     retailer: { id, name, beatId, address, contactNumber, creditLimitPaise, outstandingAmountPaise: 0, isActive: true, paymentTermsDays, latitude, longitude }
   });
 });

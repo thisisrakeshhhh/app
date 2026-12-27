@@ -170,7 +170,7 @@ export function governanceRouter(auth: MiddlewareHandler<GovEnv>) {
             ret.name.trim(),
             ret.contactNumber || null,
             ret.address || '',
-            ret.beatId || 'BEAT-04',
+            ret.beatId || '',
             Math.round(ret.creditLimitPaise || 500000),
             openingBalance
           )

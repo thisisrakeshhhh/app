@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { normalizeRole, canPerform, resolveRetailerIdForUser } from './security';
 import { computeGstLine, computeRoundOff, formatInvoiceNumber, getIndianFinancialYearCode } from './gst-invoice';
 import { executeVanSale } from './van-sale-engine';
+import { buildAttachRetailerToActiveRoute } from './retailer-route-link';
 
 type Bindings = {
   DB: D1Database;
@@ -167,7 +168,8 @@ export function syncRouter(authMiddleware: any) {
         const rawContact = payload?.phone || payload?.contactNumber || '';
         const contactNumber = normalizeIndianPhone(rawContact) || rawContact;
         const address = payload?.address || '';
-        const beatId = payload?.route || payload?.beatId || 'DEFAULT_BEAT';
+        const beatId = String(payload?.route || payload?.beatId || '').trim();
+        const preferredRouteId = String(payload?.routeId || payload?.route_id || payload?.plannedRouteId || '').trim() || null;
         const lat = payload?.latitude ?? null;
         const lng = payload?.longitude ?? null;
         const gstin = payload?.gstin ?? null;
@@ -194,15 +196,31 @@ export function syncRouter(authMiddleware: any) {
           }
         }
 
+        const routeLink = await buildAttachRetailerToActiveRoute({
+          db: c.env.DB,
+          companyId: tenantId,
+          userId: user.sub,
+          userRole,
+          retailerId: serverId,
+          retailerName: shopName,
+          address,
+          contactNumber,
+          latitude: lat,
+          longitude: lng,
+          preferredRouteId,
+        });
+
         currentSeq++;
 
-        // Atomic insertion of retailer + audit log
+        // Atomic insertion of retailer + route stop (or Owner flag) + audit log
         try {
           await c.env.DB.batch([
             c.env.DB.prepare(
               `INSERT INTO retailers (id, company_id, name, beat_id, address, contact_number, latitude, longitude, credit_limit_paise, outstanding_amount_paise, is_active, payment_terms_days, classification, gstin, owner_name)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, 0, ?, ?, ?)`
             ).bind(serverId, tenantId, shopName, beatId, address, contactNumber, lat, lng, reqCreditLimit, reqClass, gstin, ownerName),
+
+            ...routeLink.stmts,
 
             c.env.DB.prepare(
               `INSERT INTO server_outbox_audit (id, organization_id, user_id, idempotency_key, mutation_type, payload_hash, payload_json, provisional_business_id, server_business_id, client_sequence_order, server_sequence_order, processed_at_epoch_ms)
@@ -263,7 +281,10 @@ export function syncRouter(authMiddleware: any) {
           status: 'COMMITTED',
           provisionalBusinessId,
           serverBusinessId: serverId,
-          serverSequence: currentSeq
+          serverSequence: currentSeq,
+          routeAttached: routeLink.attached,
+          assignedRouteId: routeLink.routeId,
+          routeWarning: routeLink.warning,
         });
 
       } else if (mutationType === 'CREATE_ORDER') {
