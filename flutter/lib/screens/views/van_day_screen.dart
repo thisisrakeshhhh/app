@@ -81,6 +81,9 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
   void initState() {
     super.initState();
     _tabs = TabController(length: 4, vsync: this);
+    _tabs.addListener(() {
+      if (mounted) setState(() {});
+    });
     _bootstrap();
   }
 
@@ -181,12 +184,76 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
     }
   }
 
+  Future<void> _loadOfflineCache() async {
+    await _loadCachedDeviceSeries();
+    final savedSeq = int.tryParse((await _readMeta('van_next_bill_seq')) ?? '');
+    if (savedSeq != null && savedSeq > 0) {
+      _billSeqCtrl.text = '$savedSeq';
+    }
+    try {
+      final pRaw = await _readMeta('van_cache_products');
+      if (pRaw != null && pRaw.isNotEmpty) {
+        _products = (jsonDecode(pRaw) as List).whereType<Map<String, dynamic>>().toList();
+        if (_products.isNotEmpty) {
+          _loadProductId ??= _products.first['id']?.toString();
+          _billProductId ??= _products.first['id']?.toString();
+        }
+      }
+      final rRaw = await _readMeta('van_cache_retailers');
+      if (rRaw != null && rRaw.isNotEmpty) {
+        _retailers = (jsonDecode(rRaw) as List).whereType<Map<String, dynamic>>().toList();
+        if (_retailers.isNotEmpty) {
+          _billRetailerId ??= _retailers.first['id']?.toString();
+          _ledgerRetailerId ??= _retailers.first['id']?.toString();
+        }
+      }
+      final tRaw = await _readMeta('van_cache_trips');
+      if (tRaw != null && tRaw.isNotEmpty) {
+        _activeTrips = (jsonDecode(tRaw) as List).whereType<Map<String, dynamic>>().toList();
+      }
+      final tid = await _readMeta('van_cache_active_trip_id');
+      if (tid != null && tid.isNotEmpty) {
+        _activeTripId ??= tid;
+      } else if (_activeTrips.isNotEmpty) {
+        _activeTripId ??= _activeTrips.first['id']?.toString();
+      }
+      final aRaw = await _readMeta('van_cache_allocations');
+      if (aRaw != null && aRaw.isNotEmpty) {
+        _allocations = (jsonDecode(aRaw) as List).whereType<Map<String, dynamic>>().toList();
+      }
+      final sRaw = await _readMeta('van_cache_company_settings');
+      if (sRaw != null && sRaw.isNotEmpty) {
+        _companySettings = jsonDecode(sRaw) as Map<String, dynamic>;
+      }
+    } catch (_) {}
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _saveOfflineCache() async {
+    try {
+      await Future.wait([
+        _writeMeta('van_cache_products', jsonEncode(_products)),
+        _writeMeta('van_cache_retailers', jsonEncode(_retailers)),
+        _writeMeta('van_cache_trips', jsonEncode(_activeTrips)),
+        if (_activeTripId != null && _activeTripId!.isNotEmpty)
+          _writeMeta('van_cache_active_trip_id', _activeTripId!),
+        _writeMeta('van_cache_allocations', jsonEncode(_allocations)),
+        if (_companySettings != null)
+          _writeMeta('van_cache_company_settings', jsonEncode(_companySettings)),
+      ]);
+    } catch (_) {}
+  }
+
   Future<void> _bootstrap() async {
     setState(() {
       _loading = true;
       _error = null;
     });
-    await _refreshOutboxSummary();
+    // Load Drift offline cache FIRST so billing works immediately after force-close offline
+    await Future.wait([
+      _refreshOutboxSummary(),
+      _loadOfflineCache(),
+    ]);
     try {
       final h = await _headers();
       final results = await Future.wait([
@@ -205,7 +272,7 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
         final tj = jsonDecode(tRes.body) as Map<String, dynamic>;
         _activeTrips = ((tj['trips'] ?? []) as List).whereType<Map<String, dynamic>>().toList();
         if (_activeTrips.isNotEmpty) {
-          _activeTripId ??= _activeTrips.first['id']?.toString();
+          _activeTripId = _activeTrips.first['id']?.toString();
         }
       }
       if (pRes.statusCode == 200) {
@@ -235,9 +302,14 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
           _refreshServerRejectedBills(),
         ]);
       }
-    } catch (e) {
-      await _loadCachedDeviceSeries();
-      _error = 'Failed to load server data: $e';
+      await _saveOfflineCache();
+    } catch (_) {
+      // Offline mode: keep cached Drift data so billing works fully without network
+      if (_products.isNotEmpty || _retailers.isNotEmpty) {
+        _info = 'Offline mode — using cached data.';
+      } else {
+        _error = 'Offline and no cached data yet. Connect online once.';
+      }
     }
     if (mounted) setState(() => _loading = false);
   }
@@ -591,7 +663,9 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
         }
       ],
     );
-    setState(() => _billSeqCtrl.text = '${seq + 1}');
+    final nextSeq = seq + 1;
+    await _writeMeta('van_next_bill_seq', '$nextSeq');
+    setState(() => _billSeqCtrl.text = '$nextSeq');
     await _refreshOutboxSummary();
     _msg(info: 'Bill ${entry.provisionalBusinessId} queued offline.$creditWarn');
   }
@@ -805,6 +879,7 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      resizeToAvoidBottomInset: true,
       appBar: AppBar(
         title: const Text('Van Day • वैन दिन', style: TextStyle(fontWeight: FontWeight.w800)),
         bottom: TabBar(
@@ -830,6 +905,40 @@ class _VanDayScreenState extends State<VanDayScreen> with SingleTickerProviderSt
               children: [_buildLoadTab(), _buildBillTab(), _buildLedgerTab(), _buildSettlementTab()],
             ),
           ),
+          // Sticky action bar on Bill tab so Save buttons stay reachable above keyboard!
+          if (_tabs.index == 1)
+            Container(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                border: Border(top: BorderSide(color: Colors.grey.shade200)),
+              ),
+              child: SafeArea(
+                top: false,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _loading ? null : _queueOfflineBill,
+                        icon: const Icon(Icons.cloud_off, size: 18),
+                        label: const Text('Save Offline'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: _loading ? null : _saveInvoice,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AirbnbTheme.coral,
+                          foregroundColor: Colors.white,
+                        ),
+                        child: const Text('Save Invoice / सेव', style: TextStyle(fontWeight: FontWeight.w800)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );

@@ -3108,6 +3108,21 @@ class _SalesDashboardState extends State<SalesDashboard> {
 
   Widget _buildSalesPerformanceAndLeaderboard(AppStrings strings) {
     final leaderboard = widget.api.getSalesLeaderboard();
+    if (leaderboard.isEmpty) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: AirbnbTheme.border),
+        ),
+        child: const Text(
+          'No sales performance data yet.',
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AirbnbTheme.grey),
+        ),
+      );
+    }
     final currentRep = leaderboard.firstWhere(
       (r) => r.isCurrentRep,
       orElse: () => leaderboard.first,

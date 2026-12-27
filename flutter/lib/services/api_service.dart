@@ -2565,17 +2565,27 @@ class ApiService extends ChangeNotifier {
 
   String get activeTerritory => _activeTerritory;
 
-  String get activeTerritoryName => _activeTerritory == 'chandigarh'
-      ? 'Chandigarh & Mohali Beat Route'
-      : (_activeTerritory == 'jodhpur'
-          ? 'Sardarpura & Nai Sadak Route'
-          : (_activeTerritory == 'all' ? 'All Operating Territories' : '$_activeTerritory Territory'));
+  String get activeTerritoryName {
+    if (kReleaseMode) {
+      return _activeTerritory == 'all' ? 'All Assigned Routes' : 'Assigned Route';
+    }
+    return _activeTerritory == 'chandigarh'
+        ? 'Chandigarh & Mohali Beat Route'
+        : (_activeTerritory == 'jodhpur'
+            ? 'Sardarpura & Nai Sadak Route'
+            : (_activeTerritory == 'all' ? 'All Operating Territories' : '$_activeTerritory Territory'));
+  }
 
-  String get activeTerritoryShortName => _activeTerritory == 'chandigarh'
-      ? 'Chandigarh'
-      : (_activeTerritory == 'jodhpur'
-          ? 'Jodhpur'
-          : (_activeTerritory == 'all' ? 'All Areas' : _activeTerritory));
+  String get activeTerritoryShortName {
+    if (kReleaseMode) {
+      return 'Assigned';
+    }
+    return _activeTerritory == 'chandigarh'
+        ? 'Chandigarh'
+        : (_activeTerritory == 'jodhpur'
+            ? 'Jodhpur'
+            : (_activeTerritory == 'all' ? 'All Areas' : _activeTerritory));
+  }
 
   void setActiveTerritory(String territory, {bool userExplicit = true}) {
     _userExplicitlySelectedTerritory = userExplicit;
@@ -4165,20 +4175,29 @@ class ApiService extends ChangeNotifier {
     final totalBeatShops = assignedRouteShops.length;
     const double currentRepTarget = 75000.0; // ₹75,000 daily beat quota
 
+    final currentRepName = kReleaseMode
+        ? '${currentSession?.name ?? 'Salesperson'} (You)'
+        : 'Akhendera Singh (You)';
+
     final currentRepEntry = SalesRepLeaderboardEntry(
-      id: 'rep_current_akhendera',
-      repName: 'Akhendera Singh (You)',
+      id: currentSession?.userId ?? 'rep_current',
+      repName: currentRepName,
       beatName: activeTerritoryName,
       salesRevenueRupees: currentRepRevenue,
       visitsCompleted: currentRepVisitsCount,
-      totalAssignedShops: totalBeatShops > 0 ? totalBeatShops : 6,
+      totalAssignedShops: totalBeatShops,
       ordersBooked: currentRepOrdersCount,
-      targetRevenueRupees: currentRepTarget,
+      targetRevenueRupees: kReleaseMode ? 0.0 : currentRepTarget,
       isCurrentRep: true,
-      badge: currentRepRevenue >= 50000 ? '⚡ ON FIRE' : '📍 IN FIELD',
+      badge: currentRepOrdersCount > 0 ? 'IN FIELD' : 'ACTIVE',
     );
 
-    // Fellow territory reps in both Chandigarh & Jodhpur fleets
+    // In release builds, NEVER inject fake peer reps, mock names, or mock revenues.
+    if (kReleaseMode) {
+      return [currentRepEntry];
+    }
+
+    // Fellow territory reps in debug/test mode only
     final peerReps = <SalesRepLeaderboardEntry>[
       const SalesRepLeaderboardEntry(
         id: 'rep_gurpreet',

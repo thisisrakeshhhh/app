@@ -430,8 +430,16 @@ app.get('/retailers', authMiddleware, async (c) => {
   const params: any[] = [user.company_id];
 
   if (normRole === 'SALES') {
-    query += ' AND beat_id IN (SELECT beat_id FROM user_beat_assignments WHERE user_id = ? AND company_id = ?)';
-    params.push(user.sub, user.company_id);
+    query += ` AND (
+      beat_id IN (SELECT beat_id FROM user_beat_assignments WHERE user_id = ? AND company_id = ?)
+      OR id IN (
+        SELECT prs.retailer_id
+        FROM planned_route_stops prs
+        INNER JOIN planned_routes pr ON pr.id = prs.route_id
+        WHERE pr.company_id = ? AND pr.salesperson_id = ? AND pr.status = 'PUBLISHED'
+      )
+    )`;
+    params.push(user.sub, user.company_id, user.company_id, user.sub);
   } else if (normRole === 'RETAILER') {
     const retailerId = await resolveRetailerIdForUser(c.env.DB, user.company_id, user.sub);
     if (!retailerId) {
