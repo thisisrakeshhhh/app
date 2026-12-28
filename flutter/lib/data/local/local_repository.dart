@@ -1232,6 +1232,9 @@ class LocalRepository {
     final canonicalPhone = PhoneSanitizer.normalize(retailer.phone) ??
         PhoneSanitizer.canonicalize(retailer.phone);
     final canonicalClass = RetailerClassification.normalize(retailer.classType);
+    final existing = await (db.select(db.retailers)
+          ..where((t) => t.id.equals(retailer.id)))
+        .getSingleOrNull();
 
     await db.into(db.retailers).insertOnConflictUpdate(
       RetailersCompanion(
@@ -1259,7 +1262,7 @@ class LocalRepository {
         createdByUserId: Value(retailer.createdByUserId),
         locationAccuracyMeters: Value(retailer.locationAccuracyMeters),
         syncStatus: Value(retailer.syncStatus),
-        createdAt: Value(DateTime.now()),
+        createdAt: Value(existing?.createdAt ?? DateTime.now()),
       ),
     );
   }
