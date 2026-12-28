@@ -1395,9 +1395,9 @@ export function syncRouter(authMiddleware: any) {
           : await c.env.DB.prepare('SELECT id as serverOrderId, status as newStage, total_amount_paise FROM orders WHERE company_id = ? ORDER BY updated_at DESC LIMIT ?').bind(tenantId, fetchLimit).all());
 
     const retailers = canReadRetailers
-      ? await c.env.DB.prepare('SELECT id, name, contact_number as phone, address, credit_limit_paise as creditLimitPaise, outstanding_amount_paise as outstandingPaise, classification, is_active as isActive, latitude, longitude FROM retailers WHERE company_id = ? LIMIT ?').bind(tenantId, fetchLimit).all()
+      ? await c.env.DB.prepare('SELECT id, name, contact_number as phone, address, credit_limit_paise as creditLimitPaise, outstanding_amount_paise as outstandingPaise, classification, is_active as isActive, latitude, longitude FROM retailers WHERE company_id = ? AND is_active = 1 LIMIT ?').bind(tenantId, fetchLimit).all()
       : (ownRetailerId
-          ? await c.env.DB.prepare('SELECT id, name, contact_number as phone, address, credit_limit_paise as creditLimitPaise, outstanding_amount_paise as outstandingPaise, classification, is_active as isActive, latitude, longitude FROM retailers WHERE company_id = ? AND id = ? LIMIT ?').bind(tenantId, ownRetailerId, fetchLimit).all()
+          ? await c.env.DB.prepare('SELECT id, name, contact_number as phone, address, credit_limit_paise as creditLimitPaise, outstanding_amount_paise as outstandingPaise, classification, is_active as isActive, latitude, longitude FROM retailers WHERE company_id = ? AND id = ? AND is_active = 1 LIMIT ?').bind(tenantId, ownRetailerId, fetchLimit).all()
           : { results: [] });
 
     const productUnits = canReadCatalog

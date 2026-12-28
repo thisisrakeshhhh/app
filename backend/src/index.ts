@@ -459,7 +459,7 @@ app.get('/retailers', authMiddleware, async (c) => {
   const user = c.get('user');
   const normRole = normalizeRole(user.role);
 
-  let query = 'SELECT id, name, owner_name AS ownerName, beat_id AS beatId, address, contact_number AS contactNumber, latitude, longitude, credit_limit_paise AS creditLimitPaise, outstanding_amount_paise AS outstandingAmountPaise, is_active AS isActive, payment_terms_days AS paymentTermsDays FROM retailers WHERE company_id = ?';
+  let query = 'SELECT id, name, owner_name AS ownerName, beat_id AS beatId, address, contact_number AS contactNumber, latitude, longitude, credit_limit_paise AS creditLimitPaise, outstanding_amount_paise AS outstandingAmountPaise, is_active AS isActive, payment_terms_days AS paymentTermsDays FROM retailers WHERE company_id = ? AND is_active = 1';
   const params: any[] = [user.company_id];
 
   if (normRole === 'SALES') {
