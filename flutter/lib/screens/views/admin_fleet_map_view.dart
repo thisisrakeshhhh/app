@@ -533,29 +533,28 @@ class _AdminFleetMapViewState extends State<AdminFleetMapView> {
       );
     }
 
-    // 3. Shop Destination Markers across Beats
-    // IN OVERVIEW MODE: Clean map with road lines ONLY (no location pin icons: purple, blue, red etc.)
-    // Only show shops when a particular route is selected!
-    final allShops = widget.api.assignedRouteShops.where((s) => s.latitude != null && s.longitude != null).toList();
-    if (_selectedRouteId != 'all') {
-      final routeShops = allShops.where((s) => widget.api.resolveBeatRouteId(s) == _selectedRouteId).toList();
-      for (final shop in routeShops) {
-        final hue = BeatRouteColors.getHue(_selectedRouteId);
+    // 3. Shop Destination Markers (ALL shops with GPS in overview, or selected route's shops)
+    final allShops = widget.api.retailers.where((s) => s.latitude != null && s.longitude != null).toList();
+    final visibleShops = _selectedRouteId == 'all'
+        ? allShops
+        : allShops.where((s) => widget.api.resolveBeatRouteId(s) == _selectedRouteId).toList();
+    for (final shop in visibleShops) {
+      final shopBeatId = widget.api.resolveBeatRouteId(shop);
+      final hue = BeatRouteColors.getHue(shopBeatId);
 
-        markers.add(
-          Marker(
-            markerId: MarkerId('admin_shop_${shop.id}'),
-            position: LatLng(shop.latitude!, shop.longitude!),
-            icon: BitmapDescriptor.defaultMarkerWithHue(hue),
-            alpha: shop.visitedToday ? 0.65 : 1.0,
-            infoWindow: InfoWindow(
-              title: '🏬 ${shop.name}',
-              snippet: '${shop.area} • ${shop.visitedToday ? "Visited" : "Pending"}',
-            ),
-            zIndexInt: 60,
+      markers.add(
+        Marker(
+          markerId: MarkerId('admin_shop_${shop.id}'),
+          position: LatLng(shop.latitude!, shop.longitude!),
+          icon: BitmapDescriptor.defaultMarkerWithHue(hue),
+          alpha: shop.visitedToday ? 0.65 : 1.0,
+          infoWindow: InfoWindow(
+            title: '🏬 ${shop.name}',
+            snippet: '${shop.area.isNotEmpty ? shop.area : "No area"} • ${shop.visitedToday ? "Visited" : "Pending"}',
           ),
-        );
-      }
+          zIndexInt: 60,
+        ),
+      );
     }
 
     return markers;
