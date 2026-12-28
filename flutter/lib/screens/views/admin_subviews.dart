@@ -578,7 +578,12 @@ class _AdminRetailersViewState extends State<AdminRetailersView> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: widget.api,
+        builder: (context, _) => _buildList(context),
+      );
+
+  Widget _buildList(BuildContext context) {
     final api = widget.api;
     final q = _query.trim().toLowerCase();
     final qDigits = q.replaceAll(RegExp(r'\D'), '');
@@ -615,6 +620,7 @@ class _AdminRetailersViewState extends State<AdminRetailersView> {
                     key: const ValueKey('admin_add_retailer_btn'),
                     onPressed: () async {
                       await AddShopSheet.show(context, api: api);
+                      if (mounted) setState(() {});
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AirbnbTheme.coral,

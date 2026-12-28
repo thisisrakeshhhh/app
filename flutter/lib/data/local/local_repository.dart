@@ -1593,6 +1593,31 @@ class LocalRepository {
     });
   }
 
+  /// Removes server-synced shops (used on logout, so the next company never
+  /// sees them). Unsynced shops and anything in a pending mutation are kept.
+  Future<void> clearSyncedRetailers({Set<String>? onlyIds}) async {
+    final pending = await (db.select(db.outboxMutations)
+          ..where((t) =>
+              t.syncStatus.equals('PENDING') |
+              t.syncStatus.equals('IN_FLIGHT') |
+              t.syncStatus.equals('RETRYABLE_FAILURE')))
+        .get();
+    final protectedText = pending.map((p) => p.payloadJson).join('\n');
+    final rows = await (db.select(db.retailers)
+          ..where((t) => t.syncStatus.equals('SYNCED')))
+        .get();
+
+    await db.transaction(() async {
+      for (final r in rows) {
+        if (onlyIds != null && !onlyIds.contains(r.id)) continue;
+        if (protectedText.contains(r.id)) continue;
+        await (db.delete(db.routeStops)..where((t) => t.retailerId.equals(r.id))).go();
+        await (db.delete(db.visits)..where((t) => t.retailerId.equals(r.id))).go();
+        await (db.delete(db.retailers)..where((t) => t.id.equals(r.id))).go();
+      }
+    });
+  }
+
   // Pre-seed data on initial installation
   Future<void> seedIfEmpty(
     List<ProductItem> seedProducts,

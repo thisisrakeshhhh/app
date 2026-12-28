@@ -92,7 +92,14 @@ class _MapPinPickerDialogState extends State<MapPinPickerDialog> with SingleTick
     super.initState();
     _currentLat = widget.initialLatitude;
     _currentLng = widget.initialLongitude;
+    // The default point is only a map centre, never a shop location.
+    _hasPosition = widget.initialLatitude != 26.2850 || widget.initialLongitude != 73.0180;
+    if (!_hasPosition) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onMyLocationPressed());
+    }
   }
+
+  bool _hasPosition = false;
 
   void _onMyLocationPressed() async {
     final res = await DeviceLocationHelper.fetchCurrentPosition(allowPrompt: true, preferFresh: true);
@@ -114,6 +121,7 @@ class _MapPinPickerDialogState extends State<MapPinPickerDialog> with SingleTick
       setState(() {
         _currentLat = newLat;
         _currentLng = newLng;
+        _hasPosition = true;
         _canvasOffsetX = 0.0;
         _canvasOffsetY = 0.0;
       });
@@ -221,7 +229,12 @@ class _MapPinPickerDialogState extends State<MapPinPickerDialog> with SingleTick
               markers: _buildPickerMarkers(),
               onMapCreated: (ctrl) => _mapController = ctrl,
               onCameraMoveStarted: () {
-                if (!_isMoving) setState(() => _isMoving = true);
+                if (!_isMoving || !_hasPosition) {
+                  setState(() {
+                    _isMoving = true;
+                    _hasPosition = true;
+                  });
+                }
               },
               onCameraMove: (pos) {
                 _currentLat = pos.target.latitude;
@@ -240,6 +253,7 @@ class _MapPinPickerDialogState extends State<MapPinPickerDialog> with SingleTick
                   _canvasOffsetX += details.delta.dx;
                   _canvasOffsetY += details.delta.dy;
                   // Micro coordinate conversion based on pan distance
+                  _hasPosition = true;
                   _currentLat -= details.delta.dy * 0.000008;
                   _currentLng += details.delta.dx * 0.000008;
                 });
@@ -514,12 +528,14 @@ class _MapPinPickerDialogState extends State<MapPinPickerDialog> with SingleTick
 
                   // Confirm Button (Rapido style full-width primary)
                   ElevatedButton.icon(
-                    onPressed: _onConfirm,
+                    onPressed: _hasPosition || _selectedExistingShop != null ? _onConfirm : null,
                     icon: Icon(_selectedExistingShop != null ? Icons.link_rounded : Icons.check_circle_outline, size: 20, color: Colors.white),
                     label: Text(
                       _selectedExistingShop != null
                           ? 'Assign "${_selectedExistingShop!.name}" to Beat'
-                          : 'Confirm Shop Location (यह लोकेशन सेट करें)',
+                          : _hasPosition
+                              ? 'Confirm Shop Location (यह लोकेशन सेट करें)'
+                              : 'Tap my location or move the map first',
                       style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: Colors.white),
                     ),
                     style: ElevatedButton.styleFrom(

@@ -3258,6 +3258,12 @@ class ApiService extends ChangeNotifier {
     _deliveryStops.clear();
     _truckInwardLog.clear();
     _stockDispatchLog.clear();
+    _retailers = [];
+    try {
+      await repository.clearSyncedRetailers();
+    } catch (e) {
+      debugPrint('Could not clear shops on logout: $e');
+    }
     notifyListeners();
   }
 
@@ -5285,57 +5291,56 @@ class ApiService extends ChangeNotifier {
       };
 
       final serverIds = <String>{};
-      for (final r in list.whereType<Map<String, dynamic>>()) {
-        final id = (r['id'] ?? '').toString();
-        if (id.isEmpty) continue;
-        serverIds.add(id);
-        final old = byId[id];
-        final phone = (r['contactNumber'] ?? '').toString();
-        // A shop still waiting for its server ID must not be inserted twice.
-        if (old == null && unsyncedPhones.contains(PhoneSanitizer.normalize(phone) ?? phone)) {
-          continue;
+      await repository.db.transaction(() async {
+        for (final r in list.whereType<Map<String, dynamic>>()) {
+          final id = (r['id'] ?? '').toString();
+          if (id.isEmpty) continue;
+          serverIds.add(id);
+          final old = byId[id];
+          final phone = (r['contactNumber'] ?? '').toString();
+          // A shop still waiting for its server ID must not be inserted twice.
+          if (old == null && unsyncedPhones.contains(PhoneSanitizer.normalize(phone) ?? phone)) {
+            continue;
+          }
+          final beat = (r['beatId'] ?? '').toString();
+          await repository.upsertRetailer(RetailerShop(
+            id: id,
+            name: (r['name'] ?? '').toString(),
+            ownerName: (r['ownerName'] ?? '').toString(),
+            phone: phone,
+            address: (r['address'] ?? '').toString(),
+            area: (old != null && old.area.isNotEmpty) ? old.area : beat,
+            routeId: beat.isEmpty ? old?.routeId : beat,
+            creditLimitPaise: (r['creditLimitPaise'] as num?)?.toInt() ?? 0,
+            outstandingPaise: (r['outstandingAmountPaise'] as num?)?.toInt() ?? 0,
+            latitude: (r['latitude'] as num?)?.toDouble(),
+            longitude: (r['longitude'] as num?)?.toDouble(),
+            visitedToday: old?.visitedToday ?? false,
+            totalTimeSpentSeconds: old?.totalTimeSpentSeconds ?? 0,
+            visitCountToday: old?.visitCountToday ?? 0,
+            classType: old?.classType ?? 'NEW',
+            classSource: old?.classSource ?? 'MANUAL',
+            shopType: old?.shopType ?? 'KIRANA',
+            gstin: old?.gstin,
+            pincode: old?.pincode,
+            landmark: old?.landmark,
+            status: (r['isActive'] == 0 || r['isActive'] == false) ? 'INACTIVE' : 'ACTIVE',
+            createdByUserId: old?.createdByUserId,
+            locationAccuracyMeters: old?.locationAccuracyMeters,
+            syncStatus: 'SYNCED',
+          ));
         }
-        final beat = (r['beatId'] ?? '').toString();
-        await repository.upsertRetailer(RetailerShop(
-          id: id,
-          name: (r['name'] ?? '').toString(),
-          ownerName: (r['ownerName'] ?? '').toString(),
-          phone: phone,
-          address: (r['address'] ?? '').toString(),
-          area: (old != null && old.area.isNotEmpty) ? old.area : beat,
-          routeId: beat.isEmpty ? old?.routeId : beat,
-          creditLimitPaise: (r['creditLimitPaise'] as num?)?.toInt() ?? 0,
-          outstandingPaise: (r['outstandingAmountPaise'] as num?)?.toInt() ?? 0,
-          latitude: (r['latitude'] as num?)?.toDouble(),
-          longitude: (r['longitude'] as num?)?.toDouble(),
-          visitedToday: old?.visitedToday ?? false,
-          totalTimeSpentSeconds: old?.totalTimeSpentSeconds ?? 0,
-          visitCountToday: old?.visitCountToday ?? 0,
-          classType: old?.classType ?? 'NEW',
-          classSource: old?.classSource ?? 'MANUAL',
-          shopType: old?.shopType ?? 'KIRANA',
-          gstin: old?.gstin,
-          pincode: old?.pincode,
-          landmark: old?.landmark,
-          status: (r['isActive'] == 0 || r['isActive'] == false) ? 'INACTIVE' : 'ACTIVE',
-          createdByUserId: old?.createdByUserId,
-          locationAccuracyMeters: old?.locationAccuracyMeters,
-          syncStatus: 'SYNCED',
-        ));
-      }
+      });
 
       // Synced shops the server no longer returns (other company or role).
-      for (final s in local) {
-        if (s.syncStatus == 'SYNCED' && !serverIds.contains(s.id)) {
-          try {
-            await repository.deleteRetailer(s.id);
-          } catch (e) {
-            debugPrint('Kept shop ${s.id}: $e'); // still used by local records
-          }
-        }
-      }
+      await repository.clearSyncedRetailers(onlyIds: {
+        for (final s in local)
+          if (s.syncStatus == 'SYNCED' && !serverIds.contains(s.id)) s.id,
+      });
 
-      final fresh = await repository.getAllRetailers();
+      final fresh = (await repository.getAllRetailers())
+          .where((s) => s.syncStatus != 'SYNCED' || serverIds.contains(s.id))
+          .toList();
       if (generation != _transientGeneration) return false;
       // Keep in-memory-only state (running visit timer, today's order, skips).
       final current = {for (final s in _retailers) s.id: s};
