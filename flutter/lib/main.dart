@@ -125,24 +125,23 @@ class _RoutidrowAppState extends State<RoutidrowApp> {
 
   @override
   Widget build(BuildContext context) {
-    final Widget homeScreen;
-    if (!_auth.isAuthenticated) {
-      homeScreen = LoginView(authService: _auth);
-    } else {
-      homeScreen = RoleShell(
-        api: _api,
-        authService: _auth,
-        syncWorker: _syncWorker,
-        salesV2Enabled: true,
-      );
-    }
-
     return LanguageScope(
       controller: LanguageController.instance,
       child: ListenableBuilder(
         listenable: Listenable.merge([LanguageController.instance, _auth]),
         builder: (context, _) {
           final language = LanguageController.instance.currentLanguage;
+          final Widget homeScreen;
+          if (!_auth.isAuthenticated) {
+            homeScreen = LoginView(authService: _auth);
+          } else {
+            homeScreen = RoleShell(
+              api: _api,
+              authService: _auth,
+              syncWorker: _syncWorker,
+              salesV2Enabled: true,
+            );
+          }
           return MaterialApp(
             key: ValueKey('app_auth_${_auth.isAuthenticated}_${_auth.session?.userId}_${_auth.session?.activeRole}'),
             title: 'Routidrow Logistics',
