@@ -103,6 +103,13 @@ class SyncWorker extends ChangeNotifier {
     final orgId = authService?.activeOrganization?.id;
     if (orgId != null && orgId.isNotEmpty) {
       await processPullDelta(organizationId: orgId);
+      // Skip while a push is running: its new shop still has a temporary ID.
+      if (_state != SyncWorkerState.syncing) {
+        final token = await _resolveAccessToken();
+        if (token != null && token.isNotEmpty) {
+          await apiService?.refreshRetailersFromServer(token, client: httpClient);
+        }
+      }
     }
   }
 

@@ -5259,6 +5259,109 @@ class ApiService extends ChangeNotifier {
     }
   }
 
+  /// Downloads the shops this user may see (GET /retailers) into the local DB,
+  /// so every screen shows the same list as the server.
+  /// Local shops that are not yet synced are never changed or removed.
+  Future<bool> refreshRetailersFromServer(String token, {http.Client? client}) async {
+    final generation = _transientGeneration;
+    final own = client == null ? http.Client() : null;
+    try {
+      final res = await (client ?? own!).get(
+        Uri.parse('$cloudflareUrl/retailers'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 20));
+      if (res.statusCode != 200) return false;
+
+      final raw = jsonDecode(res.body);
+      final list = raw is List ? raw : (raw as Map)['retailers'] as List?;
+      if (list == null) return false;
+
+      final local = await repository.getAllRetailers();
+      if (generation != _transientGeneration) return false;
+      final byId = {for (final s in local) s.id: s};
+      final unsyncedPhones = {
+        for (final s in local)
+          if (s.syncStatus != 'SYNCED' && s.phone.isNotEmpty) s.phone,
+      };
+
+      final serverIds = <String>{};
+      for (final r in list.whereType<Map<String, dynamic>>()) {
+        final id = (r['id'] ?? '').toString();
+        if (id.isEmpty) continue;
+        serverIds.add(id);
+        final old = byId[id];
+        final phone = (r['contactNumber'] ?? '').toString();
+        // A shop still waiting for its server ID must not be inserted twice.
+        if (old == null && unsyncedPhones.contains(PhoneSanitizer.normalize(phone) ?? phone)) {
+          continue;
+        }
+        final beat = (r['beatId'] ?? '').toString();
+        await repository.upsertRetailer(RetailerShop(
+          id: id,
+          name: (r['name'] ?? '').toString(),
+          ownerName: (r['ownerName'] ?? '').toString(),
+          phone: phone,
+          address: (r['address'] ?? '').toString(),
+          area: (old != null && old.area.isNotEmpty) ? old.area : beat,
+          routeId: beat.isEmpty ? old?.routeId : beat,
+          creditLimitPaise: (r['creditLimitPaise'] as num?)?.toInt() ?? 0,
+          outstandingPaise: (r['outstandingAmountPaise'] as num?)?.toInt() ?? 0,
+          latitude: (r['latitude'] as num?)?.toDouble(),
+          longitude: (r['longitude'] as num?)?.toDouble(),
+          visitedToday: old?.visitedToday ?? false,
+          totalTimeSpentSeconds: old?.totalTimeSpentSeconds ?? 0,
+          visitCountToday: old?.visitCountToday ?? 0,
+          classType: old?.classType ?? 'NEW',
+          classSource: old?.classSource ?? 'MANUAL',
+          shopType: old?.shopType ?? 'KIRANA',
+          gstin: old?.gstin,
+          pincode: old?.pincode,
+          landmark: old?.landmark,
+          status: (r['isActive'] == 0 || r['isActive'] == false) ? 'INACTIVE' : 'ACTIVE',
+          createdByUserId: old?.createdByUserId,
+          locationAccuracyMeters: old?.locationAccuracyMeters,
+          syncStatus: 'SYNCED',
+        ));
+      }
+
+      // Synced shops the server no longer returns (other company or role).
+      for (final s in local) {
+        if (s.syncStatus == 'SYNCED' && !serverIds.contains(s.id)) {
+          try {
+            await repository.deleteRetailer(s.id);
+          } catch (e) {
+            debugPrint('Kept shop ${s.id}: $e'); // still used by local records
+          }
+        }
+      }
+
+      final fresh = await repository.getAllRetailers();
+      if (generation != _transientGeneration) return false;
+      // Keep in-memory-only state (running visit timer, today's order, skips).
+      final current = {for (final s in _retailers) s.id: s};
+      for (final s in fresh) {
+        final m = current[s.id];
+        if (m == null) continue;
+        s.currentVisitStartTime = m.currentVisitStartTime;
+        s.lastVisitEndTime = m.lastVisitEndTime;
+        s.todayOrderTotalPaise = m.todayOrderTotalPaise;
+        s.isSkipped = m.isSkipped;
+        s.skipReason = m.skipReason;
+        s.whatsappPhone = m.whatsappPhone;
+        s.gstType = m.gstType;
+        s.panNumber = m.panNumber;
+      }
+      _retailers = fresh;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      debugPrint('Shop refresh failed: $e');
+      return false;
+    } finally {
+      own?.close();
+    }
+  }
+
   /// Updates or inserts product catalog item upon authentic pull delta from office server.
   void updateProductFromServer(ProductItem serverProduct) {
     final idx = _products.indexWhere((p) => p.id == serverProduct.id);

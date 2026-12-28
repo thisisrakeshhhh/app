@@ -84,7 +84,7 @@ class _RoutidrowAppState extends State<RoutidrowApp> {
         );
 
     // Wire immediate sync pass upon outbox mutation insertion
-    _api.onOutboxMutationEnqueued = () => _syncWorker.processPendingOutbox();
+    _api.onOutboxMutationEnqueued = () => _syncWorker.syncNow();
 
     _api.addListener(_onStateChanged);
     _auth.addListener(_onAuthStateChanged);
@@ -107,7 +107,7 @@ class _RoutidrowAppState extends State<RoutidrowApp> {
         _api.reseedInitialStateIfEmpty();
       }
       _syncWorker.startPeriodicRunner();
-      _syncWorker.processPendingOutbox();
+      _syncWorker.syncNow();
     } else {
       _syncWorker.stopRunner();
     }

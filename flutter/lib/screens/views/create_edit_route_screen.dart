@@ -1200,34 +1200,8 @@ class _CreateEditRouteScreenState extends State<CreateEditRouteScreen> {
             ),
           ),
         Expanded(
-          child: located.isEmpty
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.map_outlined, size: 48, color: Colors.grey),
-                        const SizedBox(height: 8),
-                        const Text('No shops have GPS coordinates yet.', style: TextStyle(fontWeight: FontWeight.w700)),
-                        const SizedBox(height: 8),
-                        if (missing.isNotEmpty) ...[
-                          ElevatedButton.icon(
-                            onPressed: () => _openMissingLocationsSheet(missing),
-                            icon: const Icon(Icons.add_location_alt_outlined, size: 18),
-                            label: Text('Set Location (${missing.length})'),
-                          ),
-                          const SizedBox(height: 8),
-                        ],
-                        OutlinedButton(
-                          onPressed: () => setState(() => _activeTab = 0),
-                          child: const Text('Select Shops in List Mode'),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              : GoogleMap(
+          // Always show the map; the banner above handles shops without GPS.
+          child: GoogleMap(
                   initialCameraPosition: CameraPosition(target: initialCenter, zoom: 13),
                   markers: markers,
                   polylines: polylines,
