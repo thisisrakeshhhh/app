@@ -1053,6 +1053,13 @@ class _RoleShellState extends State<RoleShell> {
     }
   }
 
+  /// When built with --dart-define=PHASE1_SHOPS_ROUTES_ONLY=true, hides order,
+  /// billing, stock, scheme, cash vault and van sale navigation entries.
+  static const bool _phase1ShopsRoutesOnly = bool.fromEnvironment(
+    'PHASE1_SHOPS_ROUTES_ONLY',
+    defaultValue: false,
+  );
+
   /// Builds the role-specific bottom navigation bar.
   Widget _buildRoleNavigationBar(CanonicalRole role, Color roleColor) {
     final strings = AppStrings.of(context);
@@ -1171,7 +1178,7 @@ class _RoleShellState extends State<RoleShell> {
   }
 
   Widget _buildRoleDrawer(CanonicalRole role, Color roleColor, String userName) {
-    final items = switch (role) {
+    final allItems = switch (role) {
       CanonicalRole.sales => const [
           _DrawerFeatureItem(0, 'Today & Route Map', 'See your beat & next shop', Icons.home_rounded),
           _DrawerFeatureItem(1, 'New Order', 'Book order for a shop', Icons.add_shopping_cart_rounded),
@@ -1222,6 +1229,16 @@ class _RoleShellState extends State<RoleShell> {
           _DrawerFeatureItem(8, 'Reports & GST', 'Profit & GST summary', Icons.bar_chart_rounded),
         ],
     };
+    final items = _phase1ShopsRoutesOnly
+        ? switch (role) {
+            CanonicalRole.sales => allItems.where((i) => const {0, 2, 4}.contains(i.tabIndex)).toList(),
+            CanonicalRole.warehouse => allItems.where((i) => i.tabIndex == 0).toList(),
+            CanonicalRole.delivery => allItems.where((i) => const {0, 1, 2}.contains(i.tabIndex)).toList(),
+            CanonicalRole.admin => allItems.where((i) => const {0, 1, 4, 5}.contains(i.tabIndex)).toList(),
+            CanonicalRole.owner => allItems.where((i) => const {0, 1, 5, 6}.contains(i.tabIndex)).toList(),
+            CanonicalRole.routeManager => allItems,
+          }
+        : allItems;
 
     return Drawer(
       backgroundColor: Colors.white,

@@ -28,6 +28,7 @@ captures/
 *.pem
 *.key
 keystore.properties
+key.properties
 signing.properties
 secrets.properties
 .env
@@ -52,4 +53,5 @@ node_modules/
 current_ui.xml
 
 backend/tmp/
+backend/backups/
 images/

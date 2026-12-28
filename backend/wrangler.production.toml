@@ -20,7 +20,7 @@ account_id = "5b5194deaa35116098d3f45dee890e17"
 [[d1_databases]]
 binding = "DB"
 database_name = "routeflow-db-production"
-database_id = "placeholder-production-d1-id" # Provision via: npx wrangler d1 create routeflow-db-production
+database_id = "ca2e85dd-8f05-44c1-9a02-6eeba871f134"
 
 [vars]
 JWT_ACCESS_EXPIRY = "900"          # 15 minutes
