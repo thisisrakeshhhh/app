@@ -270,6 +270,72 @@ class _CreateEditRouteScreenState extends State<CreateEditRouteScreen> {
     });
   }
 
+  String _normPhone10(String raw) {
+    final digits = raw.replaceAll(RegExp(r'\D'), '');
+    if (digits.length >= 10) return digits.substring(digits.length - 10);
+    return digits;
+  }
+
+  /// Resolves provisional local retailer IDs (e.g. from offline/outbox creation)
+  /// to their actual server retailer IDs via GET /retailers without creating duplicates.
+  Future<Map<String, String>> _resolveServerRetailerIds(
+    List<String> selectedIds,
+    Map<String, String> headers,
+  ) async {
+    Future<List<Map<String, dynamic>>> fetchServerRetailers() async {
+      final res = await http.get(_uri('/retailers'), headers: headers).timeout(const Duration(seconds: 15));
+      if (res.statusCode != 200) return const [];
+      final raw = jsonDecode(res.body);
+      final list = raw is List ? raw : ((raw as Map)['retailers'] as List? ?? const []);
+      return list.whereType<Map<String, dynamic>>().toList();
+    }
+
+    var serverList = await fetchServerRetailers();
+    final serverIds = serverList.map((r) => (r['id'] ?? '').toString()).toSet();
+    final unresolved = selectedIds.where((id) => !serverIds.contains(id)).toList();
+    if (unresolved.isNotEmpty) {
+      // Trigger outbox sync and retry fetch once before failing honestly
+      widget.api.onOutboxMutationEnqueued?.call();
+      await Future.delayed(const Duration(milliseconds: 2500));
+      serverList = await fetchServerRetailers();
+    }
+
+    final byId = <String, Map<String, dynamic>>{};
+    final byPhone = <String, String>{};
+    final byName = <String, String>{};
+    for (final r in serverList) {
+      final sid = (r['id'] ?? '').toString();
+      if (sid.isEmpty) continue;
+      byId[sid] = r;
+      final ph = _normPhone10((r['contactNumber'] ?? r['contact_number'] ?? r['phone'] ?? '').toString());
+      if (ph.length == 10) byPhone.putIfAbsent(ph, () => sid);
+      final nm = (r['name'] ?? '').toString().trim().toLowerCase();
+      if (nm.isNotEmpty) byName.putIfAbsent(nm, () => sid);
+    }
+
+    final resolved = <String, String>{};
+    for (final id in selectedIds) {
+      if (byId.containsKey(id)) {
+        resolved[id] = id;
+        continue;
+      }
+      final local = _shopById(id);
+      if (local != null) {
+        final ph = _normPhone10(local.phone);
+        final matchByPhone = ph.length == 10 ? byPhone[ph] : null;
+        final matchByName = byName[local.name.trim().toLowerCase()];
+        final sid = matchByPhone ?? matchByName;
+        if (sid != null && sid.isNotEmpty) {
+          resolved[id] = sid;
+          continue;
+        }
+        throw Exception('Shop "${local.name}" has not synced to the server yet. Please wait for sync or check your internet and try again.');
+      }
+      throw Exception('Retailer $id has not synced to the server yet. Please refresh and try again.');
+    }
+    return resolved;
+  }
+
   Future<void> _openAddNewShopToRoute() async {
     final created = await AddShopSheet.show(
       context,
@@ -277,21 +343,63 @@ class _CreateEditRouteScreenState extends State<CreateEditRouteScreen> {
       defaultRouteId: widget.existingRoute?['id']?.toString(),
     );
     if (created == null || !mounted) return;
+
+    // Best-effort resolve to server ID immediately so Set Location & Save use the real ID
+    RetailerShop effectiveShop = created;
+    try {
+      final headers = await _authHeaders();
+      if (headers.containsKey('Authorization')) {
+        widget.api.onOutboxMutationEnqueued?.call();
+        await Future.delayed(const Duration(milliseconds: 1800));
+        final res = await http.get(_uri('/retailers'), headers: headers).timeout(const Duration(seconds: 12));
+        if (res.statusCode == 200) {
+          final raw = jsonDecode(res.body);
+          final list = raw is List ? raw : ((raw as Map)['retailers'] as List? ?? const []);
+          final targetPh = _normPhone10(created.phone);
+          final targetNm = created.name.trim().toLowerCase();
+          for (final item in list.whereType<Map<String, dynamic>>()) {
+            final sid = (item['id'] ?? '').toString();
+            final ph = _normPhone10((item['contactNumber'] ?? item['contact_number'] ?? item['phone'] ?? '').toString());
+            final nm = (item['name'] ?? '').toString().trim().toLowerCase();
+            if (sid == created.id || (targetPh.length == 10 && ph == targetPh) || (targetNm.isNotEmpty && nm == targetNm)) {
+              effectiveShop = RetailerShop(
+                id: sid,
+                name: (item['name'] ?? created.name).toString(),
+                ownerName: (item['ownerName'] ?? item['owner_name'] ?? created.ownerName).toString(),
+                phone: (item['contactNumber'] ?? item['contact_number'] ?? created.phone).toString(),
+                area: (item['beatId'] ?? item['beat_id'] ?? created.area).toString(),
+                address: (item['address'] ?? created.address).toString(),
+                routeId: (item['beatId'] ?? item['beat_id'] ?? created.routeId)?.toString(),
+                latitude: (item['latitude'] as num?)?.toDouble(),
+                longitude: (item['longitude'] as num?)?.toDouble(),
+                creditLimitPaise: (item['creditLimitPaise'] ?? item['credit_limit_paise'] as num?)?.toInt() ?? 0,
+                outstandingPaise: (item['outstandingAmountPaise'] ?? item['outstanding_amount_paise'] as num?)?.toInt() ?? 0,
+              );
+              break;
+            }
+          }
+        }
+      }
+    } catch (_) {
+      // Offline: keep local provisional shop; _saveRoute will sync/block honestly
+    }
+
+    if (!mounted) return;
     setState(() {
       _dirty = true;
-      if (!_allShops.any((s) => s.id == created.id)) {
-        _allShops.insert(0, created);
+      if (!_allShops.any((s) => s.id == effectiveShop.id)) {
+        _allShops.insert(0, effectiveShop);
       }
-      if (!_selectedShopIds.contains(created.id)) {
-        _selectedShopIds.add(created.id);
+      if (!_selectedShopIds.contains(effectiveShop.id)) {
+        _selectedShopIds.add(effectiveShop.id);
       }
-      if (created.routeId != null && created.routeId!.isNotEmpty) {
-        _shopCurrentRoute[created.id] = created.routeId!;
+      if (effectiveShop.routeId != null && effectiveShop.routeId!.isNotEmpty) {
+        _shopCurrentRoute[effectiveShop.id] = effectiveShop.routeId!;
       }
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('"${created.name}" added to route as Stop #${_selectedShopIds.indexOf(created.id) + 1}'),
+        content: Text('"${effectiveShop.name}" added to route as Stop #${_selectedShopIds.indexOf(effectiveShop.id) + 1}'),
         backgroundColor: const Color(0xFF059669),
       ),
     );
@@ -400,10 +508,43 @@ class _CreateEditRouteScreenState extends State<CreateEditRouteScreen> {
         throw Exception('Please sign in to save this route to the server.');
       }
 
+      // Resolve any provisional local shop IDs to their real server IDs before saving the route
+      final idMap = await _resolveServerRetailerIds(_selectedShopIds, headers);
+      if (mounted) {
+        setState(() {
+          for (int i = 0; i < _selectedShopIds.length; i++) {
+            final oldId = _selectedShopIds[i];
+            final newId = idMap[oldId] ?? oldId;
+            if (newId != oldId) {
+              _selectedShopIds[i] = newId;
+              final shopIdx = _allShops.indexWhere((s) => s.id == oldId);
+              if (shopIdx != -1) {
+                final s = _allShops[shopIdx];
+                _allShops[shopIdx] = RetailerShop(
+                  id: newId,
+                  name: s.name,
+                  ownerName: s.ownerName,
+                  phone: s.phone,
+                  area: s.area,
+                  address: s.address,
+                  routeId: s.routeId,
+                  latitude: s.latitude,
+                  longitude: s.longitude,
+                  creditLimitPaise: s.creditLimitPaise,
+                  outstandingPaise: s.outstandingPaise,
+                  visitedToday: s.visitedToday,
+                );
+              }
+            }
+          }
+        });
+      }
+
       final stops = <Map<String, dynamic>>[];
       for (int i = 0; i < _selectedShopIds.length; i++) {
+        final origId = _selectedShopIds[i];
         stops.add({
-          'retailerId': _selectedShopIds[i],
+          'retailerId': idMap[origId] ?? origId,
           'stopSequence': i + 1,
         });
       }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
+import '../../features/sales/routing/device_location_helper.dart';
 import '../../models/models.dart';
 import '../../services/api_service.dart';
 import '../../theme/airbnb_theme.dart';
@@ -1942,19 +1943,31 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> {
                   child: Icon(Icons.my_location, color: Color(0xFF15803D), size: 20),
                 ),
                 title: const Text('Use Current Device Location (वर्तमान GPS)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-                subtitle: Text(
-                  'Capture GPS right now (${widget.api.currentRepLat.toStringAsFixed(4)}, ${widget.api.currentRepLng.toStringAsFixed(4)})',
-                  style: const TextStyle(fontSize: 11),
+                subtitle: const Text(
+                  'Capture real device GPS right now',
+                  style: TextStyle(fontSize: 11),
                 ),
                 onTap: () async {
                   Navigator.pop(ctx);
-                  final lat = widget.api.currentRepLat;
-                  final lng = widget.api.currentRepLng;
+                  final res = await DeviceLocationHelper.fetchCurrentPosition(allowPrompt: true, preferFresh: true);
+                  if (!res.isOk || res.position == null) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(res.message ?? 'Could not capture GPS location.'),
+                          backgroundColor: const Color(0xFFB45309),
+                        ),
+                      );
+                    }
+                    return;
+                  }
+                  final lat = res.position!.latitude;
+                  final lng = res.position!.longitude;
                   await widget.api.updateRetailerLocation(
                     shopId: widget.shop.id,
                     latitude: lat,
                     longitude: lng,
-                    locationAccuracyMeters: 5.0,
+                    locationAccuracyMeters: res.position!.accuracy,
                   );
                   setState(() {});
                   if (context.mounted) {

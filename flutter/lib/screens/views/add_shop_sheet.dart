@@ -423,8 +423,8 @@ class _AddShopSheetState extends State<AddShopSheet> {
 
     setState(() => _isSaving = true);
     try {
-      double saveLat = _latitude ?? widget.api.currentRepLat;
-      double saveLng = _longitude ?? widget.api.currentRepLng;
+      final double? saveLat = (_latitude != null && _longitude != null) ? _latitude : null;
+      final double? saveLng = (_latitude != null && _longitude != null) ? _longitude : null;
 
       final newShop = await widget.api.createRetailerDurable(
         name: name,
@@ -439,7 +439,7 @@ class _AddShopSheetState extends State<AddShopSheet> {
         landmark: _landmarkCtrl.text.trim().isNotEmpty ? _landmarkCtrl.text.trim() : null,
         latitude: saveLat,
         longitude: saveLng,
-        locationAccuracyMeters: _accuracyMeters ?? 5.0,
+        locationAccuracyMeters: saveLat != null ? _accuracyMeters : null,
         suggestedClass: _selectedClass,
         routeInsertPosition: _routeInsertPosition,
         insertAfterRetailerId: _routeInsertPosition == 'AFTER_SHOP' ? _insertAfterShopId : null,
