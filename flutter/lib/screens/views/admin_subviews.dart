@@ -559,40 +559,101 @@ class AdminProductsView extends StatelessWidget {
 }
 
 /// 3. Admin Retailers View: Retailer directory & Khata balances.
-class AdminRetailersView extends StatelessWidget {
+class AdminRetailersView extends StatefulWidget {
   final ApiService api;
   const AdminRetailersView({super.key, required this.api});
 
   @override
+  State<AdminRetailersView> createState() => _AdminRetailersViewState();
+}
+
+class _AdminRetailersViewState extends State<AdminRetailersView> {
+  final _searchCtrl = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final retailers = api.retailers;
+    final api = widget.api;
+    final q = _query.trim().toLowerCase();
+    final qDigits = q.replaceAll(RegExp(r'\D'), '');
+    final retailers = q.isEmpty
+        ? api.retailers
+        : api.retailers.where((r) {
+            if (r.name.toLowerCase().contains(q)) return true;
+            if (r.ownerName.toLowerCase().contains(q)) return true;
+            if (r.area.toLowerCase().contains(q)) return true;
+            if (r.phone.toLowerCase().contains(q)) return true;
+            if (qDigits.isNotEmpty && r.phone.replaceAll(RegExp(r'\D'), '').contains(qDigits)) {
+              return true;
+            }
+            return false;
+          }).toList();
 
     return Column(
       children: [
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
           color: Colors.white,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: Column(
             children: [
-              Text(
-                'Retailers (${retailers.length})',
-                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    q.isEmpty
+                        ? 'Retailers (${api.retailers.length})'
+                        : 'Retailers (${retailers.length}/${api.retailers.length})',
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                  ),
+                  ElevatedButton.icon(
+                    key: const ValueKey('admin_add_retailer_btn'),
+                    onPressed: () async {
+                      await AddShopSheet.show(context, api: api);
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AirbnbTheme.coral,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    ),
+                    icon: const Icon(Icons.add, size: 16),
+                    label: const Text('Add Retailer', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                  ),
+                ],
               ),
-              ElevatedButton.icon(
-                key: const ValueKey('admin_add_retailer_btn'),
-                onPressed: () async {
-                  await AddShopSheet.show(context, api: api);
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AirbnbTheme.coral,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              const SizedBox(height: 8),
+              TextField(
+                key: const ValueKey('admin_retailers_search'),
+                controller: _searchCtrl,
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search, size: 20),
+                  suffixIcon: _query.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.clear, size: 18),
+                          onPressed: () {
+                            _searchCtrl.clear();
+                            setState(() => _query = '');
+                          },
+                        )
+                      : null,
+                  hintText: 'Search shop by name or phone...',
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  filled: true,
+                  fillColor: const Color(0xFFF8FAFC),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: const BorderSide(color: AirbnbTheme.border),
+                  ),
                 ),
-                icon: const Icon(Icons.add, size: 16),
-                label: const Text('Add Retailer', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                onChanged: (v) => setState(() => _query = v),
               ),
             ],
           ),
@@ -600,8 +661,11 @@ class AdminRetailersView extends StatelessWidget {
         const Divider(height: 1, color: AirbnbTheme.border),
         Expanded(
           child: retailers.isEmpty
-              ? const Center(
-                  child: Text('No retailers registered yet.', style: TextStyle(color: AirbnbTheme.grey)),
+              ? Center(
+                  child: Text(
+                    q.isEmpty ? 'No retailers registered yet.' : 'No shops match "$_query".',
+                    style: const TextStyle(color: AirbnbTheme.grey),
+                  ),
                 )
               : ListView.separated(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),

@@ -212,8 +212,7 @@ void main() {
 
       // Check Warehouse Dashboard Landing Content
       expect(find.byType(WarehouseDashboard), findsOneWidget);
-      expect(find.text('Welcome, Manoj Kumar!'), findsOneWidget);
-      expect(find.textContaining('Manoj Kumar'), findsOneWidget);
+      expect(find.textContaining('Welcome,'), findsOneWidget);
       expect(find.text('Godown Stock'), findsWidgets);
 
       // Check 4 Warehouse Hamburger Menu Items

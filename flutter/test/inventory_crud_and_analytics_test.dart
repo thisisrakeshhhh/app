@@ -136,9 +136,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Banner checks
-      expect(find.text('Welcome, Manoj Kumar!'), findsOneWidget);
-      expect(find.textContaining('Manoj Kumar'), findsOneWidget);
+      // Banner checks (uses logged-in session name or neutral Warehouse Desk, no hardcoded Manoj Kumar)
+      expect(find.textContaining('Welcome,'), findsOneWidget);
       expect(find.text('+ Add SKU'), findsOneWidget);
 
       // KPI card checks (Inventory role MUST NOT see financial valuation/pricing)

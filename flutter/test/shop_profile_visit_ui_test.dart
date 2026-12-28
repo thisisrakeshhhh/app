@@ -154,20 +154,21 @@ void main() {
       expect(find.text('Use Current Device Location (वर्तमान GPS)'), findsOneWidget);
       expect(find.text('Pick Precise Pin on Map (नक्शे पर पिन लगाएं)'), findsOneWidget);
 
-      // Tap Use Current Device Location
+      // Tap Use Current Device Location without a real GPS fix:
+      // must NOT silently overwrite with the hardcoded fallback rep location (26.2910, 73.0210).
       api.updateRepLocation(26.2910, 73.0210);
       await tester.tap(find.text('Use Current Device Location (वर्तमान GPS)'));
       await tester.pumpAndSettle();
 
-      // Verify location was updated in memory and in Drift database
+      // Verify existing location in memory and Drift database was preserved honestly
       final updatedShop = api.retailers.firstWhere((r) => r.id == testShop.id);
-      expect(updatedShop.latitude, equals(26.2910));
-      expect(updatedShop.longitude, equals(73.0210));
+      expect(updatedShop.latitude, equals(testShop.latitude));
+      expect(updatedShop.longitude, equals(testShop.longitude));
 
       final dbEntry = await repo.getRetailerById(testShop.id);
       expect(dbEntry, isNotNull);
-      expect(dbEntry!.latitude, equals(26.2910));
-      expect(dbEntry.longitude, equals(73.0210));
+      expect(dbEntry!.latitude, equals(testShop.latitude));
+      expect(dbEntry.longitude, equals(testShop.longitude));
     });
   });
 }

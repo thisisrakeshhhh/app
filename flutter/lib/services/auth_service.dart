@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../data/auth/auth_repository.dart';
 import '../data/auth/secure_token_storage.dart';
@@ -382,21 +381,22 @@ class AuthService extends ChangeNotifier {
       } catch (_) {}
     }
 
-    // 5. Transition immediately to unauthenticated so UI never hangs on a logout spinner
-    _state = const AuthState.unauthenticated();
-    notifyListeners();
-
-    // 6. Best-effort remote revocation in background (never block UI or login screen)
+    // 5. Best-effort remote revocation with short timeout before completing logout
     if (currentToken != null &&
         currentToken.isNotEmpty &&
         !currentToken.contains('debug_demo_signature')) {
-      unawaited(
-        repository
+      try {
+        await repository
             .logout(accessToken: currentToken)
-            .timeout(const Duration(seconds: 2))
-            .catchError((_) {}),
-      );
+            .timeout(const Duration(seconds: 2));
+      } catch (_) {
+        // Discard remote network/timeout error; local logout has already cleared credentials
+      }
     }
+
+    // 6. Transition to unauthenticated
+    _state = const AuthState.unauthenticated();
+    notifyListeners();
   }
 
   /// Internal handler for security revocation events (e.g. token reuse detected).

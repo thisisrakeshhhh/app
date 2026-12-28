@@ -7156,7 +7156,9 @@ class ApiService extends ChangeNotifier {
   Future<void> _syncFromDatabase({TenantBoundaryGate? boundaryGate}) async {
     final capturedGen = _transientGeneration;
     try {
-      await repository.purgeKnownDemoRows();
+      if (!kDebugMode) {
+        await repository.purgeKnownDemoRows();
+      }
       // 1. Startup reconstruction: Restore pending bookings from outbox mutations.
       // Outbox records are strictly tenant-isolated via organization_id & user_id.
       final session = currentSession;

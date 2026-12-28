@@ -1193,7 +1193,9 @@ class LocalRepository {
 
   // Retailers
   Future<List<RetailerShop>> getAllRetailers() async {
-    final rows = await db.select(db.retailers).get();
+    final rows = await (db.select(db.retailers)
+          ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
+        .get();
     return rows
         .map(
           (r) => RetailerShop(
