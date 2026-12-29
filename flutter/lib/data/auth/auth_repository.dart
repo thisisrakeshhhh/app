@@ -219,8 +219,15 @@ class HttpAuthRepository implements AuthRepository {
     } else if (response.statusCode == 429) {
       throw const RateLimitedException('Too many login attempts. Please wait before retrying.');
     } else {
+      String message = 'Unable to sign in. Please try again.';
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map && decoded['error'] is String && (decoded['error'] as String).trim().isNotEmpty) {
+          message = (decoded['error'] as String).trim();
+        }
+      } catch (_) {}
       throw AuthException(
-        'Login failed with HTTP ${response.statusCode}: ${response.body}',
+        message,
         code: 'HTTP_${response.statusCode}',
       );
     }

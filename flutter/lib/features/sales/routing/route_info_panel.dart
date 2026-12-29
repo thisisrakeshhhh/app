@@ -165,7 +165,9 @@ class RouteInfoPanel extends StatelessWidget {
                     Text(
                       hasActiveLeg
                           ? activeLeg.destinationName
-                          : (remainingStops > 0 ? 'No Route Available' : 'Beat Completed'),
+                          : (plan!.totalStops == 0
+                              ? 'No Shops Assigned'
+                              : (remainingStops > 0 ? 'No Route Available' : 'Beat Completed')),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -202,10 +204,12 @@ class RouteInfoPanel extends StatelessWidget {
                       )
                     else
                       Text(
-                        remainingStops > 0 ? 'Locations missing or routing unavailable' : 'All assigned shops visited!',
+                        plan!.totalStops == 0
+                            ? 'No shops assigned to your route yet.'
+                            : (remainingStops > 0 ? 'Locations missing or routing unavailable' : 'All assigned shops visited!'),
                         style: TextStyle(
                           fontSize: 12,
-                          color: remainingStops > 0 ? AirbnbTheme.grey : const Color(0xFF059669),
+                          color: (plan!.totalStops == 0 || remainingStops > 0) ? AirbnbTheme.grey : const Color(0xFF059669),
                           fontWeight: FontWeight.w600,
                         ),
                       ),
