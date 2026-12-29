@@ -10,12 +10,14 @@ class DeliveryDashboard extends StatelessWidget {
   final ApiService api;
   final Function(int targetTab) onNavigateTab;
   final VoidCallback? onPromptOtp;
+  final bool phase1ShopsRoutesOnly;
 
   const DeliveryDashboard({
     super.key,
     required this.api,
     required this.onNavigateTab,
     this.onPromptOtp,
+    this.phase1ShopsRoutesOnly = false,
   });
 
   @override
@@ -221,17 +223,19 @@ class DeliveryDashboard extends StatelessWidget {
           // 2. LIVE DELIVERY KPI CARDS
           Row(
             children: [
-              Expanded(
-                child: _buildKpiCard(
-                  title: 'Cash Collected',
-                  value: '₹${cashCustody.toStringAsFixed(0)}',
-                  subtitle: 'With driver • Deposit at depot',
-                  icon: Icons.payments_outlined,
-                  color: AirbnbTheme.success,
-                  onTap: () => onNavigateTab(3),
+              if (!phase1ShopsRoutesOnly) ...[
+                Expanded(
+                  child: _buildKpiCard(
+                    title: 'Cash Collected',
+                    value: '₹${cashCustody.toStringAsFixed(0)}',
+                    subtitle: 'With driver • Deposit at depot',
+                    icon: Icons.payments_outlined,
+                    color: AirbnbTheme.success,
+                    onTap: () => onNavigateTab(3),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
+                const SizedBox(width: 12),
+              ],
               Expanded(
                 child: _buildKpiCard(
                   title: 'Deliveries Made',
@@ -245,6 +249,7 @@ class DeliveryDashboard extends StatelessWidget {
             ],
           ),
 
+          if (!phase1ShopsRoutesOnly) ...[
           const SizedBox(height: 12),
 
           // 3. VAN STOCK & PROGRESS CARD
@@ -298,6 +303,7 @@ class DeliveryDashboard extends StatelessWidget {
               ],
             ),
           ),
+          ],
 
           const SizedBox(height: 20),
 
@@ -330,24 +336,26 @@ class DeliveryDashboard extends StatelessWidget {
                   onTap: () => onNavigateTab(2),
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildActionBtn(
-                  icon: Icons.account_balance_wallet_outlined,
-                  label: 'Collections',
-                  color: AirbnbTheme.success,
-                  onTap: () => onNavigateTab(3),
+              if (!phase1ShopsRoutesOnly) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _buildActionBtn(
+                    icon: Icons.account_balance_wallet_outlined,
+                    label: 'Collections',
+                    color: AirbnbTheme.success,
+                    onTap: () => onNavigateTab(3),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildActionBtn(
-                  icon: Icons.assignment_turned_in_outlined,
-                  label: 'Handover',
-                  color: const Color(0xFF6C5CE7),
-                  onTap: () => onNavigateTab(4),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _buildActionBtn(
+                    icon: Icons.assignment_turned_in_outlined,
+                    label: 'Handover',
+                    color: const Color(0xFF6C5CE7),
+                    onTap: () => onNavigateTab(4),
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
 

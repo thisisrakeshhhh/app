@@ -15,6 +15,7 @@ class AdminDashboard extends StatelessWidget {
   final Function(int targetTab) onNavigateTab;
   final SyncWorker? syncWorker;
   final bool isAdminOnly;
+  final bool phase1ShopsRoutesOnly;
 
   const AdminDashboard({
     super.key,
@@ -22,6 +23,7 @@ class AdminDashboard extends StatelessWidget {
     required this.onNavigateTab,
     this.syncWorker,
     this.isAdminOnly = false,
+    this.phase1ShopsRoutesOnly = false,
   });
 
   @override
@@ -201,20 +203,22 @@ class AdminDashboard extends StatelessWidget {
                     label: 'Change / Reorder Route',
                     onTap: () => onNavigateTab(1),
                   ),
-                  const SizedBox(width: 8),
-                  _buildQuickActionChip(
-                    icon: Icons.check_circle_outline,
-                    color: const Color(0xFF10B981),
-                    label: 'Approve Orders',
-                    onTap: () => onNavigateTab(2),
-                  ),
-                  const SizedBox(width: 8),
-                  _buildQuickActionChip(
-                    icon: Icons.local_shipping_outlined,
-                    color: const Color(0xFF6C5CE7),
-                    label: 'Assign Delivery Van',
-                    onTap: () => onNavigateTab(2),
-                  ),
+                  if (!phase1ShopsRoutesOnly) ...[
+                    const SizedBox(width: 8),
+                    _buildQuickActionChip(
+                      icon: Icons.check_circle_outline,
+                      color: const Color(0xFF10B981),
+                      label: 'Approve Orders',
+                      onTap: () => onNavigateTab(2),
+                    ),
+                    const SizedBox(width: 8),
+                    _buildQuickActionChip(
+                      icon: Icons.local_shipping_outlined,
+                      color: const Color(0xFF6C5CE7),
+                      label: 'Assign Delivery Van',
+                      onTap: () => onNavigateTab(2),
+                    ),
+                  ],
                   const SizedBox(width: 8),
                   _buildQuickActionChip(
                     icon: Icons.people_outline,
@@ -237,33 +241,37 @@ class AdminDashboard extends StatelessWidget {
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
-                  _buildQuickActionChip(
-                    icon: Icons.account_balance_wallet,
-                    color: const Color(0xFF059669),
-                    label: 'Cash Vault',
-                    onTap: () => onNavigateTab(4),
-                  ),
-                  const SizedBox(width: 8),
-                  _buildQuickActionChip(
-                    icon: Icons.local_offer,
-                    color: const Color(0xFFBE185D),
-                    label: 'Offers & Schemes',
-                    onTap: () => onNavigateTab(3),
-                  ),
-                  const SizedBox(width: 8),
+                  if (!phase1ShopsRoutesOnly) ...[
+                    _buildQuickActionChip(
+                      icon: Icons.account_balance_wallet,
+                      color: const Color(0xFF059669),
+                      label: 'Cash Vault',
+                      onTap: () => onNavigateTab(4),
+                    ),
+                    const SizedBox(width: 8),
+                    _buildQuickActionChip(
+                      icon: Icons.local_offer,
+                      color: const Color(0xFFBE185D),
+                      label: 'Offers & Schemes',
+                      onTap: () => onNavigateTab(3),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   _buildQuickActionChip(
                     icon: Icons.alt_route,
                     color: const Color(0xFF0284C7),
                     label: 'Manage Routes',
                     onTap: () => onNavigateTab(1),
                   ),
-                  const SizedBox(width: 8),
-                  _buildQuickActionChip(
-                    icon: Icons.credit_score,
-                    color: const Color(0xFFD97706),
-                    label: 'Sovereign Credit Limits',
-                    onTap: () => onNavigateTab(4),
-                  ),
+                  if (!phase1ShopsRoutesOnly) ...[
+                    const SizedBox(width: 8),
+                    _buildQuickActionChip(
+                      icon: Icons.credit_score,
+                      color: const Color(0xFFD97706),
+                      label: 'Sovereign Credit Limits',
+                      onTap: () => onNavigateTab(4),
+                    ),
+                  ],
                   const SizedBox(width: 8),
                   _buildQuickActionChip(
                     icon: Icons.local_shipping_rounded,
@@ -288,7 +296,7 @@ class AdminDashboard extends StatelessWidget {
           const SizedBox(height: 16),
 
           // 3. FINANCIAL OVERVIEW: DELIVERED TURNOVER & GST (OWNER ONLY)
-          if (!isAdminOnly) ...[
+          if (!isAdminOnly && !phase1ShopsRoutesOnly) ...[
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -711,24 +719,26 @@ class AdminDashboard extends StatelessWidget {
           const SizedBox(height: 10),
           Row(
             children: [
-              Expanded(
-                child: _buildActionBtn(
-                  icon: Icons.shopping_bag_outlined,
-                  label: 'Orders ($totalOrders)',
-                  color: AirbnbTheme.coral,
-                  onTap: () => onNavigateTab(2),
+              if (!phase1ShopsRoutesOnly) ...[
+                Expanded(
+                  child: _buildActionBtn(
+                    icon: Icons.shopping_bag_outlined,
+                    label: 'Orders ($totalOrders)',
+                    color: AirbnbTheme.coral,
+                    onTap: () => onNavigateTab(2),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildActionBtn(
-                  icon: Icons.inventory_2_outlined,
-                  label: 'Products (${api.products.length})',
-                  color: AirbnbTheme.jodhpurBlue,
-                  onTap: () => onNavigateTab(isAdminOnly ? 3 : 7),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _buildActionBtn(
+                    icon: Icons.inventory_2_outlined,
+                    label: 'Products (${api.products.length})',
+                    color: AirbnbTheme.jodhpurBlue,
+                    onTap: () => onNavigateTab(isAdminOnly ? 3 : 7),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
+                const SizedBox(width: 8),
+              ],
               Expanded(
                 child: _buildActionBtn(
                   icon: Icons.store_outlined,
@@ -740,10 +750,10 @@ class AdminDashboard extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: _buildActionBtn(
-                  icon: isAdminOnly ? Icons.alt_route_rounded : Icons.assessment_outlined,
-                  label: isAdminOnly ? 'Routes' : 'GST Reports',
+                  icon: (isAdminOnly || phase1ShopsRoutesOnly) ? Icons.alt_route_rounded : Icons.assessment_outlined,
+                  label: (isAdminOnly || phase1ShopsRoutesOnly) ? 'Routes' : 'GST Reports',
                   color: AirbnbTheme.success,
-                  onTap: () => onNavigateTab(isAdminOnly ? 1 : 8),
+                  onTap: () => onNavigateTab((isAdminOnly || phase1ShopsRoutesOnly) ? 1 : 8),
                 ),
               ),
             ],

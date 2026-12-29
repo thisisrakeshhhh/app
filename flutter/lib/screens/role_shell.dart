@@ -34,6 +34,7 @@ class RoleShell extends StatefulWidget {
   final AuthService? authService;
   final SyncWorker? syncWorker;
   final bool? salesV2Enabled;
+  final bool? phase1ShopsRoutesOnly;
 
   const RoleShell({
     super.key,
@@ -41,7 +42,13 @@ class RoleShell extends StatefulWidget {
     this.authService,
     this.syncWorker,
     this.salesV2Enabled,
+    this.phase1ShopsRoutesOnly,
   });
+
+  static const bool envPhase1ShopsRoutesOnly = bool.fromEnvironment(
+    'PHASE1_SHOPS_ROUTES_ONLY',
+    defaultValue: false,
+  );
 
   @override
   State<RoleShell> createState() => _RoleShellState();
@@ -53,6 +60,8 @@ class _RoleShellState extends State<RoleShell> {
   final Map<String, Widget> _cachedTabs = {};
 
   bool get isSalesV2 => widget.salesV2Enabled ?? widget.api.salesV2Enabled;
+  bool get phase1Mode =>
+      widget.phase1ShopsRoutesOnly ?? RoleShell.envPhase1ShopsRoutesOnly;
 
   @override
   void initState() {
@@ -927,30 +936,43 @@ class _RoleShellState extends State<RoleShell> {
         api: widget.api,
         authService: widget.authService,
         syncWorker: widget.syncWorker,
+        phase1ShopsRoutesOnly: phase1Mode,
       );
     }
     final count = _tabCountForRole(role);
     final safeIdx = _currentTabIndex.clamp(0, count - 1);
-    final activeKey = '${role.key}_$safeIdx';
+    final activeKey = '${role.key}_${phase1Mode}_$safeIdx';
     _cachedTabs[activeKey] ??= _buildRoleViewForIndex(role, safeIdx);
 
     return IndexedStack(
       index: safeIdx,
       children: List.generate(count, (i) {
-        final key = '${role.key}_$i';
+        final key = '${role.key}_${phase1Mode}_$i';
         return _cachedTabs[key] ?? const SizedBox.shrink();
       }),
     );
   }
 
+  bool _isAllowedTabInPhase1(CanonicalRole role, int tabIndex) => switch (role) {
+        CanonicalRole.sales => const {0, 2, 4}.contains(tabIndex),
+        CanonicalRole.warehouse => tabIndex == 0,
+        CanonicalRole.delivery => const {0, 1, 2}.contains(tabIndex),
+        CanonicalRole.admin => const {0, 1, 4, 5}.contains(tabIndex),
+        CanonicalRole.routeManager => const {0, 1}.contains(tabIndex),
+        CanonicalRole.owner => const {0, 1, 5, 6}.contains(tabIndex),
+      };
+
   /// Builds the active view depending on the selected role and tab index.
   Widget _buildRoleViewForIndex(CanonicalRole role, int tabIndex) {
+    final safeTabIndex =
+        (phase1Mode && !_isAllowedTabInPhase1(role, tabIndex)) ? 0 : tabIndex;
     switch (role) {
       case CanonicalRole.sales:
-        return switch (tabIndex) {
+        return switch (safeTabIndex) {
           0 => SalesDashboard(
               api: widget.api,
               onNavigateTab: (t) => setState(() => _currentTabIndex = t),
+              phase1ShopsRoutesOnly: phase1Mode,
             ),
           1 => SalesOrderBookingView(
               api: widget.api,
@@ -969,10 +991,11 @@ class _RoleShellState extends State<RoleShell> {
         };
 
       case CanonicalRole.warehouse:
-        return switch (tabIndex) {
+        return switch (safeTabIndex) {
           0 => WarehouseDashboard(
               api: widget.api,
               onNavigateTab: (t) => setState(() => _currentTabIndex = t),
+              phase1ShopsRoutesOnly: phase1Mode,
             ),
           1 => WarehouseStockView(api: widget.api),
           2 => WarehousePickingView(api: widget.api),
@@ -980,14 +1003,16 @@ class _RoleShellState extends State<RoleShell> {
           _ => WarehouseDashboard(
               api: widget.api,
               onNavigateTab: (t) => setState(() => _currentTabIndex = t),
+              phase1ShopsRoutesOnly: phase1Mode,
             ),
         };
 
       case CanonicalRole.delivery:
-        return switch (tabIndex) {
+        return switch (safeTabIndex) {
           0 => DeliveryDashboard(
               api: widget.api,
               onNavigateTab: (t) => setState(() => _currentTabIndex = t),
+              phase1ShopsRoutesOnly: phase1Mode,
             ),
           1 => DeliveryTripsView(api: widget.api),
           2 => DeliveryStopsView(api: widget.api),
@@ -996,16 +1021,18 @@ class _RoleShellState extends State<RoleShell> {
           _ => DeliveryDashboard(
               api: widget.api,
               onNavigateTab: (t) => setState(() => _currentTabIndex = t),
+              phase1ShopsRoutesOnly: phase1Mode,
             ),
         };
 
       case CanonicalRole.admin:
-        return switch (tabIndex) {
+        return switch (safeTabIndex) {
           0 => AdminDashboard(
               api: widget.api,
               onNavigateTab: (t) => setState(() => _currentTabIndex = t),
               syncWorker: widget.syncWorker,
               isAdminOnly: true,
+              phase1ShopsRoutesOnly: phase1Mode,
             ),
           1 => AdminRouteOperationsView(api: widget.api, authService: widget.authService, isOwner: false),
           2 => AdminOrdersView(api: widget.api),
@@ -1017,23 +1044,25 @@ class _RoleShellState extends State<RoleShell> {
               onNavigateTab: (t) => setState(() => _currentTabIndex = t),
               syncWorker: widget.syncWorker,
               isAdminOnly: true,
+              phase1ShopsRoutesOnly: phase1Mode,
             ),
         };
 
       case CanonicalRole.routeManager:
-        return switch (tabIndex) {
+        return switch (safeTabIndex) {
           0 => AdminRouteOperationsView(api: widget.api, authService: widget.authService, isOwner: false),
           1 => AdminRetailersView(api: widget.api),
           _ => AdminRouteOperationsView(api: widget.api, authService: widget.authService, isOwner: false),
         };
 
       case CanonicalRole.owner:
-        return switch (tabIndex) {
+        return switch (safeTabIndex) {
           0 => AdminDashboard(
               api: widget.api,
               onNavigateTab: (t) => setState(() => _currentTabIndex = t),
               syncWorker: widget.syncWorker,
               isAdminOnly: false,
+              phase1ShopsRoutesOnly: phase1Mode,
             ),
           1 => AdminRouteOperationsView(api: widget.api, authService: widget.authService, isOwner: true),
           2 => AdminOrdersView(api: widget.api),
@@ -1048,17 +1077,11 @@ class _RoleShellState extends State<RoleShell> {
               onNavigateTab: (t) => setState(() => _currentTabIndex = t),
               syncWorker: widget.syncWorker,
               isAdminOnly: false,
+              phase1ShopsRoutesOnly: phase1Mode,
             ),
         };
     }
   }
-
-  /// When built with --dart-define=PHASE1_SHOPS_ROUTES_ONLY=true, hides order,
-  /// billing, stock, scheme, cash vault and van sale navigation entries.
-  static const bool _phase1ShopsRoutesOnly = bool.fromEnvironment(
-    'PHASE1_SHOPS_ROUTES_ONLY',
-    defaultValue: false,
-  );
 
   /// Builds the role-specific bottom navigation bar.
   Widget _buildRoleNavigationBar(CanonicalRole role, Color roleColor) {
@@ -1229,7 +1252,7 @@ class _RoleShellState extends State<RoleShell> {
           _DrawerFeatureItem(8, 'Reports & GST', 'Profit & GST summary', Icons.bar_chart_rounded),
         ],
     };
-    final items = _phase1ShopsRoutesOnly
+    final items = phase1Mode
         ? switch (role) {
             CanonicalRole.sales => allItems.where((i) => const {0, 2, 4}.contains(i.tabIndex)).toList(),
             CanonicalRole.warehouse => allItems.where((i) => i.tabIndex == 0).toList(),

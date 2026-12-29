@@ -20,6 +20,7 @@ class SalesShell extends StatefulWidget {
   final AuthService? authService;
   final SyncWorker? syncWorker;
   final int initialTab;
+  final bool phase1ShopsRoutesOnly;
 
   const SalesShell({
     super.key,
@@ -27,6 +28,7 @@ class SalesShell extends StatefulWidget {
     this.authService,
     this.syncWorker,
     this.initialTab = 0,
+    this.phase1ShopsRoutesOnly = false,
   });
 
   @override
@@ -45,6 +47,9 @@ class _SalesShellState extends State<SalesShell> {
 
   void _onDashboardNavigate(int legacyTabIndex) {
     debugPrint('DEBUG_SALES: _onDashboardNavigate called with $legacyTabIndex');
+    if (widget.phase1ShopsRoutesOnly && (legacyTabIndex == 1 || legacyTabIndex == 3)) {
+      return;
+    }
     switch (legacyTabIndex) {
       case 1:
         debugPrint('DEBUG_SALES: PUSHING SalesOrderBookingView');
@@ -125,6 +130,7 @@ class _SalesShellState extends State<SalesShell> {
         return SalesDashboard(
           api: widget.api,
           onNavigateTab: _onDashboardNavigate,
+          phase1ShopsRoutesOnly: widget.phase1ShopsRoutesOnly,
         );
       case 1:
         return SalesRetailersView(
@@ -132,6 +138,12 @@ class _SalesShellState extends State<SalesShell> {
           onNavigateTab: _onDashboardNavigate,
         );
       case 2:
+        if (widget.phase1ShopsRoutesOnly) {
+          return SalesRetailersView(
+            api: widget.api,
+            onNavigateTab: _onDashboardNavigate,
+          );
+        }
         return SalesEarnView(api: widget.api);
       case 3:
         return SalesMoreView(

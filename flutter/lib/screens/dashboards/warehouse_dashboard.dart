@@ -15,11 +15,13 @@ import '../views/warehouse_subviews.dart';
 class WarehouseDashboard extends StatefulWidget {
   final ApiService api;
   final Function(int targetTab) onNavigateTab;
+  final bool phase1ShopsRoutesOnly;
 
   const WarehouseDashboard({
     super.key,
     required this.api,
     required this.onNavigateTab,
+    this.phase1ShopsRoutesOnly = false,
   });
 
   @override
@@ -152,6 +154,30 @@ class _WarehouseDashboardState extends State<WarehouseDashboard> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.phase1ShopsRoutesOnly) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.store_mall_directory_outlined, size: 52, color: WarehouseDesign.blue),
+              SizedBox(height: 12),
+              Text(
+                'Phase 1: Shops & Routes Only',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: WarehouseDesign.textPrimary),
+              ),
+              SizedBox(height: 8),
+              Text(
+                'Godown stock, picking, packing, and van loading will be enabled in Phase 2.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13.5, color: WarehouseDesign.textMuted),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return ListenableBuilder(
       listenable: Listenable.merge([widget.api, LanguageController.instance]),
       builder: (context, _) {

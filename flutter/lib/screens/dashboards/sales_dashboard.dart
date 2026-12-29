@@ -39,12 +39,14 @@ class SalesDashboard extends StatefulWidget {
   final ApiService api;
   final Function(int targetTab) onNavigateTab;
   final VoidCallback? onStartVisit;
+  final bool phase1ShopsRoutesOnly;
 
   const SalesDashboard({
     super.key,
     required this.api,
     required this.onNavigateTab,
     this.onStartVisit,
+    this.phase1ShopsRoutesOnly = false,
   });
 
   @override
@@ -1217,15 +1219,17 @@ class _SalesDashboardState extends State<SalesDashboard> {
           const SizedBox(height: 10),
           Row(
             children: [
-              Expanded(
-                child: _buildActionBtn(
-                  icon: Icons.add_shopping_cart,
-                  label: 'New Order',
-                  color: AirbnbTheme.coral,
-                  onTap: () => widget.onNavigateTab(1),
+              if (!widget.phase1ShopsRoutesOnly) ...[
+                Expanded(
+                  child: _buildActionBtn(
+                    icon: Icons.add_shopping_cart,
+                    label: 'New Order',
+                    color: AirbnbTheme.coral,
+                    onTap: () => widget.onNavigateTab(1),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
+                const SizedBox(width: 8),
+              ],
               Expanded(
                 child: _buildActionBtn(
                   icon: Icons.store,
@@ -1246,6 +1250,7 @@ class _SalesDashboardState extends State<SalesDashboard> {
             ],
           ),
 
+          if (!widget.phase1ShopsRoutesOnly) ...[
           const SizedBox(height: 22),
 
           // 6. RECENT ORDERS BOOKED TODAY
@@ -1414,6 +1419,7 @@ class _SalesDashboardState extends State<SalesDashboard> {
                 );
               },
             ),
+          ],
         ],
       ),
     );
