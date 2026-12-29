@@ -19,6 +19,7 @@ import '../features/sales/screens/sales_shell.dart';
 import '../features/sales/widgets/sales_language_picker.dart';
 import '../l10n/app_strings.dart';
 import 'views/admin_subviews.dart';
+import 'views/planned_routes_map_view.dart';
 import 'views/role_manager_view.dart';
 import 'views/van_day_screen.dart';
 import 'views/delivery_subviews.dart';
@@ -923,9 +924,9 @@ class _RoleShellState extends State<RoleShell> {
         CanonicalRole.sales => isSalesV2 ? 1 : 5,
         CanonicalRole.warehouse => 4,
         CanonicalRole.delivery => 5,
-        CanonicalRole.admin => 6,
-        CanonicalRole.routeManager => 2,
-        CanonicalRole.owner => 9,
+        CanonicalRole.admin => 7,
+        CanonicalRole.routeManager => 3,
+        CanonicalRole.owner => 10,
       };
 
   /// Lazily builds and preserves tab widgets (including GoogleMap views)
@@ -957,9 +958,9 @@ class _RoleShellState extends State<RoleShell> {
         CanonicalRole.sales => const {0, 2, 4}.contains(tabIndex),
         CanonicalRole.warehouse => tabIndex == 0,
         CanonicalRole.delivery => const {0, 1, 2}.contains(tabIndex),
-        CanonicalRole.admin => const {0, 1, 4, 5}.contains(tabIndex),
-        CanonicalRole.routeManager => const {0, 1}.contains(tabIndex),
-        CanonicalRole.owner => const {0, 1, 5, 6}.contains(tabIndex),
+        CanonicalRole.admin => const {0, 1, 4, 5, 6}.contains(tabIndex),
+        CanonicalRole.routeManager => const {0, 1, 2}.contains(tabIndex),
+        CanonicalRole.owner => const {0, 1, 5, 6, 9}.contains(tabIndex),
       };
 
   /// Builds the active view depending on the selected role and tab index.
@@ -1039,6 +1040,7 @@ class _RoleShellState extends State<RoleShell> {
           3 => AdminProductsView(api: widget.api),
           4 => AdminRetailersView(api: widget.api, authService: widget.authService),
           5 => AdminEmployeesView(api: widget.api),
+          6 => PlannedRoutesMapView(api: widget.api, authService: widget.authService),
           _ => AdminDashboard(
               api: widget.api,
               onNavigateTab: (t) => setState(() => _currentTabIndex = t),
@@ -1052,6 +1054,7 @@ class _RoleShellState extends State<RoleShell> {
         return switch (safeTabIndex) {
           0 => AdminRouteOperationsView(api: widget.api, authService: widget.authService, isOwner: false),
           1 => AdminRetailersView(api: widget.api, canDeleteShops: false),
+          2 => PlannedRoutesMapView(api: widget.api, authService: widget.authService),
           _ => AdminRouteOperationsView(api: widget.api, authService: widget.authService, isOwner: false),
         };
 
@@ -1072,6 +1075,7 @@ class _RoleShellState extends State<RoleShell> {
           6 => AdminEmployeesView(api: widget.api),
           7 => AdminInventoryView(api: widget.api),
           8 => AdminReportsView(api: widget.api),
+          9 => PlannedRoutesMapView(api: widget.api, authService: widget.authService),
           _ => AdminDashboard(
               api: widget.api,
               onNavigateTab: (t) => setState(() => _currentTabIndex = t),
@@ -1235,10 +1239,12 @@ class _RoleShellState extends State<RoleShell> {
           _DrawerFeatureItem(3, 'Products', 'Items & prices', Icons.inventory_rounded),
           _DrawerFeatureItem(4, 'Shops', 'All retailers & Khata', Icons.store_rounded),
           _DrawerFeatureItem(5, 'Staff & Roles', 'Change staff role & routes', Icons.badge_rounded),
+          _DrawerFeatureItem(6, 'Route Map', 'Real saved routes & shop pins', Icons.map_rounded),
         ],
       CanonicalRole.routeManager => const [
           _DrawerFeatureItem(0, 'Routes', 'Create, edit, order & assign routes', Icons.alt_route_rounded),
           _DrawerFeatureItem(1, 'Shops', 'View shops for route stops', Icons.store_rounded),
+          _DrawerFeatureItem(2, 'Route Map', 'Real saved routes & shop pins', Icons.map_rounded),
         ],
       CanonicalRole.owner => const [
           _DrawerFeatureItem(0, 'Home', 'Full business overview', Icons.home_rounded),
@@ -1250,6 +1256,7 @@ class _RoleShellState extends State<RoleShell> {
           _DrawerFeatureItem(6, 'Staff & Roles', 'Change role & beats', Icons.badge_rounded),
           _DrawerFeatureItem(7, 'Godown Stock', 'Inventory & expiry', Icons.inventory_2_rounded),
           _DrawerFeatureItem(8, 'Reports & GST', 'Profit & GST summary', Icons.bar_chart_rounded),
+          _DrawerFeatureItem(9, 'Route Map', 'Real saved routes & shop pins', Icons.map_rounded),
         ],
     };
     final items = phase1Mode
@@ -1257,8 +1264,8 @@ class _RoleShellState extends State<RoleShell> {
             CanonicalRole.sales => allItems.where((i) => const {0, 2, 4}.contains(i.tabIndex)).toList(),
             CanonicalRole.warehouse => allItems.where((i) => i.tabIndex == 0).toList(),
             CanonicalRole.delivery => allItems.where((i) => const {0, 1, 2}.contains(i.tabIndex)).toList(),
-            CanonicalRole.admin => allItems.where((i) => const {0, 1, 4, 5}.contains(i.tabIndex)).toList(),
-            CanonicalRole.owner => allItems.where((i) => const {0, 1, 5, 6}.contains(i.tabIndex)).toList(),
+            CanonicalRole.admin => allItems.where((i) => const {0, 1, 4, 5, 6}.contains(i.tabIndex)).toList(),
+            CanonicalRole.owner => allItems.where((i) => const {0, 1, 5, 6, 9}.contains(i.tabIndex)).toList(),
             CanonicalRole.routeManager => allItems,
           }
         : allItems;
