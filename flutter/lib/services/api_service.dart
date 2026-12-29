@@ -5367,6 +5367,60 @@ class ApiService extends ChangeNotifier {
     }
   }
 
+  /// Soft-deletes a shop on the server FIRST (DELETE /retailers/:id -> is_active = 0).
+  /// Never removes the shop locally if offline or if the server refuses (e.g. dues or open orders).
+  Future<({bool ok, String? error, int affectedRoutes})> deleteRetailerOnServer(
+    String retailerId, {
+    required String? token,
+    http.Client? client,
+  }) async {
+    if (token == null || token.isEmpty) {
+      return (ok: false, error: 'Please sign in again before deleting a shop.', affectedRoutes: 0);
+    }
+    final own = client == null ? http.Client() : null;
+    try {
+      final res = await (client ?? own!)
+          .delete(
+            Uri.parse('$cloudflareUrl/retailers/$retailerId'),
+            headers: {'Authorization': 'Bearer $token'},
+          )
+          .timeout(const Duration(seconds: 20));
+      if (res.statusCode == 200) {
+        int affectedRoutes = 0;
+        try {
+          final body = jsonDecode(res.body);
+          if (body is Map && body['affectedRoutes'] is num) {
+            affectedRoutes = (body['affectedRoutes'] as num).toInt();
+          }
+        } catch (_) {}
+        try {
+          await repository.clearSyncedRetailers(onlyIds: {retailerId});
+        } catch (e) {
+          debugPrint('Local cleanup after server delete failed: $e');
+        }
+        _retailers = _retailers.where((r) => r.id != retailerId).toList();
+        notifyListeners();
+        return (ok: true, error: null, affectedRoutes: affectedRoutes);
+      }
+      String message = 'Could not delete shop (HTTP ${res.statusCode}).';
+      try {
+        final decoded = jsonDecode(res.body);
+        if (decoded is Map && decoded['error'] is String && (decoded['error'] as String).trim().isNotEmpty) {
+          message = (decoded['error'] as String).trim();
+        }
+      } catch (_) {}
+      return (ok: false, error: message, affectedRoutes: 0);
+    } catch (_) {
+      return (
+        ok: false,
+        error: 'You appear to be offline. Connect to the internet to delete this shop.',
+        affectedRoutes: 0,
+      );
+    } finally {
+      own?.close();
+    }
+  }
+
   /// Updates or inserts product catalog item upon authentic pull delta from office server.
   void updateProductFromServer(ProductItem serverProduct) {
     final idx = _products.indexWhere((p) => p.id == serverProduct.id);

@@ -1037,7 +1037,7 @@ class _RoleShellState extends State<RoleShell> {
           1 => AdminRouteOperationsView(api: widget.api, authService: widget.authService, isOwner: false),
           2 => AdminOrdersView(api: widget.api),
           3 => AdminProductsView(api: widget.api),
-          4 => AdminRetailersView(api: widget.api),
+          4 => AdminRetailersView(api: widget.api, authService: widget.authService),
           5 => AdminEmployeesView(api: widget.api),
           _ => AdminDashboard(
               api: widget.api,
@@ -1051,7 +1051,7 @@ class _RoleShellState extends State<RoleShell> {
       case CanonicalRole.routeManager:
         return switch (safeTabIndex) {
           0 => AdminRouteOperationsView(api: widget.api, authService: widget.authService, isOwner: false),
-          1 => AdminRetailersView(api: widget.api),
+          1 => AdminRetailersView(api: widget.api, canDeleteShops: false),
           _ => AdminRouteOperationsView(api: widget.api, authService: widget.authService, isOwner: false),
         };
 
@@ -1068,7 +1068,7 @@ class _RoleShellState extends State<RoleShell> {
           2 => AdminOrdersView(api: widget.api),
           3 => OwnerSchemesEngineView(api: widget.api),
           4 => OwnerFinancialCommandView(api: widget.api),
-          5 => AdminRetailersView(api: widget.api),
+          5 => AdminRetailersView(api: widget.api, authService: widget.authService),
           6 => AdminEmployeesView(api: widget.api),
           7 => AdminInventoryView(api: widget.api),
           8 => AdminReportsView(api: widget.api),

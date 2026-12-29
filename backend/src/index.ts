@@ -2974,6 +2974,89 @@ app.put('/retailers/:id', authMiddleware, async (c) => {
   return c.json({ success: true });
 });
 
+app.delete('/retailers/:id', authMiddleware, async (c) => {
+  const user = c.get('user');
+  const normRole = normalizeRole(user.role);
+  if (!['OWNER', 'ADMIN'].includes(normRole)) {
+    return c.json({ error: 'Permission denied: only Owner or Admin can delete a shop' }, 403);
+  }
+
+  const id = c.req.param('id');
+  const existing = await c.env.DB.prepare(
+    'SELECT id, name, is_active, outstanding_amount_paise FROM retailers WHERE id = ? AND company_id = ?'
+  ).bind(id, user.company_id).first() as {
+    id: string;
+    name: string;
+    is_active: number;
+    outstanding_amount_paise: number;
+  } | null;
+
+  if (!existing) {
+    return c.json({ error: 'Retailer not found' }, 404);
+  }
+
+  if (Number(existing.is_active) === 0) {
+    return c.json({ success: true, alreadyInactive: true, id: existing.id });
+  }
+
+  const duesPaise = Number(existing.outstanding_amount_paise || 0);
+  if (duesPaise > 0) {
+    return c.json({
+      error: `Cannot delete "${existing.name}": outstanding dues of ₹${(duesPaise / 100).toFixed(2)} must be cleared first.`,
+      code: 'RETAILER_HAS_DUES',
+      outstandingAmountPaise: duesPaise,
+    }, 409);
+  }
+
+  const openOrdersRow = await c.env.DB.prepare(
+    `SELECT COUNT(*) AS cnt FROM orders
+     WHERE company_id = ? AND retailer_id = ?
+       AND status NOT IN ('DELIVERED', 'REJECTED', 'CANCELLED', 'CLOSED')`
+  ).bind(user.company_id, id).first() as { cnt: number } | null;
+
+  const openOrders = Number(openOrdersRow?.cnt || 0);
+  if (openOrders > 0) {
+    return c.json({
+      error: `Cannot delete "${existing.name}": ${openOrders} open order(s) must be completed or cancelled first.`,
+      code: 'RETAILER_HAS_OPEN_ORDERS',
+      openOrdersCount: openOrders,
+    }, 409);
+  }
+
+  // Also report how many planned routes reference this shop (rows are kept intact for history)
+  const routeRefsRow = await c.env.DB.prepare(
+    `SELECT COUNT(DISTINCT pr.id) AS cnt
+     FROM planned_route_stops prs
+     INNER JOIN planned_routes pr ON pr.id = prs.route_id
+     WHERE pr.company_id = ? AND prs.retailer_id = ? AND pr.status != 'CANCELLED'`
+  ).bind(user.company_id, id).first() as { cnt: number } | null;
+  const affectedRoutes = Number(routeRefsRow?.cnt || 0);
+
+  const now = Date.now();
+  await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE retailers SET is_active = 0 WHERE id = ? AND company_id = ?')
+      .bind(id, user.company_id),
+    c.env.DB.prepare(
+      'INSERT INTO audit_logs (id, company_id, user_id, action, entity_id, details, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).bind(
+      crypto.randomUUID(),
+      user.company_id,
+      user.sub,
+      'RETAILER_DEACTIVATED',
+      id,
+      `Soft-deleted retailer "${existing.name}" (is_active=0). Referenced by ${affectedRoutes} active route(s).`,
+      now
+    ),
+  ]);
+
+  return c.json({
+    success: true,
+    id: existing.id,
+    isActive: false,
+    affectedRoutes,
+  });
+});
+
 app.get('/employees', authMiddleware, async (c) => {
   const user = c.get('user');
   if (!['OWNER', 'ADMIN', 'ROUTE_MANAGER'].includes(normalizeRole(user.role))) {

@@ -561,7 +561,14 @@ class AdminProductsView extends StatelessWidget {
 /// 3. Admin Retailers View: Retailer directory & Khata balances.
 class AdminRetailersView extends StatefulWidget {
   final ApiService api;
-  const AdminRetailersView({super.key, required this.api});
+  final AuthService? authService;
+  final bool canDeleteShops;
+  const AdminRetailersView({
+    super.key,
+    required this.api,
+    this.authService,
+    this.canDeleteShops = true,
+  });
 
   @override
   State<AdminRetailersView> createState() => _AdminRetailersViewState();
@@ -570,6 +577,68 @@ class AdminRetailersView extends StatefulWidget {
 class _AdminRetailersViewState extends State<AdminRetailersView> {
   final _searchCtrl = TextEditingController();
   String _query = '';
+  bool _isDeleting = false;
+
+  Future<void> _confirmAndDeleteShop(RetailerShop shop) async {
+    if (_isDeleting) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Shop?'),
+        content: Text(
+          'Deactivate "${shop.name}" on the server?\n\n'
+          'Past bills and history are kept safely. The shop will be hidden from active lists and blocked if it has dues or open orders.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFB91C1C),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _isDeleting = true);
+    String? token;
+    try {
+      token = await widget.authService?.getValidAccessToken();
+    } catch (_) {
+      token = null;
+    }
+    final res = await widget.api.deleteRetailerOnServer(
+      shop.id,
+      token: token,
+    );
+    if (!mounted) return;
+    setState(() => _isDeleting = false);
+    final messenger = ScaffoldMessenger.of(context);
+    if (res.ok) {
+      final routeNote = res.affectedRoutes > 0
+          ? ' (${res.affectedRoutes} route(s) still reference it for history.)'
+          : '';
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('"${shop.name}" removed from active shops.$routeNote'),
+          backgroundColor: const Color(0xFF166534),
+        ),
+      );
+    } else {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(res.error ?? 'Could not delete shop.'),
+          backgroundColor: const Color(0xFFB91C1C),
+        ),
+      );
+    }
+  }
 
   @override
   void dispose() {
@@ -721,10 +790,21 @@ class _AdminRetailersViewState extends State<AdminRetailersView> {
                                   child: Text('Limit: ₹${r.creditLimitRupees.toStringAsFixed(0)}', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AirbnbTheme.grey)),
                                 ),
                                 Row(
-                                  children: const [
-                                    Text('360 Khata Ledger', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AirbnbTheme.jodhpurBlue)),
-                                    SizedBox(width: 2),
-                                    Icon(Icons.arrow_forward_ios, size: 10, color: AirbnbTheme.jodhpurBlue),
+                                  children: [
+                                    if (widget.canDeleteShops)
+                                      IconButton(
+                                        key: ValueKey('delete_shop_${r.id}'),
+                                        tooltip: 'Delete shop',
+                                        visualDensity: VisualDensity.compact,
+                                        padding: EdgeInsets.zero,
+                                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                        icon: const Icon(Icons.delete_outline, size: 18, color: Color(0xFFB91C1C)),
+                                        onPressed: _isDeleting ? null : () => _confirmAndDeleteShop(r),
+                                      ),
+                                    const SizedBox(width: 4),
+                                    const Text('360 Khata Ledger', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AirbnbTheme.jodhpurBlue)),
+                                    const SizedBox(width: 2),
+                                    const Icon(Icons.arrow_forward_ios, size: 10, color: AirbnbTheme.jodhpurBlue),
                                   ],
                                 ),
                               ],
