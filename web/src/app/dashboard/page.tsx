@@ -180,41 +180,6 @@ export default function DashboardPage() {
     if (typeof window !== 'undefined') {
       localStorage.setItem('rf_active_role', newRole);
     }
-
-    // Seamlessly synchronize demo backend session with the selected role
-    try {
-      const usernameMap: Record<CanonicalRole, string> = {
-        DISTRIBUTOR_OWNER: 'owner',
-        OWNER: 'owner',
-        DISTRIBUTOR_ADMIN: 'admin',
-        ADMIN: 'admin',
-        SALES: 'sales',
-        SALESPERSON: 'sales',
-        INVENTORY: 'warehouse',
-        WAREHOUSE: 'warehouse',
-        WAREHOUSE_MANAGER: 'warehouse',
-        DELIVERY: 'delivery',
-        DELIVERY_EXECUTIVE: 'delivery',
-        RETAILER: 'retailer',
-      };
-      const uname = usernameMap[newRole] || 'owner';
-      const res = await apiFetch<AuthResponse>('/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({
-          username: uname,
-          password: 'RouteFlow@2026!',
-          device_id: 'web_console_browser',
-        }),
-      }).catch(() => null);
-
-      if (res && res.user) {
-        setSession(res);
-        setCurrentUser(res.user);
-      }
-    } catch {
-      // Continue offline
-    }
-
     await loadServerData(newRole);
   };
 

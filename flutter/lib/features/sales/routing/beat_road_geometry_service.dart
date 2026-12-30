@@ -117,8 +117,9 @@ class BeatRoadGeometryService {
     final coords = sampled.map((s) => '${s.longitude},${s.latitude}').join(';');
     final url = Uri.parse('https://router.project-osrm.org/route/v1/driving/$coords?overview=full&geometries=polyline');
 
-    final client = http.Client();
+    http.Client? client;
     try {
+      client = http.Client();
       final res = await client.get(url).timeout(const Duration(seconds: 7));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body) as Map<String, dynamic>;
@@ -137,7 +138,7 @@ class BeatRoadGeometryService {
     } catch (e) {
       debugPrint('OSRM road refresh fallback for $routeId: $e');
     } finally {
-      client.close();
+      client?.close();
       _inFlightKeys.remove(cacheKey);
     }
     return null;

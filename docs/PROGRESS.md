@@ -15,7 +15,7 @@ Status legend: `TODO` | `DOING` | `PASS` | `FAIL` | `BLOCKED` | `NOT TESTED`
 | Stage | Name | Status | Commit | Evidence / Notes |
 |---|---|---|---|---|
 | 0 | Audit (Flutter, Backend, Web) | PASS | `d71f615` | 3 parallel read-only audits complete; findings cataloged below. |
-| 1 | Finish shops, routes & 10 failing tests | DOING | `f9a63be` | Fixed empty `Call Shop` stub, drawer route leak, 2 active + 3 dead Sales delete dialogs, 2 stale tests (`spatial_domain_and_owner_role_test`, `clean_map_all_roles_test` #3). Remaining: `auth_ui_test` #3, 9 widget tests, RM/Admin Vivo check, live GPS (`location_mode=0`). |
+| 1 | Finish shops, routes & 10 failing tests | DOING | `f9a63be` | Fixed empty `Call Shop` stub, drawer route leak, Sales delete dialogs, `beat_road_geometry_service.dart` offline crash, and 4 failing Flutter tests (`spatial_domain_and_owner_role_test`, `clean_map_all_roles_test` #3, `sales_high_velocity_ux_extended_test`, `screen_localization_and_accessibility_test`). |
 | 2 | Data, sync, privacy & 2k scale | PASS (backend) | `2b0a9a4` | Fixed `/sync/pull` 250-row cap (`ORDER BY`, `offset`, `hasMore`, `nextOffset`). Added `sync-pull-pagination.test.mjs` (`3/3 PASS`). Offline Vivo test remains NOT TESTED (needs phone without PC tethering). |
 | 3 | Products CSV, units, stock ledger | DOING | `2b0a9a4` | Removed dead `gstRate \|\| 5.0` in `sync.ts:762`. CSV import (`POST /products/import-csv`) already strictly validates HSN & GST rate. |
 | 4 | Order to money full cycle | TODO | — | Wire local-only approvals, picking, dispatch, OTP, collections to real server APIs. |
