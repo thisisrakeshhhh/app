@@ -15,16 +15,16 @@ Status legend: `TODO` | `DOING` | `PASS` | `FAIL` | `BLOCKED` | `NOT TESTED`
 | Stage | Name | Status | Commit | Evidence / Notes |
 |---|---|---|---|---|
 | 0 | Audit (Flutter, Backend, Web) | PASS | `d71f615` | 3 parallel read-only audits complete; findings cataloged below. |
-| 1 | Finish shops, routes & 10 failing tests | DOING | — | Fixing fake/dead buttons, drawer leak, and 10 pre-existing Flutter test failures. |
-| 2 | Data, sync, privacy & 2k scale | TODO | — | Fix `/sync/pull` 250-row cap, unused `lastServerSequence`, hardcoded `hasMore: false`. |
-| 3 | Products CSV, units, stock ledger | TODO | — | Remove dead `gstRate \|\| 5.0` in `sync.ts:762`; CSV import, units, damage/expiry, ledger. |
+| 1 | Finish shops, routes & 10 failing tests | DOING | `f9a63be` | Fixed empty `Call Shop` stub, drawer route leak, 2 active + 3 dead Sales delete dialogs, 2 stale tests (`spatial_domain_and_owner_role_test`, `clean_map_all_roles_test` #3). Remaining: `auth_ui_test` #3, 9 widget tests, RM/Admin Vivo check, live GPS (`location_mode=0`). |
+| 2 | Data, sync, privacy & 2k scale | PASS (backend) | `2b0a9a4` | Fixed `/sync/pull` 250-row cap (`ORDER BY`, `offset`, `hasMore`, `nextOffset`). Added `sync-pull-pagination.test.mjs` (`3/3 PASS`). Offline Vivo test remains NOT TESTED (needs phone without PC tethering). |
+| 3 | Products CSV, units, stock ledger | DOING | `2b0a9a4` | Removed dead `gstRate \|\| 5.0` in `sync.ts:762`. CSV import (`POST /products/import-csv`) already strictly validates HSN & GST rate. |
 | 4 | Order to money full cycle | TODO | — | Wire local-only approvals, picking, dispatch, OTP, collections to real server APIs. |
 | 5 | Van sale and day close | TODO | — | End-to-end trip load → bill → collect → unload → settle → close + offline series. |
 | 6 | GST invoice PDF & credit notes | TODO | — | Intra/inter-state, rounding, gapless numbering, WhatsApp share, CA review list. |
 | 7 | Printing (Bluetooth ESC/POS) | BLOCKED | — | Waiting on exact printer model and paper width (58mm/80mm) from owner. |
 | 8 | Reports CSV & staff management | TODO | — | Wire staff role/route/status changes to server; reports & CSV export match ledger. |
 | 9 | Design theme & Hindi/English | TODO | — | Bahi-khata palette (`#FAF5E9`, `#1F1A17`, `#8B1E2D`, `#1E6B45`, `#A3261B`, `#E8A01D`). |
-| 10 | Security & reliability | TODO | — | Fix missing role checks in `van-day.ts`, raw `user.role` checks, web creds, rate limits, backup restore test. |
+| 10 | Security & reliability | DOING | `2b0a9a4` | Added explicit RBAC to `van-day.ts` (6 endpoints) + fixed raw `user.role` checks in `batch.ts`, `governance.ts`, `operating.ts`, `trips.ts`. Still TODO: web hardcoded creds, backup restore test, secrets scan report. |
 | 11 | Release & resale | BLOCKED | — | Needs release keystore (`routidrow-release.jks`) and owner OK for prod deploy. |
 
 ---

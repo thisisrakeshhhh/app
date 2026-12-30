@@ -25,8 +25,8 @@ import {
 export default function LoginPage() {
   const router = useRouter();
 
-  const [username, setUsername] = useState('owner');
-  const [password, setPassword] = useState('RouteFlow@2026!');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -215,78 +215,6 @@ export default function LoginPage() {
               )}
             </button>
           </form>
-
-          {/* Quick-fill Roles for Testing / Live Demo */}
-          <div className="pt-4 border-t border-slate-100 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                {isHindi ? 'त्वरित डेमो खाते:' : 'Demo Role Quick-Fill:'}
-              </span>
-              <span className="text-[10px] text-slate-400 font-mono">Password: RouteFlow@2026!</span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <button
-                type="button"
-                onClick={() => quickFill('owner', 'RouteFlow@2026!')}
-                className="p-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-purple-50 hover:border-purple-200 text-left transition font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
-              >
-                <Building className="w-4 h-4 text-purple-600 shrink-0" />
-                <div>
-                  <span className="font-bold text-slate-900 block text-[11px]">Owner</span>
-                  <span className="text-[10px] text-slate-400">username: owner</span>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => quickFill('sales', 'RouteFlow@2026!')}
-                className="p-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-rose-50 hover:border-rose-200 text-left transition font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
-              >
-                <TrendingUp className="w-4 h-4 text-rose-600 shrink-0" />
-                <div>
-                  <span className="font-bold text-slate-900 block text-[11px]">Sales Rep</span>
-                  <span className="text-[10px] text-slate-400">username: sales</span>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => quickFill('warehouse', 'RouteFlow@2026!')}
-                className="p-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-200 text-left transition font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
-              >
-                <Warehouse className="w-4 h-4 text-blue-600 shrink-0" />
-                <div>
-                  <span className="font-bold text-slate-900 block text-[11px]">Warehouse</span>
-                  <span className="text-[10px] text-slate-400">username: warehouse</span>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => quickFill('delivery', 'RouteFlow@2026!')}
-                className="p-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-200 text-left transition font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
-              >
-                <Truck className="w-4 h-4 text-emerald-600 shrink-0" />
-                <div>
-                  <span className="font-bold text-slate-900 block text-[11px]">Delivery Van</span>
-                  <span className="text-[10px] text-slate-400">username: delivery</span>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => quickFill('admin', 'RouteFlow@2026!')}
-                className="col-span-2 p-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-200 text-left transition font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
-              >
-                <ShieldCheck className="w-4 h-4 text-indigo-600 shrink-0" />
-                <div>
-                  <span className="font-bold text-slate-900 block text-[11px]">Admin & Team Lead</span>
-                  <span className="text-[10px] text-slate-400">username: admin</span>
-                </div>
-              </button>
-            </div>
-          </div>
         </div>
 
         {/* Support Notice */}
