@@ -2147,31 +2147,71 @@ class _SalesDashboardState extends State<SalesDashboard> {
       clipBehavior: Clip.antiAlias,
       child: Stack(
         children: [
-          if (locatedShops.isNotEmpty)
-            GoogleMap(
-              gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
-                Factory<OneSequenceGestureRecognizer>(() => EagerGestureRecognizer()),
-              },
-              initialCameraPosition: CameraPosition(
-                target: LatLng(widget.api.currentRepLat, widget.api.currentRepLng),
-                zoom: 15.0,
-              ),
-              mapType: _mapType,
-              myLocationEnabled: true,
-              myLocationButtonEnabled: true,
-              zoomControlsEnabled: false,
-              onCameraMove: (camPos) {
-                _currentZoom = camPos.zoom;
-              },
-              circles: const {},
-              markers: _buildPhase2Markers(locatedShops, nextPendingIndex),
-              polylines: _buildColorCodedRoutePolylines(locatedShops),
-              onMapCreated: (ctrl) {
-                _googleMapController = ctrl;
+          GoogleMap(
+            gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+              Factory<OneSequenceGestureRecognizer>(() => EagerGestureRecognizer()),
+            },
+            initialCameraPosition: CameraPosition(
+              target: locatedShops.isNotEmpty
+                  ? LatLng(locatedShops.first.latitude!, locatedShops.first.longitude!)
+                  : LatLng(widget.api.currentRepLat, widget.api.currentRepLng),
+              zoom: locatedShops.isNotEmpty ? 14.0 : 12.5,
+            ),
+            mapType: _mapType,
+            myLocationEnabled: true,
+            myLocationButtonEnabled: true,
+            zoomControlsEnabled: false,
+            onCameraMove: (camPos) {
+              _currentZoom = camPos.zoom;
+            },
+            circles: const {},
+            markers: locatedShops.isNotEmpty
+                ? _buildPhase2Markers(locatedShops, nextPendingIndex)
+                : const {},
+            polylines: locatedShops.isNotEmpty
+                ? _buildColorCodedRoutePolylines(locatedShops)
+                : const {},
+            onMapCreated: (ctrl) {
+              _googleMapController = ctrl;
+              if (locatedShops.isNotEmpty) {
                 Future.delayed(const Duration(milliseconds: 400), () {
                   if (mounted) _fitRouteBounds(locatedShops);
                 });
-              },
+              }
+            },
+          ),
+          if (locatedShops.isEmpty)
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: 62,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.94),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AirbnbTheme.border),
+                  boxShadow: AirbnbTheme.softShadow,
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.location_off_outlined, size: 16, color: AirbnbTheme.warning),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        widget.api.retailers.isNotEmpty
+                            ? '${widget.api.retailers.length} shops on your account — no GPS pins saved yet.'
+                            : 'No shop pins assigned to your route yet.',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: AirbnbTheme.dark,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
 
           // Clean Top-Left Map Controls (Fullscreen, Satellite, Full Map)
