@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../services/api_service.dart';
 import '../../services/sync_worker.dart';
 import '../../theme/airbnb_theme.dart';
@@ -673,10 +674,24 @@ class AdminDashboard extends StatelessWidget {
                       ),
                       IconButton(
                         padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
-                        icon: const Icon(Icons.call, size: 16, color: Colors.green),
-                        onPressed: () {},
-                        tooltip: 'Call Shop',
+                        constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                        icon: const Icon(Icons.call, size: 18, color: Colors.green),
+                        onPressed: () async {
+                          final raw = s.phone.trim();
+                          if (raw.isEmpty) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('No phone number saved for this shop')),
+                            );
+                            return;
+                          }
+                          await Clipboard.setData(ClipboardData(text: raw));
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Copied phone number: $raw')),
+                            );
+                          }
+                        },
+                        tooltip: 'Copy Phone Number',
                       ),
                     ],
                   ),

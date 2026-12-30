@@ -105,7 +105,7 @@ void main() {
       }
     });
 
-    testWidgets('3. AdminFleetMapView: Overview mode hides shop pins; tap target polylines enabled', (tester) async {
+    testWidgets('3. AdminFleetMapView: Overview mode shows all GPS shop pins and tap target polylines', (tester) async {
       await tester.binding.setSurfaceSize(const Size(412, 900));
 
       await tester.pumpWidget(
@@ -124,9 +124,10 @@ void main() {
 
       final GoogleMap map = tester.widget(mapFinder);
 
-      // Overview mode: no shop pins
+      // Overview mode displays all active shops with valid GPS coordinates
+      final expectedShopCount = api.retailers.where((r) => r.latitude != null && r.longitude != null).length;
       final adminShopMarkers = map.markers.where((m) => m.markerId.value.startsWith('admin_shop_'));
-      expect(adminShopMarkers, isEmpty, reason: 'Admin overview must hide shop pins');
+      expect(adminShopMarkers.length, equals(expectedShopCount), reason: 'Admin overview must show all GPS shop pins');
 
       // Polylines have tap targets
       final tapTargets = map.polylines.where((p) => p.polylineId.value.startsWith('tap_fleet_road_'));

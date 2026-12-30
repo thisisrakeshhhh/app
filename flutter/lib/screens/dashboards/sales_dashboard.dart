@@ -548,47 +548,6 @@ class _SalesDashboardState extends State<SalesDashboard> {
     );
   }
 
-  void _showDeleteShopDialog(RetailerShop shop) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Row(
-          children: const [
-            Icon(Icons.delete_outline, color: Colors.red),
-            SizedBox(width: 8),
-            Text('Manage / Delete Shop', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Shop: ${shop.name}', style: const TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 6),
-            const Text('Choose whether to remove this shop from today\'s beat route or delete it completely:'),
-          ],
-        ),
-        actions: [
-          OutlinedButton.icon(
-            icon: const Icon(Icons.remove_circle_outline, size: 16, color: Colors.orange),
-            label: const Text('Remove from Today\'s Beat', style: TextStyle(color: Colors.orange)),
-            onPressed: () {
-              widget.api.removeShopFromTodayBeat(shop.id);
-              Navigator.pop(ctx);
-              setState(() {
-                _selectedStopIndex = 0;
-              });
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Removed ${shop.name} from today\'s beat')),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
   Color _getClassColor(String classType) {
     switch (classType.toUpperCase()) {
       case 'CLASS_A':
@@ -2865,15 +2824,6 @@ class _SalesDashboardState extends State<SalesDashboard> {
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints(),
                             onPressed: () => _showEditShopDialog(selectedShop),
-                          ),
-                          const SizedBox(width: 6),
-                          IconButton(
-                            icon: const Icon(Icons.delete_outline, size: 17, color: Colors.red),
-                            tooltip: 'Delete / Remove Shop',
-                            visualDensity: VisualDensity.compact,
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(),
-                            onPressed: () => _showDeleteShopDialog(selectedShop),
                           ),
                           const SizedBox(width: 6),
                           Container(

@@ -111,7 +111,10 @@ void main() {
       );
 
       // Tap 'Sales Rep' debug chip
-      await tester.tap(find.text('Sales Rep'));
+      final salesRepChip = find.text('Sales Rep');
+      await tester.ensureVisible(salesRepChip);
+      await tester.pumpAndSettle();
+      await tester.tap(salesRepChip);
       await tester.pump();
 
       expect(find.text('sales_rep'), findsOneWidget);

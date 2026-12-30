@@ -1071,15 +1071,6 @@ class _SalesRouteMapViewState extends State<SalesRouteMapView> {
                     onPressed: () => _showEditShopDialog(context, shop),
                   ),
                   const SizedBox(width: 8),
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
-                    tooltip: 'Delete / Remove Shop',
-                    visualDensity: VisualDensity.compact,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                    onPressed: () => _showDeleteShopDialog(context, shop),
-                  ),
-                  const SizedBox(width: 8),
                   // Class badge
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -1530,47 +1521,6 @@ class _SalesRouteMapViewState extends State<SalesRouteMapView> {
             },
             style: ElevatedButton.styleFrom(backgroundColor: AirbnbTheme.coral, foregroundColor: Colors.white),
             child: const Text('Save Changes'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showDeleteShopDialog(BuildContext context, RetailerShop shop) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Row(
-          children: const [
-            Icon(Icons.delete_outline, color: Colors.red),
-            SizedBox(width: 8),
-            Text('Manage / Delete Shop', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Shop: ${shop.name}', style: const TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 6),
-            const Text('Choose whether to remove this shop from today\'s beat route or delete it completely:'),
-          ],
-        ),
-        actions: [
-          OutlinedButton.icon(
-            icon: const Icon(Icons.remove_circle_outline, size: 16, color: Colors.orange),
-            label: const Text('Remove from Today\'s Beat', style: TextStyle(color: Colors.orange)),
-            onPressed: () {
-              widget.api.removeShopFromTodayBeat(shop.id);
-              Navigator.pop(ctx);
-              setState(() {
-                _selectedStopIndex = 0;
-              });
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Removed ${shop.name} from today\'s beat')),
-              );
-            },
           ),
         ],
       ),

@@ -23,7 +23,7 @@ void main() {
       final owner = CanonicalRole.owner;
       expect(owner.key, equals('OWNER'));
       expect(owner.displayName, equals('Distributor Owner'));
-      expect(owner.badgeLabel, equals('OWNER'));
+      expect(owner.badgeLabel, equals('DISTRIBUTOR OWNER'));
     });
 
     test('2. Owner possesses complete sovereign authority across all operations and finance', () {

@@ -553,6 +553,7 @@ class _RoleShellState extends State<RoleShell> {
       subtitle: Text(subtitle, style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey)),
       trailing: isCurrent ? Icon(Icons.check_circle, color: color, size: 20) : null,
       onTap: () {
+        if (!kDebugMode) return;
         Navigator.pop(context);
         widget.authService?.switchRoleForDemo(roleString);
         setState(() {
@@ -1214,15 +1215,13 @@ class _RoleShellState extends State<RoleShell> {
           _DrawerFeatureItem(4, 'My Visits', 'Today\'s visited shops', Icons.timer_rounded),
           _DrawerFeatureItem(5, 'Earn & Target', 'Today\'s sales & incentives', Icons.monetization_on_rounded),
           _DrawerFeatureItem(6, 'More & History', 'Past orders & settings', Icons.more_horiz_rounded),
-          _DrawerFeatureItem(7, 'Add / Manage Routes', 'Create & edit routes directly', Icons.alt_route_rounded),
-          _DrawerFeatureItem(8, 'Van Day • वैन दिन', 'Load, bill, udhaar & settle', Icons.local_shipping_rounded),
+          _DrawerFeatureItem(7, 'Van Day • वैन दिन', 'Load, bill, udhaar & settle', Icons.local_shipping_rounded),
         ],
       CanonicalRole.warehouse => const [
           _DrawerFeatureItem(0, 'Godown Home', 'Stock & pending work summary', Icons.home_rounded),
           _DrawerFeatureItem(1, 'Godown Stock', 'Add, edit & restock items', Icons.inventory_2_rounded),
           _DrawerFeatureItem(2, 'Pick & Pack', 'Pack approved orders', Icons.checklist_rounded),
           _DrawerFeatureItem(3, 'Load Van (Handover)', 'Give boxes to driver', Icons.local_shipping_rounded),
-          _DrawerFeatureItem(4, 'Add / Manage Routes', 'Create & edit routes directly', Icons.alt_route_rounded),
         ],
       CanonicalRole.delivery => const [
           _DrawerFeatureItem(0, 'Delivery Home', 'Van, cash & today\'s stops', Icons.home_rounded),
@@ -1230,7 +1229,6 @@ class _RoleShellState extends State<RoleShell> {
           _DrawerFeatureItem(2, 'Delivery Stops', 'Deliver orders & check OTP', Icons.pin_drop_rounded),
           _DrawerFeatureItem(3, 'Cash Collected', 'COD & UPI payments', Icons.payments_rounded),
           _DrawerFeatureItem(4, 'Deposit Cash', 'Give cash at depot', Icons.account_balance_wallet_rounded),
-          _DrawerFeatureItem(5, 'Add / Manage Routes', 'Create & edit routes directly', Icons.alt_route_rounded),
         ],
       CanonicalRole.admin => const [
           _DrawerFeatureItem(0, 'Home', 'Overview & live team map', Icons.home_rounded),
