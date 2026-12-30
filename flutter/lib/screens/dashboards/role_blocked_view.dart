@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../services/auth_service.dart';
 import '../../theme/airbnb_theme.dart';
@@ -96,6 +97,7 @@ class RoleBlockedView extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 10),
+              if (kDebugMode) ...[
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -139,6 +141,7 @@ class RoleBlockedView extends StatelessWidget {
                   ),
                 ],
               ),
+              ],
 
               const SizedBox(height: 28),
               ElevatedButton.icon(

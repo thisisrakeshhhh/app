@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../screens/views/sales_subviews.dart';
@@ -150,7 +151,7 @@ class SalesMoreView extends StatelessWidget {
             ),
             const SizedBox(height: 16),
 
-            if (authService != null)
+            if (kDebugMode && authService != null)
               _buildActionTile(
                 icon: Icons.switch_account_rounded,
                 color: const Color(0xFF6C5CE7),
@@ -413,6 +414,7 @@ class SalesMoreView extends StatelessWidget {
         trailing: isCurrent ? Icon(Icons.check_circle, color: color, size: 18) : null,
         onTap: () {
           Navigator.of(ctx).pop();
+          if (!kDebugMode) return;
           authService?.switchRoleForDemo(roleString);
         },
       ),
