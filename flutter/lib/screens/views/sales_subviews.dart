@@ -1604,8 +1604,6 @@ class _SalesRetailersViewState extends State<SalesRetailersView> {
                         ),
                       ),
                     ).then((_) => setState(() {}));
-                  } else if (val == 'delete') {
-                    _showDeleteShopDialog(context, shop);
                   } else if (val == 'skip') {
                     _showSkipShopDialog(context, shop);
                   }
@@ -1628,16 +1626,6 @@ class _SalesRetailersViewState extends State<SalesRetailersView> {
                         Icon(Icons.skip_next_outlined, size: 16, color: Colors.orange),
                         SizedBox(width: 8),
                         Text('Skip Shop with Reason', style: TextStyle(fontSize: 13, color: Colors.orange)),
-                      ],
-                    ),
-                  ),
-                  const PopupMenuItem(
-                    value: 'delete',
-                    child: Row(
-                      children: [
-                        Icon(Icons.delete_outline, size: 16, color: Colors.red),
-                        SizedBox(width: 8),
-                        Text('Delete / Remove Shop', style: TextStyle(fontSize: 13, color: Colors.red)),
                       ],
                     ),
                   ),

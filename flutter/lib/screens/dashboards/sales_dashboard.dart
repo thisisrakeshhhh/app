@@ -584,23 +584,6 @@ class _SalesDashboardState extends State<SalesDashboard> {
               );
             },
           ),
-          ElevatedButton.icon(
-            icon: const Icon(Icons.delete_forever, size: 16),
-            label: const Text('Delete Shop Permanently'),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
-            onPressed: () async {
-              await widget.api.deleteRetailer(shop.id);
-              if (ctx.mounted) Navigator.pop(ctx);
-              if (mounted) {
-                setState(() {
-                  _selectedStopIndex = 0;
-                });
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Deleted ${shop.name} permanently')),
-                );
-              }
-            },
-          ),
         ],
       ),
     );

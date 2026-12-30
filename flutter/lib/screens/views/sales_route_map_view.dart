@@ -1572,24 +1572,6 @@ class _SalesRouteMapViewState extends State<SalesRouteMapView> {
               );
             },
           ),
-          ElevatedButton.icon(
-            icon: const Icon(Icons.delete_forever, size: 16),
-            label: const Text('Delete Shop Permanently'),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
-            onPressed: () async {
-              final messenger = ScaffoldMessenger.of(context);
-              await widget.api.deleteRetailer(shop.id);
-              if (ctx.mounted) Navigator.pop(ctx);
-              if (mounted) {
-                setState(() {
-                  _selectedStopIndex = 0;
-                });
-                messenger.showSnackBar(
-                  SnackBar(content: Text('Deleted ${shop.name} permanently')),
-                );
-              }
-            },
-          ),
         ],
       ),
     );
