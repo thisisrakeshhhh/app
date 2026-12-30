@@ -52,18 +52,18 @@ export function fieldCycle(auth:MiddlewareHandler<CycleEnv>){
   return c.json((await c.env.DB.prepare('SELECT sc.id,sc.product_id AS productId,p.name AS productName,sc.quantity,sc.created_at AS createdAt FROM stock_checks sc JOIN products p ON p.id=sc.product_id WHERE sc.company_id=? AND sc.retailer_id=? ORDER BY sc.created_at DESC LIMIT 100').bind(u.company_id,id).all()).results);
  });
  app.post('/shifts/start',async c=>{
-  const u=c.get('user'),b=await c.req.json<Row>();if(!['SALES','DELIVERY'].includes(normalizeRole(u.role)))return c.json({error:'Field employee required'},403);
+  const u=c.get('user'),b=await c.req.json<Row>();if(!['SALES','DELIVERY','WAREHOUSE'].includes(normalizeRole(u.role)))return c.json({error:'Field or warehouse employee required'},403);
   const prior=await replay(c,'SHIFT_START',b);if(prior)return prior;
   if(typeof b.shiftId!=='string'||!time(b.startTime)||!coordinates(b))return c.json({error:'Invalid shift start'},400);
   return commit(c,'SHIFT_START',b,[c.env.DB.prepare("INSERT INTO shifts(id,company_id,user_id,status,start_time,start_latitude,start_longitude,created_at) VALUES(?,?,?,'ON_SHIFT',?,?,?,?)").bind(b.shiftId,u.company_id,u.sub,b.startTime,b.latitude??null,b.longitude??null,Date.now()),audit(c,'SHIFT_STARTED',b.shiftId,b)],{success:true,shift:{id:b.shiftId,status:'ON_SHIFT',startTime:b.startTime}});
  });
  app.get('/shifts/current',async c=>{
-  const u=c.get('user');if(!['SALES','DELIVERY'].includes(normalizeRole(u.role)))return c.json({error:'Field employee required'},403);
+  const u=c.get('user');if(!['SALES','DELIVERY','WAREHOUSE'].includes(normalizeRole(u.role)))return c.json({error:'Field or warehouse employee required'},403);
   return c.json({success:true,shift:await c.env.DB.prepare("SELECT id,status,start_time AS startTime,end_time AS endTime FROM shifts WHERE company_id=? AND user_id=? AND status IN ('ON_SHIFT','ON_BREAK') ORDER BY start_time DESC LIMIT 1").bind(u.company_id,u.sub).first()});
  });
  for(const action of ['end','pause','resume'])app.post(`/shifts/${action}`,async c=>{
   const u=c.get('user'),b=await c.req.json<Row>();
-  if(!['SALES','DELIVERY'].includes(normalizeRole(u.role)))return c.json({error:'Field employee required'},403);
+  if(!['SALES','DELIVERY','WAREHOUSE'].includes(normalizeRole(u.role)))return c.json({error:'Field or warehouse employee required'},403);
   const s=await c.env.DB.prepare('SELECT * FROM shifts WHERE id=? AND company_id=? AND user_id=?').bind(b.shiftId,u.company_id,u.sub).first<Row>();if(!s)return c.json({error:'Shift access denied'},403);
   const op=`SHIFT_${action}_${s.id}`,prior=await replay(c,op,b);if(prior)return prior;
   const at=b.endTime??b.timestamp;if(!time(at)||at<s.start_time||!coordinates(b))return c.json({error:'Invalid shift event time'},400);
@@ -78,7 +78,7 @@ export function fieldCycle(auth:MiddlewareHandler<CycleEnv>){
   return commit(c,op,b,statements,{success:true,shift:{id:s.id,status,startTime:s.start_time,endTime:action==='end'?at:null}});
  });
  app.post('/shifts/locations',async c=>{
-  const u=c.get('user'),b=await c.req.json<Row>();if(!['SALES','DELIVERY'].includes(normalizeRole(u.role)))return c.json({error:'Field employee required'},403);
+  const u=c.get('user'),b=await c.req.json<Row>();if(!['SALES','DELIVERY','WAREHOUSE'].includes(normalizeRole(u.role)))return c.json({error:'Field or warehouse employee required'},403);
   const s=await c.env.DB.prepare('SELECT * FROM shifts WHERE id=? AND company_id=? AND user_id=?').bind(b.shiftId,u.company_id,u.sub).first<Row>();if(!s)return c.json({error:'Shift access denied'},403);
   if(!Array.isArray(b.points)||!b.points.length||b.points.length>100)return c.json({error:'1–100 points required'},400);
   const breaks=(await c.env.DB.prepare('SELECT * FROM shift_breaks WHERE shift_id=?').bind(s.id).all<Row>()).results;

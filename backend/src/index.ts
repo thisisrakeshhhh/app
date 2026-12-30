@@ -3367,7 +3367,7 @@ app.get('/team/status', authMiddleware, async (c) => {
     `SELECT u.id, u.full_name AS fullName, u.role, u.is_active AS isActive,
             (SELECT GROUP_CONCAT(beat_id) FROM user_beat_assignments WHERE user_id = u.id AND company_id = u.company_id) AS assignedBeats
      FROM users u
-     WHERE u.company_id = ? AND u.role IN ('SALESPERSON', 'SALES', 'DELIVERY_EXECUTIVE', 'DELIVERY') AND u.is_active = 1
+     WHERE u.company_id = ? AND u.role IN ('SALESPERSON', 'SALES', 'DELIVERY_EXECUTIVE', 'DELIVERY', 'WAREHOUSE', 'INVENTORY', 'WAREHOUSE_MANAGER') AND u.is_active = 1
      ORDER BY u.full_name ASC`
   ).bind(user.company_id).all();
 
