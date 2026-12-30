@@ -215,7 +215,7 @@ class _PlannedRoutesMapViewState extends State<PlannedRoutesMapView> {
   }
 
   Future<BitmapDescriptor> _createNumberedPin(int number, Color color) async {
-    const size = 84.0;
+    const size = 40.0;
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
 
@@ -223,18 +223,18 @@ class _PlannedRoutesMapViewState extends State<PlannedRoutesMapView> {
     final borderPaint = Paint()
       ..color = Colors.white
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 5;
+      ..strokeWidth = 3;
 
     final center = const Offset(size / 2, size / 2);
-    canvas.drawCircle(center, size / 2 - 4, bgPaint);
-    canvas.drawCircle(center, size / 2 - 4, borderPaint);
+    canvas.drawCircle(center, size / 2 - 2, bgPaint);
+    canvas.drawCircle(center, size / 2 - 2, borderPaint);
 
     final tp = TextPainter(
       text: TextSpan(
         text: '$number',
         style: const TextStyle(
           color: Colors.white,
-          fontSize: 34,
+          fontSize: 18,
           fontWeight: FontWeight.w900,
         ),
       ),
