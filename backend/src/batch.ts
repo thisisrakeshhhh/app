@@ -165,7 +165,8 @@ export function batchRouter(authMiddleware: MiddlewareHandler<BatchEnv>) {
   // ──────────────────────────────────────────────────────────────
   router.get('/expiry-alerts', async (c) => {
     const user = c.get('user');
-    if (!warehouseRoles.includes(user.role) && user.role !== 'ADMIN')
+    const role = normalizeRole(user.role);
+    if (!warehouseRoles.includes(role) && role !== 'ADMIN')
       return bad(c, 'Permission denied', 403);
 
     const config = await c.env.DB.prepare(
@@ -233,7 +234,8 @@ export function batchRouter(authMiddleware: MiddlewareHandler<BatchEnv>) {
   // ──────────────────────────────────────────────────────────────
   router.put('/alert-config', async (c) => {
     const user = c.get('user');
-    if (user.role !== 'OWNER' && user.role !== 'ADMIN')
+    const role = normalizeRole(user.role);
+    if (role !== 'OWNER' && role !== 'ADMIN')
       return bad(c, 'Permission denied: owner or admin role required', 403);
 
     const body = await c.req.json<{ warnDays?: number; blockDays?: number }>();

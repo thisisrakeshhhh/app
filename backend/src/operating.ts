@@ -685,7 +685,7 @@ export function operatingRouter(auth: MiddlewareHandler<OpEnv>) {
   // ── 8. STAFF CONTROL & LIVE ATTENDANCE ─────────────────────────────────────
   router.get('/staff-control/summary', auth, async (c) => {
     const user = c.get('user');
-    if (!user || !['OWNER', 'ADMIN'].includes(user.role)) {
+    if (!user || !['OWNER', 'ADMIN'].includes(normalizeRole(user.role))) {
       return c.json({ error: 'Permission denied' }, 403);
     }
 

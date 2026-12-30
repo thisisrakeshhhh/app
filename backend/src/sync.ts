@@ -759,7 +759,6 @@ export function syncRouter(authMiddleware: any) {
         const category = payload?.category || 'General';
         const pricePaise = Number(payload?.piecePricePaise || payload?.pricePaise || 0);
         const mrpPaise = Number(payload?.mrpPaise || (Number(payload?.mrpRupees || 0) * 100));
-        const gstRate = Number(payload?.gstRate || 5.0);
         const units = payload?.units || [];
         const nowMs = Date.now();
         currentSeq++;
@@ -1356,7 +1355,7 @@ export function syncRouter(authMiddleware: any) {
       // Body is optional; default to blank
     }
 
-    const { organizationId, lastServerSequence, limit } = body || {};
+    const { organizationId, limit, offset } = body || {};
 
     const isPullTenantMatch = !organizationId || organizationId === tenantId;
     if (!isPullTenantMatch) {
@@ -1372,48 +1371,62 @@ export function syncRouter(authMiddleware: any) {
     ).bind(tenantId).first<{ maxSeq: number | null }>();
 
     const latestServerSequence = maxAudit?.maxSeq ?? 0;
-    const fetchLimit = Math.min(Number(limit) || 100, 250);
+    const fetchLimit = Math.min(Math.max(Math.floor(Number(limit) || 250), 1), 500);
+    const fetchOffset = Math.max(Math.floor(Number(offset) || 0), 0);
+    const queryLimit = fetchLimit + 1; // fetch one extra row to compute accurate hasMore
     const canReadCatalog = canPerform(userRole, 'catalog:read');
     const canReadRetailers = canPerform(userRole, 'retailer:read');
     const ownRetailerId = userRole === 'RETAILER' ? await resolveRetailerIdForUser(c.env.DB, tenantId, user.sub) : null;
 
-    // Delta fetch (role-scoped)
-    const products = canReadCatalog
-      ? await c.env.DB.prepare('SELECT id, name, category, price_paise, stock_quantity, reserved_quantity, unit FROM products WHERE company_id = ? LIMIT ?').bind(tenantId, fetchLimit).all()
+    // Delta fetch (role-scoped, stable ORDER BY + OFFSET pagination)
+    const productsRaw = canReadCatalog
+      ? await c.env.DB.prepare('SELECT id, name, category, price_paise, stock_quantity, reserved_quantity, unit FROM products WHERE company_id = ? ORDER BY id ASC LIMIT ? OFFSET ?').bind(tenantId, queryLimit, fetchOffset).all()
       : { results: [] };
+    const productsRows = productsRaw.results || [];
+    const productsMore = productsRows.length > fetchLimit;
+    const products = productsMore ? productsRows.slice(0, fetchLimit) : productsRows;
 
     const classSettings = await c.env.DB.prepare(
       'SELECT class_name as className, default_credit_limit_paise as defaultCreditLimitPaise, credit_days as creditDays, visit_frequency_days as visitFrequencyDays, updated_at_epoch_ms as updatedAt FROM retailer_class_settings WHERE organization_id = ?'
     ).bind(tenantId).all();
 
-    const orderStatusUpdates = userRole === 'RETAILER'
+    const ordersRaw = userRole === 'RETAILER'
       ? (ownRetailerId
-          ? await c.env.DB.prepare('SELECT id as serverOrderId, status as newStage, total_amount_paise FROM orders WHERE company_id = ? AND retailer_id = ? ORDER BY updated_at DESC LIMIT ?').bind(tenantId, ownRetailerId, fetchLimit).all()
+          ? await c.env.DB.prepare('SELECT id as serverOrderId, status as newStage, total_amount_paise FROM orders WHERE company_id = ? AND retailer_id = ? ORDER BY updated_at DESC, id ASC LIMIT ? OFFSET ?').bind(tenantId, ownRetailerId, queryLimit, fetchOffset).all()
           : { results: [] })
       : (userRole === 'DELIVERY'
-          ? await c.env.DB.prepare('SELECT id as serverOrderId, status as newStage, total_amount_paise FROM orders WHERE company_id = ? AND delivery_employee_id = ? ORDER BY updated_at DESC LIMIT ?').bind(tenantId, user.sub, fetchLimit).all()
-          : await c.env.DB.prepare('SELECT id as serverOrderId, status as newStage, total_amount_paise FROM orders WHERE company_id = ? ORDER BY updated_at DESC LIMIT ?').bind(tenantId, fetchLimit).all());
+          ? await c.env.DB.prepare('SELECT id as serverOrderId, status as newStage, total_amount_paise FROM orders WHERE company_id = ? AND delivery_employee_id = ? ORDER BY updated_at DESC, id ASC LIMIT ? OFFSET ?').bind(tenantId, user.sub, queryLimit, fetchOffset).all()
+          : await c.env.DB.prepare('SELECT id as serverOrderId, status as newStage, total_amount_paise FROM orders WHERE company_id = ? ORDER BY updated_at DESC, id ASC LIMIT ? OFFSET ?').bind(tenantId, queryLimit, fetchOffset).all());
+    const ordersRows = ordersRaw.results || [];
+    const ordersMore = ordersRows.length > fetchLimit;
+    const orderStatusUpdates = ordersMore ? ordersRows.slice(0, fetchLimit) : ordersRows;
 
-    const retailers = canReadRetailers
-      ? await c.env.DB.prepare('SELECT id, name, contact_number as phone, address, credit_limit_paise as creditLimitPaise, outstanding_amount_paise as outstandingPaise, classification, is_active as isActive, latitude, longitude FROM retailers WHERE company_id = ? AND is_active = 1 LIMIT ?').bind(tenantId, fetchLimit).all()
+    const retailersRaw = canReadRetailers
+      ? await c.env.DB.prepare('SELECT id, name, contact_number as phone, address, credit_limit_paise as creditLimitPaise, outstanding_amount_paise as outstandingPaise, classification, is_active as isActive, latitude, longitude FROM retailers WHERE company_id = ? AND is_active = 1 ORDER BY id ASC LIMIT ? OFFSET ?').bind(tenantId, queryLimit, fetchOffset).all()
       : (ownRetailerId
-          ? await c.env.DB.prepare('SELECT id, name, contact_number as phone, address, credit_limit_paise as creditLimitPaise, outstanding_amount_paise as outstandingPaise, classification, is_active as isActive, latitude, longitude FROM retailers WHERE company_id = ? AND id = ? AND is_active = 1 LIMIT ?').bind(tenantId, ownRetailerId, fetchLimit).all()
+          ? await c.env.DB.prepare('SELECT id, name, contact_number as phone, address, credit_limit_paise as creditLimitPaise, outstanding_amount_paise as outstandingPaise, classification, is_active as isActive, latitude, longitude FROM retailers WHERE company_id = ? AND id = ? AND is_active = 1 ORDER BY id ASC LIMIT ? OFFSET ?').bind(tenantId, ownRetailerId, queryLimit, fetchOffset).all()
           : { results: [] });
+    const retailersRows = retailersRaw.results || [];
+    const retailersMore = retailersRows.length > fetchLimit;
+    const retailers = retailersMore ? retailersRows.slice(0, fetchLimit) : retailersRows;
 
     const productUnits = canReadCatalog
       ? await c.env.DB.prepare('SELECT product_id as productId, unit_name as unitName, multiplier_to_base as multiplierToBase, price_paise as pricePaise, can_sell as canSell, can_buy as canBuy FROM product_units WHERE organization_id = ?').bind(tenantId).all()
       : { results: [] };
 
+    const hasMore = productsMore || retailersMore || ordersMore;
+
     return c.json({
       success: true,
       latestServerSequence,
-      hasMore: false,
+      hasMore,
+      nextOffset: hasMore ? fetchOffset + fetchLimit : null,
       delta: {
-        products: products.results || [],
+        products,
         productUnits: productUnits.results || [],
-        retailers: retailers.results || [],
+        retailers,
         classSettings: classSettings.results || [],
-        orderStatusUpdates: orderStatusUpdates.results || []
+        orderStatusUpdates
       }
     }, 200);
   });

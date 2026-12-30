@@ -20,6 +20,10 @@ export function createVanDayRouter(authMiddleware: any) {
   // --------------------------------------------------------------------------
   router.get('/company-settings', async (c) => {
     const user = c.get('user');
+    const role = normalizeRole(user.role);
+    if (!['OWNER', 'ADMIN', 'ACCOUNTANT', 'SALES', 'WAREHOUSE', 'DELIVERY', 'ROUTE_MANAGER', 'SALES_MANAGER'].includes(role)) {
+      return c.json({ error: 'Permission denied' }, 403);
+    }
     const row = await c.env.DB.prepare(
       `SELECT id, name, legal_name AS legalName, gstin, state_code AS stateCode,
               upi_id AS upiId, business_address AS businessAddress,
@@ -60,6 +64,9 @@ export function createVanDayRouter(authMiddleware: any) {
   // --------------------------------------------------------------------------
   router.post('/device-series', async (c) => {
     const user = c.get('user');
+    if (!['OWNER', 'ADMIN', 'SALES', 'DELIVERY'].includes(normalizeRole(user.role))) {
+      return c.json({ error: 'Permission denied: staff billing role required' }, 403);
+    }
     const body = await c.req.json().catch(() => ({}));
     const deviceId = String(body.deviceId ?? '').trim();
     if (!deviceId || deviceId.length > 128) {
@@ -165,14 +172,23 @@ export function createVanDayRouter(authMiddleware: any) {
 
   router.get('/invoices', async (c) => {
     const user = c.get('user');
+    const role = normalizeRole(user.role);
+    if (!['OWNER', 'ADMIN', 'ACCOUNTANT', 'SALES', 'DELIVERY', 'SALES_MANAGER'].includes(role)) {
+      return c.json({ error: 'Permission denied' }, 403);
+    }
+    const limit = Math.min(Math.max(Math.floor(Number(c.req.query('limit') || 200)), 1), 500);
     const { results } = await c.env.DB.prepare(
-      `SELECT * FROM gst_invoices WHERE company_id = ? ORDER BY created_at DESC`
-    ).bind(user.company_id).all();
+      `SELECT * FROM gst_invoices WHERE company_id = ? ORDER BY created_at DESC LIMIT ?`
+    ).bind(user.company_id, limit).all();
     return c.json({ invoices: results || [] });
   });
 
   router.get('/invoices/:id', async (c) => {
     const user = c.get('user');
+    const role = normalizeRole(user.role);
+    if (!['OWNER', 'ADMIN', 'ACCOUNTANT', 'SALES', 'DELIVERY', 'SALES_MANAGER'].includes(role)) {
+      return c.json({ error: 'Permission denied' }, 403);
+    }
     const id = c.req.param('id');
     const inv = await c.env.DB.prepare('SELECT * FROM gst_invoices WHERE id = ? AND company_id = ?')
       .bind(id, user.company_id).first();
@@ -268,6 +284,9 @@ export function createVanDayRouter(authMiddleware: any) {
   router.get('/trips/active', async (c) => {
     const user = c.get('user');
     const role = normalizeRole(user.role);
+    if (!['OWNER', 'ADMIN', 'WAREHOUSE', 'SALES', 'DELIVERY', 'SALES_MANAGER'].includes(role)) {
+      return c.json({ error: 'Permission denied' }, 403);
+    }
     const sql = ['OWNER', 'ADMIN', 'WAREHOUSE'].includes(role)
       ? `SELECT id, trip_number AS tripNumber, driver_user_id AS driverUserId, vehicle_number AS vehicleNumber, route_area AS routeArea, status, created_at AS createdAt
          FROM delivery_trips WHERE company_id = ? AND status IN ('PLANNED', 'IN_TRANSIT', 'DISPATCHED') ORDER BY created_at DESC`
@@ -427,6 +446,10 @@ export function createVanDayRouter(authMiddleware: any) {
   // --------------------------------------------------------------------------
   router.get('/ledger/:retailerId/statement', async (c) => {
     const user = c.get('user');
+    const role = normalizeRole(user.role);
+    if (!['OWNER', 'ADMIN', 'ACCOUNTANT', 'SALES', 'DELIVERY', 'SALES_MANAGER'].includes(role)) {
+      return c.json({ error: 'Permission denied' }, 403);
+    }
     const retailerId = c.req.param('retailerId');
     const { results } = await c.env.DB.prepare(
       `SELECT id, entry_type, amount_paise, reference_id, notes, created_at
@@ -490,6 +513,9 @@ export function createVanDayRouter(authMiddleware: any) {
   router.post('/settlements/compute', async (c) => {
     const user = c.get('user');
     const role = normalizeRole(user.role);
+    if (!['OWNER', 'ADMIN', 'SALES', 'DELIVERY'].includes(role)) {
+      return c.json({ error: 'Permission denied: billing staff role required' }, 403);
+    }
     const body = await c.req.json().catch(() => ({}));
     const requestedTripId = String(body.tripId ?? '').trim();
     const cashHandedOverPaise = Math.max(0, Math.floor(Number(body.cashHandedOverPaise ?? 0)));

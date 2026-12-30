@@ -231,7 +231,7 @@ export function governanceRouter(auth: MiddlewareHandler<GovEnv>) {
 
   router.put('/permissions', auth, async (c) => {
     const user = c.get('user');
-    if (!user || user.role !== 'OWNER') {
+    if (!user || normalizeRole(user.role) !== 'OWNER') {
       return c.json({ error: 'Permission denied: Only business Owner can edit role permissions' }, 403);
     }
 
@@ -274,7 +274,7 @@ export function governanceRouter(auth: MiddlewareHandler<GovEnv>) {
   // ── 3. Full Audit Logs API ────────────────────────────────────────────────
   router.get('/audit-logs', auth, async (c) => {
     const user = c.get('user');
-    if (!user || !['OWNER', 'ADMIN'].includes(user.role)) {
+    if (!user || !['OWNER', 'ADMIN'].includes(normalizeRole(user.role))) {
       return c.json({ error: 'Permission denied: Owner or Admin role required' }, 403);
     }
 
@@ -309,7 +309,7 @@ export function governanceRouter(auth: MiddlewareHandler<GovEnv>) {
   // ── 4. CSV Export & Backup API ────────────────────────────────────────────
   router.get('/export/backup-json', auth, async (c) => {
     const user = c.get('user');
-    if (!user || user.role !== 'OWNER') {
+    if (!user || normalizeRole(user.role) !== 'OWNER') {
       return c.json({ error: 'Permission denied: Only business Owner can download full JSON backup' }, 403);
     }
 
@@ -339,7 +339,7 @@ export function governanceRouter(auth: MiddlewareHandler<GovEnv>) {
 
   router.get('/export/:entity', auth, async (c) => {
     const user = c.get('user');
-    if (!user || !['OWNER', 'ADMIN'].includes(user.role)) {
+    if (!user || !['OWNER', 'ADMIN'].includes(normalizeRole(user.role))) {
       return c.json({ error: 'Permission denied: Owner or Admin role required' }, 403);
     }
 

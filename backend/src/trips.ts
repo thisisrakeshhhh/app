@@ -386,7 +386,7 @@ export function tripRouter(authMiddleware: MiddlewareHandler<TripEnv>) {
   // ──────────────────────────────────────────────────────────────
   router.get('/:id', async (c) => {
     const user = c.get('user');
-    if (!allTripRoles.includes(user.role)) return bad(c, 'Permission denied', 403);
+    if (!allTripRoles.includes(normalizeRole(user.role))) return bad(c, 'Permission denied', 403);
 
     const tripId = c.req.param('id');
     const trip = await c.env.DB.prepare(
@@ -585,7 +585,7 @@ export function tripRouter(authMiddleware: MiddlewareHandler<TripEnv>) {
 
   router.post('/:id/start', async (c) => {
     const user = c.get('user');
-    if (!allTripRoles.includes(user.role)) return bad(c, 'Permission denied', 403);
+    if (!allTripRoles.includes(normalizeRole(user.role))) return bad(c, 'Permission denied', 403);
 
     const tripId = c.req.param('id');
     const trip = await c.env.DB.prepare(
@@ -628,7 +628,7 @@ export function tripRouter(authMiddleware: MiddlewareHandler<TripEnv>) {
   // ──────────────────────────────────────────────────────────────
   router.post('/:id/complete', async (c) => {
     const user = c.get('user');
-    if (!allTripRoles.includes(user.role)) return bad(c, 'Permission denied', 403);
+    if (!allTripRoles.includes(normalizeRole(user.role))) return bad(c, 'Permission denied', 403);
 
     const tripId = c.req.param('id');
     const trip = await c.env.DB.prepare(
