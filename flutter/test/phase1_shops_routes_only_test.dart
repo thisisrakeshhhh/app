@@ -90,7 +90,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
   }
 
-  testWidgets('OWNER hides order, billing, scheme, cash vault, and khata in Phase 1', (tester) async {
+  testWidgets('OWNER hides order, billing, scheme, cash vault, staff, and khata in Phase 1', (tester) async {
     await pumpPhase1Role(tester, 'OWNER');
     expect(find.text('Cash Vault'), findsNothing);
     expect(find.text('Offers & Schemes'), findsNothing);
@@ -99,15 +99,29 @@ void main() {
     expect(find.textContaining('Orders ('), findsNothing);
     expect(find.textContaining('Products ('), findsNothing);
     expect(find.text('Manage Routes'), findsOneWidget);
+    final scaffoldState = tester.state<ScaffoldState>(find.byType(Scaffold).first);
+    scaffoldState.openDrawer();
+    await tester.pumpAndSettle();
+    expect(find.text('Staff & Roles'), findsNothing);
+    expect(find.text('Manage Routes'), findsWidgets);
+    expect(find.text('Route Map'), findsOneWidget);
   });
 
-  testWidgets('ADMIN hides order approval and van assignment in Phase 1', (tester) async {
+  testWidgets('ADMIN hides order approval, van assignment, and staff in Phase 1', (tester) async {
     await pumpPhase1Role(tester, 'ADMIN');
     expect(find.text('Approve Orders'), findsNothing);
     expect(find.text('Assign Delivery Van'), findsNothing);
+    expect(find.text('Staff & Shifts'), findsNothing);
+    expect(find.text('Cash With Drivers'), findsNothing);
     expect(find.textContaining('Orders ('), findsNothing);
     expect(find.textContaining('Products ('), findsNothing);
     expect(find.text('Change / Reorder Route'), findsOneWidget);
+    final scaffoldState = tester.state<ScaffoldState>(find.byType(Scaffold).first);
+    scaffoldState.openDrawer();
+    await tester.pumpAndSettle();
+    expect(find.text('Staff & Roles'), findsNothing);
+    expect(find.text('Manage Routes'), findsWidgets);
+    expect(find.text('Route Map'), findsOneWidget);
   });
 
   testWidgets('WAREHOUSE shows Phase 1 shops & routes notice instead of stock/picking', (tester) async {

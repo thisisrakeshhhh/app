@@ -773,7 +773,7 @@ class _RoleShellState extends State<RoleShell> {
         ),
         title: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: _showRoleSwitchSheet,
+          onTap: kDebugMode ? _showRoleSwitchSheet : null,
           child: Padding(
             padding: const EdgeInsets.only(right: 10),
             child: FittedBox(
@@ -959,9 +959,9 @@ class _RoleShellState extends State<RoleShell> {
         CanonicalRole.sales => const {0, 2, 4}.contains(tabIndex),
         CanonicalRole.warehouse => tabIndex == 0,
         CanonicalRole.delivery => const {0, 1, 2}.contains(tabIndex),
-        CanonicalRole.admin => const {0, 1, 4, 5, 6}.contains(tabIndex),
+        CanonicalRole.admin => const {0, 1, 4, 6}.contains(tabIndex),
         CanonicalRole.routeManager => const {0, 1, 2}.contains(tabIndex),
-        CanonicalRole.owner => const {0, 1, 5, 6, 9}.contains(tabIndex),
+        CanonicalRole.owner => const {0, 1, 5, 9}.contains(tabIndex),
       };
 
   /// Builds the active view depending on the selected role and tab index.
@@ -1112,29 +1112,41 @@ class _RoleShellState extends State<RoleShell> {
           _RoleNavItem(label: 'Collections', icon: Icons.payments, unselectedIcon: Icons.payments_outlined),
           _RoleNavItem(label: 'Handover', icon: Icons.assignment_turned_in, unselectedIcon: Icons.assignment_turned_in_outlined),
         ],
-      CanonicalRole.admin => const [
-          _RoleNavItem(label: 'Overview', icon: Icons.dashboard, unselectedIcon: Icons.dashboard_outlined),
-          _RoleNavItem(label: 'Route Control', icon: Icons.alt_route, unselectedIcon: Icons.alt_route_outlined),
-          _RoleNavItem(label: 'Orders', icon: Icons.receipt_long, unselectedIcon: Icons.receipt_long_outlined),
-          _RoleNavItem(label: 'Stock', icon: Icons.inventory_2, unselectedIcon: Icons.inventory_2_outlined),
-          _RoleNavItem(label: 'Retailers', icon: Icons.store, unselectedIcon: Icons.store_outlined),
-          _RoleNavItem(label: 'Team', icon: Icons.people, unselectedIcon: Icons.people_outline),
-        ],
+      CanonicalRole.admin => phase1Mode
+          ? const [
+              _RoleNavItem(label: 'Overview', icon: Icons.dashboard, unselectedIcon: Icons.dashboard_outlined),
+              _RoleNavItem(label: 'Route Control', icon: Icons.alt_route, unselectedIcon: Icons.alt_route_outlined),
+              _RoleNavItem(label: 'Retailers', icon: Icons.store, unselectedIcon: Icons.store_outlined),
+            ]
+          : const [
+              _RoleNavItem(label: 'Overview', icon: Icons.dashboard, unselectedIcon: Icons.dashboard_outlined),
+              _RoleNavItem(label: 'Route Control', icon: Icons.alt_route, unselectedIcon: Icons.alt_route_outlined),
+              _RoleNavItem(label: 'Orders', icon: Icons.receipt_long, unselectedIcon: Icons.receipt_long_outlined),
+              _RoleNavItem(label: 'Stock', icon: Icons.inventory_2, unselectedIcon: Icons.inventory_2_outlined),
+              _RoleNavItem(label: 'Retailers', icon: Icons.store, unselectedIcon: Icons.store_outlined),
+              _RoleNavItem(label: 'Team', icon: Icons.people, unselectedIcon: Icons.people_outline),
+            ],
       CanonicalRole.routeManager => const [
           _RoleNavItem(label: 'Routes', icon: Icons.alt_route, unselectedIcon: Icons.alt_route_outlined),
           _RoleNavItem(label: 'Shops', icon: Icons.store, unselectedIcon: Icons.store_outlined),
         ],
-      CanonicalRole.owner => const [
-          _RoleNavItem(label: 'Command', icon: Icons.admin_panel_settings, unselectedIcon: Icons.admin_panel_settings_outlined),
-          _RoleNavItem(label: 'Routes', icon: Icons.alt_route, unselectedIcon: Icons.alt_route_outlined),
-          _RoleNavItem(label: 'Orders', icon: Icons.receipt_long, unselectedIcon: Icons.receipt_long_outlined),
-          _RoleNavItem(label: 'Schemes', icon: Icons.local_offer, unselectedIcon: Icons.local_offer_outlined),
-          _RoleNavItem(label: 'Vault & Khata', icon: Icons.account_balance_wallet, unselectedIcon: Icons.account_balance_wallet_outlined),
-          _RoleNavItem(label: 'Retailers', icon: Icons.store, unselectedIcon: Icons.store_outlined),
-          _RoleNavItem(label: 'Staff', icon: Icons.badge, unselectedIcon: Icons.badge_outlined),
-          _RoleNavItem(label: 'Stock', icon: Icons.warehouse, unselectedIcon: Icons.warehouse_outlined),
-          _RoleNavItem(label: 'Reports', icon: Icons.assessment, unselectedIcon: Icons.assessment_outlined),
-        ],
+      CanonicalRole.owner => phase1Mode
+          ? const [
+              _RoleNavItem(label: 'Command', icon: Icons.admin_panel_settings, unselectedIcon: Icons.admin_panel_settings_outlined),
+              _RoleNavItem(label: 'Routes', icon: Icons.alt_route, unselectedIcon: Icons.alt_route_outlined),
+              _RoleNavItem(label: 'Retailers', icon: Icons.store, unselectedIcon: Icons.store_outlined),
+            ]
+          : const [
+              _RoleNavItem(label: 'Command', icon: Icons.admin_panel_settings, unselectedIcon: Icons.admin_panel_settings_outlined),
+              _RoleNavItem(label: 'Routes', icon: Icons.alt_route, unselectedIcon: Icons.alt_route_outlined),
+              _RoleNavItem(label: 'Orders', icon: Icons.receipt_long, unselectedIcon: Icons.receipt_long_outlined),
+              _RoleNavItem(label: 'Schemes', icon: Icons.local_offer, unselectedIcon: Icons.local_offer_outlined),
+              _RoleNavItem(label: 'Vault & Khata', icon: Icons.account_balance_wallet, unselectedIcon: Icons.account_balance_wallet_outlined),
+              _RoleNavItem(label: 'Retailers', icon: Icons.store, unselectedIcon: Icons.store_outlined),
+              _RoleNavItem(label: 'Staff', icon: Icons.badge, unselectedIcon: Icons.badge_outlined),
+              _RoleNavItem(label: 'Stock', icon: Icons.warehouse, unselectedIcon: Icons.warehouse_outlined),
+              _RoleNavItem(label: 'Reports', icon: Icons.assessment, unselectedIcon: Icons.assessment_outlined),
+            ],
     };
 
     return Container(
@@ -1262,8 +1274,8 @@ class _RoleShellState extends State<RoleShell> {
             CanonicalRole.sales => allItems.where((i) => const {0, 2, 4}.contains(i.tabIndex)).toList(),
             CanonicalRole.warehouse => allItems.where((i) => i.tabIndex == 0).toList(),
             CanonicalRole.delivery => allItems.where((i) => const {0, 1, 2}.contains(i.tabIndex)).toList(),
-            CanonicalRole.admin => allItems.where((i) => const {0, 1, 4, 5, 6}.contains(i.tabIndex)).toList(),
-            CanonicalRole.owner => allItems.where((i) => const {0, 1, 5, 6, 9}.contains(i.tabIndex)).toList(),
+            CanonicalRole.admin => allItems.where((i) => const {0, 1, 4, 6}.contains(i.tabIndex)).toList(),
+            CanonicalRole.owner => allItems.where((i) => const {0, 1, 5, 9}.contains(i.tabIndex)).toList(),
             CanonicalRole.routeManager => allItems,
           }
         : allItems;

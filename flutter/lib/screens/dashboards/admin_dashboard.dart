@@ -220,13 +220,15 @@ class AdminDashboard extends StatelessWidget {
                       onTap: () => onNavigateTab(2),
                     ),
                   ],
-                  const SizedBox(width: 8),
-                  _buildQuickActionChip(
-                    icon: Icons.people_outline,
-                    color: AirbnbTheme.coral,
-                    label: 'Staff & Shifts',
-                    onTap: () => onNavigateTab(5),
-                  ),
+                  if (!phase1ShopsRoutesOnly) ...[
+                    const SizedBox(width: 8),
+                    _buildQuickActionChip(
+                      icon: Icons.people_outline,
+                      color: AirbnbTheme.coral,
+                      label: 'Staff & Shifts',
+                      onTap: () => onNavigateTab(5),
+                    ),
+                  ],
                   const SizedBox(width: 8),
                   _buildQuickActionChip(
                     icon: Icons.add_road,
