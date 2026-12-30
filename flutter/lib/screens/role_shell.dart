@@ -5,6 +5,7 @@ import '../domain/auth/role_routing.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
+import '../services/live_location_service.dart';
 import '../services/sync_worker.dart';
 import '../theme/airbnb_theme.dart';
 import 'dashboards/admin_dashboard.dart';
@@ -68,13 +69,29 @@ class _RoleShellState extends State<RoleShell> {
   void initState() {
     super.initState();
     _syncRole();
+    _syncLiveLocationTracking();
     widget.syncWorker?.addListener(_onSyncStateChanged);
   }
 
   @override
   void dispose() {
     widget.syncWorker?.removeListener(_onSyncStateChanged);
+    LiveLocationService.instance.stopTracking();
     super.dispose();
+  }
+
+  void _syncLiveLocationTracking() {
+    final auth = widget.authService;
+    if (auth == null || !auth.isAuthenticated) {
+      LiveLocationService.instance.stopTracking();
+      return;
+    }
+    LiveLocationService.instance.startTracking(
+      baseUrl: widget.api.cloudflareUrl,
+      tokenProvider: () => auth.getValidAccessToken(),
+      userId: auth.session?.userId,
+      role: auth.currentRole,
+    );
   }
 
   void _onSyncStateChanged() {
@@ -1035,6 +1052,7 @@ class _RoleShellState extends State<RoleShell> {
               syncWorker: widget.syncWorker,
               isAdminOnly: true,
               phase1ShopsRoutesOnly: phase1Mode,
+              tokenProvider: widget.authService == null ? null : () => widget.authService!.getValidAccessToken(),
             ),
           1 => AdminRouteOperationsView(api: widget.api, authService: widget.authService, isOwner: false),
           2 => AdminOrdersView(api: widget.api),
@@ -1067,6 +1085,7 @@ class _RoleShellState extends State<RoleShell> {
               syncWorker: widget.syncWorker,
               isAdminOnly: false,
               phase1ShopsRoutesOnly: phase1Mode,
+              tokenProvider: widget.authService == null ? null : () => widget.authService!.getValidAccessToken(),
             ),
           1 => AdminRouteOperationsView(api: widget.api, authService: widget.authService, isOwner: true),
           2 => AdminOrdersView(api: widget.api),

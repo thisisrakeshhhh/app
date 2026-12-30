@@ -7,6 +7,7 @@ import '../../theme/airbnb_theme.dart';
 import '../views/add_shop_sheet.dart';
 import '../views/admin_fleet_map_view.dart';
 import '../views/sync_status_view.dart';
+import '../../widgets/live_team_dispatch_card.dart';
 
 /// Distributor Admin Landing Dashboard.
 /// Displays executive financial overview, CBIC GST breakdown, driver cash vs retailer udhaar,
@@ -17,6 +18,7 @@ class AdminDashboard extends StatelessWidget {
   final SyncWorker? syncWorker;
   final bool isAdminOnly;
   final bool phase1ShopsRoutesOnly;
+  final Future<String?> Function()? tokenProvider;
 
   const AdminDashboard({
     super.key,
@@ -25,6 +27,7 @@ class AdminDashboard extends StatelessWidget {
     this.syncWorker,
     this.isAdminOnly = false,
     this.phase1ShopsRoutesOnly = false,
+    this.tokenProvider,
   });
 
   @override
@@ -284,6 +287,14 @@ class AdminDashboard extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
+          ],
+
+          if (tokenProvider != null) ...[
+            const SizedBox(height: 16),
+            LiveTeamDispatchCard(
+              baseUrl: api.cloudflareUrl,
+              tokenProvider: tokenProvider!,
             ),
           ],
 
