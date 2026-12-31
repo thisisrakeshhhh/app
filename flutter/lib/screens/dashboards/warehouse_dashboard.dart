@@ -392,7 +392,7 @@ class _WarehouseDashboardState extends State<WarehouseDashboard> {
                           label: const FittedBox(
                             fit: BoxFit.scaleDown,
                             child: Text(
-                              '+ Add SKU',
+                              'Add SKU',
                               style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
                             ),
                           ),
