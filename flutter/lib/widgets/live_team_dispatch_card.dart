@@ -194,23 +194,22 @@ class _LiveTeamDispatchCardState extends State<LiveTeamDispatchCard> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            Text(
+                              m.fullName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF222222),
+                                letterSpacing: -0.2,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
                             Row(
                               children: [
-                                Flexible(
-                                  child: Text(
-                                    m.fullName,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: Color(0xFF0F172A),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
                                   decoration: BoxDecoration(
                                     color: color.withValues(alpha: 0.1),
                                     borderRadius: BorderRadius.circular(6),
@@ -220,23 +219,19 @@ class _LiveTeamDispatchCardState extends State<LiveTeamDispatchCard> {
                                     style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: color),
                                   ),
                                 ),
-                              ],
-                            ),
-                            const SizedBox(height: 3),
-                            Row(
-                              children: [
+                                const SizedBox(width: 6),
                                 Icon(
                                   m.hasLocation ? Icons.location_on_rounded : Icons.location_off_outlined,
-                                  size: 13,
-                                  color: m.hasLocation ? const Color(0xFF059669) : const Color(0xFF94A3B8),
+                                  size: 12.5,
+                                  color: m.hasLocation ? const Color(0xFF008A05) : const Color(0xFF94A3B8),
                                 ),
-                                const SizedBox(width: 4),
+                                const SizedBox(width: 3),
                                 Expanded(
                                   child: Text(
                                     locLabel,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                                    style: const TextStyle(fontSize: 11, color: Color(0xFF717171)),
                                   ),
                                 ),
                               ],
