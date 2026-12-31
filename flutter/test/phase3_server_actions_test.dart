@@ -86,4 +86,85 @@ void main() {
     expect(calledMethod, 'PUT');
     expect(calledPath, '/employees/emp_1/deactivate');
   });
+
+  test('adjustStockOnServer validates reason/delta/token and calls POST /inventory/adjust', () async {
+    final noReason = await api.adjustStockOnServer(productId: 'p1', deltaBaseUnits: 10, reason: '  ', token: 'tok');
+    expect(noReason.ok, isFalse);
+
+    final zero = await api.adjustStockOnServer(productId: 'p1', deltaBaseUnits: 0, reason: 'Count', token: 'tok');
+    expect(zero.ok, isFalse);
+
+    final okClient = MockClient((req) async {
+      expect(req.method, 'POST');
+      expect(req.url.path, '/inventory/adjust');
+      final body = jsonDecode(req.body) as Map;
+      expect(body['productId'], 'p1');
+      expect(body['adjustment'], 12);
+      expect(body['reason'], 'GRN inward');
+      return http.Response(jsonEncode({'success': true}), 200);
+    });
+    final ok = await api.adjustStockOnServer(
+      productId: 'p1',
+      deltaBaseUnits: 12,
+      reason: 'GRN inward',
+      token: 'tok',
+      client: okClient,
+    );
+    expect(ok.ok, isTrue);
+  });
+
+  test('submitCashHandoverOnServer & acknowledgeCashHandoverOnServer call real endpoints', () async {
+    final badAmt = await api.submitCashHandoverOnServer(amountPaise: 0, notes: '', token: 'tok');
+    expect(badAmt.ok, isFalse);
+
+    final subClient = MockClient((req) async {
+      expect(req.method, 'POST');
+      expect(req.url.path, '/cash-handovers');
+      return http.Response(jsonEncode({'id': 'ho_123'}), 201);
+    });
+    final sub = await api.submitCashHandoverOnServer(
+      amountPaise: 150000,
+      notes: 'Day end cash',
+      token: 'tok',
+      client: subClient,
+    );
+    expect(sub.ok, isTrue);
+    expect(sub.handoverId, 'ho_123');
+
+    final ackClient = MockClient((req) async {
+      expect(req.method, 'POST');
+      expect(req.url.path, '/cash-handovers/ho_123/acknowledge');
+      return http.Response(jsonEncode({'success': true}), 200);
+    });
+    final ack = await api.acknowledgeCashHandoverOnServer(handoverId: 'ho_123', token: 'tok', client: ackClient);
+    expect(ack.ok, isTrue);
+  });
+
+  test('resetStaffPasswordOnServer enforces min length 8 and handles 403/200', () async {
+    final shortPwd = await api.resetStaffPasswordOnServer(employeeId: 'emp_1', newPassword: '123', token: 'tok');
+    expect(shortPwd.ok, isFalse);
+
+    final denyClient = MockClient((_) async => http.Response(jsonEncode({'error': 'Forbidden'}), 403));
+    final deny = await api.resetStaffPasswordOnServer(
+      employeeId: 'emp_1',
+      newPassword: 'StrongPassword@1',
+      token: 'tok',
+      client: denyClient,
+    );
+    expect(deny.ok, isFalse);
+    expect(deny.error, 'Forbidden');
+
+    final okClient = MockClient((req) async {
+      expect(req.method, 'PUT');
+      expect(req.url.path, '/employees/emp_1/reset-password');
+      return http.Response(jsonEncode({'success': true}), 200);
+    });
+    final ok = await api.resetStaffPasswordOnServer(
+      employeeId: 'emp_1',
+      newPassword: 'StrongPassword@1',
+      token: 'tok',
+      client: okClient,
+    );
+    expect(ok.ok, isTrue);
+  });
 }

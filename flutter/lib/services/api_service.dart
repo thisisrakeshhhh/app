@@ -5557,6 +5557,164 @@ class ApiService extends ChangeNotifier {
     return '$fallback (HTTP ${res.statusCode}).';
   }
 
+  /// Adjusts godown stock on the server FIRST (POST /inventory/adjust).
+  /// Never modifies local stock counts if offline or rejected by the server.
+  Future<({bool ok, String? error})> adjustStockOnServer({
+    required String productId,
+    required int deltaBaseUnits,
+    required String reason,
+    required String? token,
+    http.Client? client,
+  }) async {
+    if (reason.trim().isEmpty) {
+      return (ok: false, error: 'A reason is required for stock adjustment.');
+    }
+    if (deltaBaseUnits == 0) {
+      return (ok: false, error: 'Stock delta cannot be zero.');
+    }
+    if (token == null || token.isEmpty) {
+      return (ok: false, error: 'Please sign in again before adjusting stock.');
+    }
+    final own = client == null ? http.Client() : null;
+    try {
+      final res = await (client ?? own!)
+          .post(
+            Uri.parse('$cloudflareUrl/inventory/adjust'),
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'productId': productId,
+              'adjustment': deltaBaseUnits,
+              'reason': reason.trim(),
+            }),
+          )
+          .timeout(const Duration(seconds: 20));
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        return (ok: true, error: null);
+      }
+      return (ok: false, error: _extractServerError(res, 'Could not adjust stock'));
+    } catch (_) {
+      return (ok: false, error: 'You appear to be offline. Connect to the internet to adjust stock.');
+    } finally {
+      own?.close();
+    }
+  }
+
+  /// Submits a driver/sales cash handover on the server FIRST (POST /cash-handovers).
+  Future<({bool ok, String? error, String? handoverId})> submitCashHandoverOnServer({
+    required int amountPaise,
+    required String notes,
+    required String? token,
+    http.Client? client,
+  }) async {
+    if (amountPaise <= 0) {
+      return (ok: false, error: 'Handover amount must be greater than zero.', handoverId: null);
+    }
+    if (token == null || token.isEmpty) {
+      return (ok: false, error: 'Please sign in again before submitting cash handover.', handoverId: null);
+    }
+    final own = client == null ? http.Client() : null;
+    try {
+      final res = await (client ?? own!)
+          .post(
+            Uri.parse('$cloudflareUrl/cash-handovers'),
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'amountPaise': amountPaise,
+              'notes': notes.trim(),
+              'idempotencyKey': 'ho_${DateTime.now().millisecondsSinceEpoch}',
+            }),
+          )
+          .timeout(const Duration(seconds: 20));
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        String? id;
+        try {
+          final body = jsonDecode(res.body);
+          if (body is Map) id = (body['id'] ?? body['handover']?['id'])?.toString();
+        } catch (_) {}
+        return (ok: true, error: null, handoverId: id);
+      }
+      return (ok: false, error: _extractServerError(res, 'Could not submit cash handover'), handoverId: null);
+    } catch (_) {
+      return (ok: false, error: 'You appear to be offline. Connect to the internet to submit cash handover.', handoverId: null);
+    } finally {
+      own?.close();
+    }
+  }
+
+  /// Acknowledges a cash handover on the server FIRST (POST /cash-handovers/:id/acknowledge).
+  Future<({bool ok, String? error})> acknowledgeCashHandoverOnServer({
+    required String handoverId,
+    required String? token,
+    http.Client? client,
+  }) async {
+    if (token == null || token.isEmpty) {
+      return (ok: false, error: 'Please sign in again before acknowledging cash handover.');
+    }
+    final own = client == null ? http.Client() : null;
+    try {
+      final res = await (client ?? own!)
+          .post(
+            Uri.parse('$cloudflareUrl/cash-handovers/$handoverId/acknowledge'),
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({}),
+          )
+          .timeout(const Duration(seconds: 20));
+      if (res.statusCode == 200) {
+        return (ok: true, error: null);
+      }
+      return (ok: false, error: _extractServerError(res, 'Could not acknowledge handover'));
+    } catch (_) {
+      return (ok: false, error: 'You appear to be offline. Connect to the internet to acknowledge handover.');
+    } finally {
+      own?.close();
+    }
+  }
+
+  /// Resets a staff member's password on the server FIRST (PUT /employees/:id/reset-password).
+  Future<({bool ok, String? error})> resetStaffPasswordOnServer({
+    required String employeeId,
+    required String newPassword,
+    required String? token,
+    http.Client? client,
+  }) async {
+    if (newPassword.length < 8) {
+      return (ok: false, error: 'Password must be at least 8 characters.');
+    }
+    if (token == null || token.isEmpty) {
+      return (ok: false, error: 'Please sign in again before resetting a password.');
+    }
+    final own = client == null ? http.Client() : null;
+    try {
+      final res = await (client ?? own!)
+          .put(
+            Uri.parse('$cloudflareUrl/employees/$employeeId/reset-password'),
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({'newPassword': newPassword}),
+          )
+          .timeout(const Duration(seconds: 20));
+      if (res.statusCode == 200) {
+        return (ok: true, error: null);
+      }
+      return (ok: false, error: _extractServerError(res, 'Could not reset password'));
+    } catch (_) {
+      return (ok: false, error: 'You appear to be offline. Connect to the internet to reset password.');
+    } finally {
+      own?.close();
+    }
+  }
+
   /// Updates or inserts product catalog item upon authentic pull delta from office server.
   void updateProductFromServer(ProductItem serverProduct) {
     final idx = _products.indexWhere((p) => p.id == serverProduct.id);
