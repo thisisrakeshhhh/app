@@ -846,6 +846,55 @@ class AdminEmployeesView extends StatefulWidget {
 }
 
 class _AdminEmployeesViewState extends State<AdminEmployeesView> {
+  void _openResetPasswordDialog(StaffMember m) {
+    final pwdCtrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Reset Password: ${m.fullName}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        content: TextField(
+          controller: pwdCtrl,
+          obscureText: true,
+          decoration: const InputDecoration(
+            labelText: 'New Password',
+            hintText: 'Min 8 characters',
+            prefixIcon: Icon(Icons.lock_outline, size: 20),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () async {
+              final messenger = ScaffoldMessenger.of(context);
+              final newPwd = pwdCtrl.text.trim();
+              if (newPwd.length < 8) {
+                messenger.showSnackBar(
+                  const SnackBar(content: Text('Password must be at least 8 characters.')),
+                );
+                return;
+              }
+              Navigator.pop(ctx);
+              final token = await widget.authService?.getValidAccessToken();
+              final res = await widget.api.resetStaffPasswordOnServer(
+                employeeId: m.id,
+                newPassword: newPwd,
+                token: token,
+              );
+              if (!mounted) return;
+              messenger.showSnackBar(
+                SnackBar(
+                  content: Text(res.ok ? 'Password reset for ${m.fullName}.' : (res.error ?? 'Could not reset password.')),
+                  backgroundColor: res.ok ? AirbnbTheme.success : Colors.red,
+                ),
+              );
+            },
+            child: const Text('Reset'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _openAddEmployeeSheet() {
     final nameCtrl = TextEditingController();
     final usernameCtrl = TextEditingController();
@@ -1257,6 +1306,16 @@ class _AdminEmployeesViewState extends State<AdminEmployeesView> {
                     ],
                   ),
                 ),
+                if (widget.authService != null) ...[
+                  IconButton(
+                    icon: const Icon(Icons.lock_reset_rounded, size: 18, color: Color(0xFF334155)),
+                    tooltip: 'Reset Password',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                    onPressed: () => _openResetPasswordDialog(m),
+                  ),
+                ],
+                const SizedBox(width: 4),
                 InkWell(
                   onTap: () => _openEditStaffRoleAndRoutes(m),
                   borderRadius: BorderRadius.circular(6),
