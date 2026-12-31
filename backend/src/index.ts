@@ -2418,17 +2418,35 @@ app.post('/products/import-csv', authMiddleware, async (c) => {
   const validRows: any[] = [];
   const errors: Array<{ row: number; error: string }> = [];
 
+  // Load existing company SKUs, barcodes, and names to prevent duplicate imports
+  const existingProds = await c.env.DB.prepare(
+    `SELECT LOWER(name) AS lname, LOWER(COALESCE(sku, '')) AS lsku, LOWER(COALESCE(barcode, '')) AS lbar
+     FROM products WHERE company_id = ? AND is_active = 1`
+  ).bind(user.company_id).all();
+  const existingNames = new Set<string>();
+  const existingSkus = new Set<string>();
+  const existingBarcodes = new Set<string>();
+  for (const row of (existingProds.results || []) as any[]) {
+    if (row.lname) existingNames.add(String(row.lname).trim());
+    if (row.lsku) existingSkus.add(String(row.lsku).trim());
+    if (row.lbar) existingBarcodes.add(String(row.lbar).trim());
+  }
+  const seenNames = new Set<string>();
+  const seenSkus = new Set<string>();
+  const seenBarcodes = new Set<string>();
+
   for (let i = 1; i < lines.length; i++) {
     const cols = lines[i].split(',').map((s) => s.trim());
     const get = (k: string) => (idx(k) >= 0 && idx(k) < cols.length ? cols[idx(k)] : '');
     const name = get('name');
     const hindiName = get('hindi_name') || get('hindiname') || null;
+    const sku = get('sku') || null;
     const hsnCode = get('hsn') || get('hsn_code') || '';
     const gstRaw = get('gst_rate') || get('gstrate') || '';
     const cessRaw = get('cess_rate') || get('cessrate') || '0';
     const mrpRaw = get('mrp') || '';
     const priceRaw = get('selling_price') || get('price') || '';
-    const unit = get('unit') || 'packet';
+    const unit = get('unit') || get('pack_size') || 'packet';
     const boxUnit = get('box_unit') || '';
     const boxMultRaw = get('box_multiplier') || '';
     const barcode = get('barcode') || null;
@@ -2437,6 +2455,21 @@ app.post('/products/import-csv', authMiddleware, async (c) => {
 
     if (!name) {
       errors.push({ row: rowNo, error: 'Missing product name' });
+      continue;
+    }
+    const lname = name.toLowerCase();
+    const lsku = sku ? sku.toLowerCase() : '';
+    const lbar = barcode ? barcode.toLowerCase() : '';
+    if (existingNames.has(lname) || seenNames.has(lname)) {
+      errors.push({ row: rowNo, error: `Duplicate product name: "${name}"` });
+      continue;
+    }
+    if (lsku && (existingSkus.has(lsku) || seenSkus.has(lsku))) {
+      errors.push({ row: rowNo, error: `Duplicate SKU: "${sku}"` });
+      continue;
+    }
+    if (lbar && (existingBarcodes.has(lbar) || seenBarcodes.has(lbar))) {
+      errors.push({ row: rowNo, error: `Duplicate barcode: "${barcode}"` });
       continue;
     }
     const priceNum = Number(priceRaw);
@@ -2478,10 +2511,15 @@ app.post('/products/import-csv', authMiddleware, async (c) => {
       continue;
     }
 
+    seenNames.add(lname);
+    if (lsku) seenSkus.add(lsku);
+    if (lbar) seenBarcodes.add(lbar);
+
     validRows.push({
       row: rowNo,
       name,
       hindiName,
+      sku,
       category: get('category') || 'General',
       hsnCode,
       gstRateBps,
@@ -2513,7 +2551,7 @@ app.post('/products/import-csv', authMiddleware, async (c) => {
       c.env.DB.prepare(
         `INSERT INTO products (id, company_id, name, hindi_name, category, price_paise, mrp_paise, stock_quantity, reserved_quantity, unit, sku, barcode, hsn_code, gst_rate_bps, cess_rate_bps, tracks_expiry, is_active)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, 0, 1)`
-      ).bind(id, user.company_id, r.name, r.hindiName, r.category, r.pricePaise, r.mrpPaise, r.openingStock, r.unit, id, r.barcode, r.hsnCode, r.gstRateBps, r.cessRateBps)
+      ).bind(id, user.company_id, r.name, r.hindiName, r.category, r.pricePaise, r.mrpPaise, r.openingStock, r.unit, r.sku || id, r.barcode, r.hsnCode, r.gstRateBps, r.cessRateBps)
     );
     stmts.push(
       c.env.DB.prepare(

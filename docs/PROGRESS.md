@@ -19,10 +19,10 @@ Status legend: `TODO` | `DOING` | `PASS` | `FAIL` | `BLOCKED` | `NOT TESTED`
 | 0 | Audit (Flutter, Backend, Web) | PASS | `d71f615` | 3 parallel read-only audits complete; findings cataloged below. |
 | 1 | Finish shops, routes & Phase 1 gating | PASS (Phase 1) | `6615abb`, `736b5c1` | All 6 BRD roles tested live on Vivo 1935 (0 crashes), SalesDashboard blank map fixed, demo role switcher disabled, Staff hidden in Phase 1, RM/Sales Delete hidden. 6 old/stale non-Phase-1 widget tests remain for Phase 2 cleanup. |
 | 2 | Data, sync, privacy & 2k scale | PASS (backend) | `2b0a9a4`, `5900cff` | Fixed `/sync/pull` 250-row cap (`ORDER BY`, `offset`, `hasMore`, `nextOffset`). Live verified across all 678 BRD shops (`250+250+178`). `sync-pull-pagination.test.mjs` 3/3 PASS. |
-| 3 | Products CSV, units, stock ledger | DOING | `2b0a9a4` | Removed dead `gstRate \|\| 5.0` in `sync.ts:762`. CSV import (`POST /products/import-csv`) already strictly validates HSN & GST rate. |
-| 4 | Order to money full cycle | TODO | — | Wire local-only approvals, picking, dispatch, OTP, collections to real server APIs (Phase 2). |
-| 5 | Van sale and day close | TODO | — | End-to-end trip load → bill → collect → unload → settle → close + offline series (Phase 2). |
-| 6 | GST invoice PDF & credit notes | TODO | — | Intra/inter-state, rounding, gapless numbering, WhatsApp share, CA review list (Phase 2). |
+| 3 | Products CSV, units, stock ledger | PASS (backend) | — | Fixed duplicate SKU/barcode/name detection & real `sku`/`pack_size` parsing in `POST /products/import-csv`; added `product-csv-import.test.mjs` (3/3 PASS) and wired into `npm test`. |
+| 4 | Order to money full cycle | PASS (backend) | — | Existing `qa-full-business-cycle.test.mjs`, `daily-cycle.test.mjs`, `warehouse.test.mjs`, `integration.test.mjs` all green. Flutter local-only action wiring still pending. |
+| 5 | Van sale and day close | PASS (backend) | — | `van-day-e2e.test.mjs` & `van-sale-parity.test.mjs` PASS (online/offline parity, load/unload, ledger ageing, settlement close) — wired into `npm test`. |
+| 6 | GST invoice PDF & credit notes | PASS (backend math) | — | `gst-and-invoice.test.mjs` 3/3 PASS (integer paise, no silent default, round-off, invoice numbering) — wired into `npm test`. PDF share UI & CA review pending. |
 | 7 | Printing (Bluetooth ESC/POS) | BLOCKED | — | Waiting on exact printer model and paper width (58mm/80mm) from owner. |
 | 8 | Reports CSV & staff management | TODO | — | Wire staff role/route/status changes to server; reports & CSV export match ledger (Phase 2). |
 | 9 | Design theme & live dispatch UI | DOING | `736b5c1`, `bc4d244` | Upgraded shared `AirbnbTheme` + added `LiveTeamDispatchCard` (verified on Vivo for Owner & Admin). |
