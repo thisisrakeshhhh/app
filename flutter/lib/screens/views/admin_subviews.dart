@@ -18,7 +18,8 @@ import 'shop_profile_screen.dart';
 /// 1. Admin Orders View: Master orders overview, GST invoice generation, and return/damage claims.
 class AdminOrdersView extends StatefulWidget {
   final ApiService api;
-  const AdminOrdersView({super.key, required this.api});
+  final AuthService? authService;
+  const AdminOrdersView({super.key, required this.api, this.authService});
 
   @override
   State<AdminOrdersView> createState() => _AdminOrdersViewState();
@@ -351,10 +352,23 @@ class _AdminOrdersViewState extends State<AdminOrdersView> {
                           elevation: 0,
                           padding: const EdgeInsets.symmetric(vertical: 8),
                         ),
-                        onPressed: () {
-                          widget.api.approveOrderByOwner(o.id);
-                          setState(() {});
-                          ScaffoldMessenger.of(ctx).showSnackBar(
+                        onPressed: () async {
+                          final messenger = ScaffoldMessenger.of(ctx);
+                          if (widget.authService != null) {
+                            final token = await widget.authService!.getValidAccessToken();
+                            final res = await widget.api.approveOrderOnServer(o.id, token: token);
+                            if (!mounted) return;
+                            if (!res.ok) {
+                              messenger.showSnackBar(
+                                SnackBar(content: Text(res.error ?? 'Could not approve order.'), backgroundColor: Colors.red),
+                              );
+                              return;
+                            }
+                          } else {
+                            widget.api.approveOrderByOwner(o.id);
+                          }
+                          if (mounted) setState(() {});
+                          messenger.showSnackBar(
                             SnackBar(content: Text('Order #${o.orderNumber} approved! Ready in Godown Picking.')),
                           );
                         },
@@ -824,7 +838,8 @@ class _AdminRetailersViewState extends State<AdminRetailersView> {
 /// 4. Admin Employees View: Distributor workforce directory.
 class AdminEmployeesView extends StatefulWidget {
   final ApiService api;
-  const AdminEmployeesView({super.key, required this.api});
+  final AuthService? authService;
+  const AdminEmployeesView({super.key, required this.api, this.authService});
 
   @override
   State<AdminEmployeesView> createState() => _AdminEmployeesViewState();
@@ -1265,8 +1280,26 @@ class _AdminEmployeesViewState extends State<AdminEmployeesView> {
                 const SizedBox(width: 6),
                 GestureDetector(
                   onTap: () async {
-                    await widget.api.toggleStaffStatus(m.id);
-                    setState(() {});
+                    if (widget.authService != null && m.isActive) {
+                      final messenger = ScaffoldMessenger.of(context);
+                      final token = await widget.authService!.getValidAccessToken();
+                      final res = await widget.api.deactivateStaffOnServer(m.id, token: token);
+                      if (!mounted) return;
+                      if (!res.ok) {
+                        messenger.showSnackBar(
+                          SnackBar(content: Text(res.error ?? 'Could not deactivate staff.'), backgroundColor: Colors.red),
+                        );
+                        return;
+                      }
+                    } else if (widget.authService != null && !m.isActive) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Re-activation requires server admin support.')),
+                      );
+                      return;
+                    } else {
+                      await widget.api.toggleStaffStatus(m.id);
+                    }
+                    if (mounted) setState(() {});
                   },
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -2639,7 +2672,8 @@ class _OwnerSchemesEngineViewState extends State<OwnerSchemesEngineView> {
 /// Accept physical driver cash into depot vault, manage sovereign retailer credit limits, and review tax margins.
 class OwnerFinancialCommandView extends StatefulWidget {
   final ApiService api;
-  const OwnerFinancialCommandView({super.key, required this.api});
+  final AuthService? authService;
+  const OwnerFinancialCommandView({super.key, required this.api, this.authService});
 
   @override
   State<OwnerFinancialCommandView> createState() => _OwnerFinancialCommandViewState();
@@ -2692,12 +2726,25 @@ class _OwnerFinancialCommandViewState extends State<OwnerFinancialCommandView> {
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: AirbnbTheme.dark, foregroundColor: Colors.white),
-            onPressed: () {
+            onPressed: () async {
               final newLimit = int.tryParse(ctrl.text.trim()) ?? 0;
-              widget.api.updateRetailerCreditLimit(shop.id, newLimit * 100);
+              final messenger = ScaffoldMessenger.of(context);
               Navigator.pop(ctx);
-              setState(() {});
-              ScaffoldMessenger.of(context).showSnackBar(
+              if (widget.authService != null) {
+                final token = await widget.authService!.getValidAccessToken();
+                final res = await widget.api.updateRetailerCreditLimitOnServer(shop.id, newLimit * 100, token: token);
+                if (!mounted) return;
+                if (!res.ok) {
+                  messenger.showSnackBar(
+                    SnackBar(content: Text(res.error ?? 'Could not update credit limit.'), backgroundColor: Colors.red),
+                  );
+                  return;
+                }
+              } else {
+                await widget.api.updateRetailerCreditLimit(shop.id, newLimit * 100);
+              }
+              if (mounted) setState(() {});
+              messenger.showSnackBar(
                 SnackBar(
                   content: Text('Credit limit for ${shop.name} updated to ₹$newLimit!'),
                   backgroundColor: AirbnbTheme.dark,
