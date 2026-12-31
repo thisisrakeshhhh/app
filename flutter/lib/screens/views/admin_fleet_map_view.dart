@@ -15,12 +15,14 @@ class AdminFleetMapView extends StatefulWidget {
   final ApiService api;
   final bool isOwner;
   final double height;
+  final bool phase1ShopsRoutesOnly;
 
   const AdminFleetMapView({
     super.key,
     required this.api,
     this.isOwner = false,
     this.height = 360,
+    this.phase1ShopsRoutesOnly = false,
   });
 
   @override
@@ -866,19 +868,21 @@ class _AdminFleetMapViewState extends State<AdminFleetMapView> {
           // Admin & Owner Controls: Role & Route Allocation
           Row(
             children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => _openChangeRoleDialog(staff),
-                  icon: const Icon(Icons.badge_outlined, size: 13),
-                  label: Text('Role: ${staff.role}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                    side: const BorderSide(color: Color(0xFFCBD5E1)),
-                    foregroundColor: const Color(0xFF334155),
+              if (!widget.phase1ShopsRoutesOnly) ...[
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _openChangeRoleDialog(staff),
+                    icon: const Icon(Icons.badge_outlined, size: 13),
+                    label: Text('Role: ${staff.role}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                      side: const BorderSide(color: Color(0xFFCBD5E1)),
+                      foregroundColor: const Color(0xFF334155),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
+                const SizedBox(width: 8),
+              ],
               if (isSales)
                 Expanded(
                   child: ElevatedButton.icon(

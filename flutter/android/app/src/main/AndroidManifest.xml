@@ -35,10 +35,10 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <!-- Google Maps API Key -->
+        <!-- Google Maps API Key (loaded from gitignored flutter/android/maps.properties) -->
         <meta-data
             android:name="com.google.android.geo.API_KEY"
-            android:value="AIzaSyB2NS_AqF0haTYXpj8efz00mJraSZNwRr4" />
+            android:value="${MAPS_API_KEY}" />
 
         <!-- Disable Impeller Vulkan backend to prevent context_vk allocator crash on Android 10 devices -->
         <meta-data

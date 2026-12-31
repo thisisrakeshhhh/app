@@ -305,6 +305,7 @@ class AdminDashboard extends StatelessWidget {
             api: api,
             isOwner: !isAdminOnly,
             height: 320,
+            phase1ShopsRoutesOnly: phase1ShopsRoutesOnly,
           ),
 
           const SizedBox(height: 16),

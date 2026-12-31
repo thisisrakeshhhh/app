@@ -45,17 +45,11 @@ Every role below was tested live back-to-back on the physical **Vivo 1935** with
 - **Removed Local-Only Sales Delete Buttons:** Eliminated misleading `Delete / Remove Shop` buttons & dead `_showDeleteShopDialog` methods from `sales_dashboard.dart`, `sales_route_map_view.dart`, and `sales_subviews.dart`.
 - **Verified Live Pagination (`2b0a9a4`, `5900cff`):** Fixed `/sync/pull` 250-row cap with stable `ORDER BY`, `offset`, `limit` up to `500`, accurate `hasMore` & `nextOffset`. Live-verified fetching all **678** unique BRD shops across 3 pages (`250 + 250 + 178`).
 
-| Owner Route Map (40px Numbered Pins) | Route Manager Map (Real Empty State) | Owner Shops (678 Live) |
+| Route Manager Map (Real Empty State) | Live Team Dispatch Card | Sales Live Map Fix |
 | --- | --- | --- |
-| ![Owner Route Map](showcase/screenshots/qa_owner_routemap_40px.png) | ![RM Route Map](showcase/screenshots/qa_brd_rm_routemap.png) | ![Owner Shops 678](showcase/screenshots/qa_brd_shops.png) |
+| ![RM Route Map](showcase/screenshots/qa_brd_rm_routemap.png) | ![Live Team Dispatch](showcase/screenshots/qa_owner_dispatch.png) | ![Sales Live Map](showcase/screenshots/qa_736b5c1_sales.png) |
 
-| Soft-Delete Confirm Dialog | After Soft-Delete (`is_active = 0`) | Sales My Shops (58, No Delete) |
-| --- | --- | --- |
-| ![Delete Confirm](showcase/screenshots/qa_delete_dialog.png) | ![After Delete](showcase/screenshots/qa_after_delete.png) | ![Sales My Shops](showcase/screenshots/qa_sales_shops.png) |
-
-| Route Manager Shops (No Delete) | Live Team Dispatch Card | Sales Live Map Fix |
-| --- | --- | --- |
-| ![RM Shops](showcase/screenshots/qa_brd_rm_shops.png) | ![Live Team Dispatch](showcase/screenshots/qa_owner_dispatch.png) | ![Sales Live Map](showcase/screenshots/qa_736b5c1_sales.png) |
+*(Note: 6 screenshots containing shop names or phone numbers were removed from `docs/showcase/screenshots/` to avoid committing business/contact data.)*
 
 ### B. Live Staff Location Tracking (`SALES`, `DELIVERY`, `WAREHOUSE` → `OWNER` / `ADMIN`)
 - **Backend (`78c5d6f`):** Extended `POST /shifts/start`, `GET /shifts/current`, `POST /shifts/locations`, and `GET /team/status` to include **`WAREHOUSE`** alongside **`SALES`** and **`DELIVERY`**.
