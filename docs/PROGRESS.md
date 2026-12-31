@@ -1,10 +1,12 @@
 # Routidrow Full Completion Progress
 
-- **Repo:** `D:\app` | **Branch:** `feature/van-day` | **Baseline commit:** `d71f615`
-- **Staging Worker:** `https://routeflow-api-staging.thisisrakesh21.workers.dev`
-- **QA Org:** `ROUTIDROW QA` (`comp_6d60e9859b61`) — all test writes here only
+- **Repo:** `D:\app` | **Branch:** `feature/van-day` | **Latest commit:** `bc4d244`
+- **Production Worker:** `https://routeflow-api-production.thisisrakesh21.workers.dev` (Version `ac8041b7-d7ad-4ca5-8abf-97c9ddc9f921`)
+- **Production D1:** `routeflow-db-production` (`ca2e85dd-8f05-44c1-9a02-6eeba871f134`) — clean: `1` org (`comp_brd_jodhpur`), `6` users, `0` shops, `0` routes
+- **Staging Worker:** `https://routeflow-api-staging.thisisrakesh21.workers.dev` (Version `97f04afa-3b59-476c-8aef-f4dc86e6f172`)
+- **Signed Production Phase 1 APK:** `D:\handover\routidrow-production-phase1-signed.apk` (`70.4 MB`, v2 signed, `PHASE1_SHOPS_ROUTES_ONLY=true`)
+- **QA Org (staging only):** `ROUTIDROW QA` (`comp_6d60e9859b61`) — all test writes here only
 - **Client Org:** `comp_brd_jodhpur` — **READ-ONLY** (never write/delete)
-- **Production:** Frozen until written owner OK.
 
 Status legend: `TODO` | `DOING` | `PASS` | `FAIL` | `BLOCKED` | `NOT TESTED`
 
@@ -15,17 +17,17 @@ Status legend: `TODO` | `DOING` | `PASS` | `FAIL` | `BLOCKED` | `NOT TESTED`
 | Stage | Name | Status | Commit | Evidence / Notes |
 |---|---|---|---|---|
 | 0 | Audit (Flutter, Backend, Web) | PASS | `d71f615` | 3 parallel read-only audits complete; findings cataloged below. |
-| 1 | Finish shops, routes & 10 failing tests | DOING | `f9a63be` | Fixed empty `Call Shop` stub, drawer route leak, Sales delete dialogs, `beat_road_geometry_service.dart` offline crash, and 4 failing Flutter tests (`spatial_domain_and_owner_role_test`, `clean_map_all_roles_test` #3, `sales_high_velocity_ux_extended_test`, `screen_localization_and_accessibility_test`). |
-| 2 | Data, sync, privacy & 2k scale | PASS (backend) | `2b0a9a4` | Fixed `/sync/pull` 250-row cap (`ORDER BY`, `offset`, `hasMore`, `nextOffset`). Added `sync-pull-pagination.test.mjs` (`3/3 PASS`). Offline Vivo test remains NOT TESTED (needs phone without PC tethering). |
+| 1 | Finish shops, routes & Phase 1 gating | PASS (Phase 1) | `6615abb`, `736b5c1` | All 6 BRD roles tested live on Vivo 1935 (0 crashes), SalesDashboard blank map fixed, demo role switcher disabled, Staff hidden in Phase 1, RM/Sales Delete hidden. 6 old/stale non-Phase-1 widget tests remain for Phase 2 cleanup. |
+| 2 | Data, sync, privacy & 2k scale | PASS (backend) | `2b0a9a4`, `5900cff` | Fixed `/sync/pull` 250-row cap (`ORDER BY`, `offset`, `hasMore`, `nextOffset`). Live verified across all 678 BRD shops (`250+250+178`). `sync-pull-pagination.test.mjs` 3/3 PASS. |
 | 3 | Products CSV, units, stock ledger | DOING | `2b0a9a4` | Removed dead `gstRate \|\| 5.0` in `sync.ts:762`. CSV import (`POST /products/import-csv`) already strictly validates HSN & GST rate. |
-| 4 | Order to money full cycle | TODO | — | Wire local-only approvals, picking, dispatch, OTP, collections to real server APIs. |
-| 5 | Van sale and day close | TODO | — | End-to-end trip load → bill → collect → unload → settle → close + offline series. |
-| 6 | GST invoice PDF & credit notes | TODO | — | Intra/inter-state, rounding, gapless numbering, WhatsApp share, CA review list. |
+| 4 | Order to money full cycle | TODO | — | Wire local-only approvals, picking, dispatch, OTP, collections to real server APIs (Phase 2). |
+| 5 | Van sale and day close | TODO | — | End-to-end trip load → bill → collect → unload → settle → close + offline series (Phase 2). |
+| 6 | GST invoice PDF & credit notes | TODO | — | Intra/inter-state, rounding, gapless numbering, WhatsApp share, CA review list (Phase 2). |
 | 7 | Printing (Bluetooth ESC/POS) | BLOCKED | — | Waiting on exact printer model and paper width (58mm/80mm) from owner. |
-| 8 | Reports CSV & staff management | TODO | — | Wire staff role/route/status changes to server; reports & CSV export match ledger. |
-| 9 | Design theme & Hindi/English | TODO | — | Bahi-khata palette (`#FAF5E9`, `#1F1A17`, `#8B1E2D`, `#1E6B45`, `#A3261B`, `#E8A01D`). |
-| 10 | Security & reliability | DOING | `2b0a9a4` | Added explicit RBAC to `van-day.ts` (6 endpoints) + fixed raw `user.role` checks in `batch.ts`, `governance.ts`, `operating.ts`, `trips.ts`. Still TODO: web hardcoded creds, backup restore test, secrets scan report. |
-| 11 | Release & resale | BLOCKED | — | Needs release keystore (`routidrow-release.jks`) and owner OK for prod deploy. |
+| 8 | Reports CSV & staff management | TODO | — | Wire staff role/route/status changes to server; reports & CSV export match ledger (Phase 2). |
+| 9 | Design theme & live dispatch UI | DOING | `736b5c1`, `bc4d244` | Upgraded shared `AirbnbTheme` + added `LiveTeamDispatchCard` (verified on Vivo for Owner & Admin). |
+| 10 | Security & reliability | PASS (Phase 1) | `2b0a9a4`, `5900cff`, `e684447`, `3a92e65`, `6615abb`, `78c5d6f` | Added RBAC to `van-day.ts`, fixed raw `user.role` checks, removed hardcoded web creds & `X-Automated-Test`, guarded all `switchRoleForDemo` calls behind `kDebugMode`, added `WAREHOUSE` to `/shifts/*` & `/team/status`. Backend `121/121 PASS`. |
+| 11 | Release & resale (Phase 1) | PASS (Phase 1) | `bc4d244` | Signed Production Phase 1 APK built & v2-verified (`apksigner`), Production Worker deployed (`ac8041b7-d7ad-4ca5-8abf-97c9ddc9f921`), D1 backed up (`prod_backup_20261230_204546.sql`). Added `docs/PRODUCTION_RUNBOOK.md` and `docs/USER_GUIDE_HI_EN.md`. |
 
 ---
 
