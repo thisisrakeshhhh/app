@@ -33,6 +33,8 @@ class _AddEditInventoryItemSheetState extends State<AddEditInventoryItemSheet> {
   late TextEditingController _idController;
   late TextEditingController _nameController;
   late TextEditingController _hindiNameController;
+  late TextEditingController _variantController;
+  late TextEditingController _customCategoryController;
   late TextEditingController _mrpController;
   late TextEditingController _wholesalePriceController; // piece
   late TextEditingController _stripPriceController; // strip
@@ -48,13 +50,23 @@ class _AddEditInventoryItemSheetState extends State<AddEditInventoryItemSheet> {
   DateTime? _selectedExpiryDate;
 
   final List<String> _categories = [
-    'Traditional Namkeen',
-    'Potato Wafers',
+    'Namkeen & Snacks',
+    'Chips & Wafers',
+    'Biscuits & Bakery',
     'Extruded Snacks & Fryums',
-    'Bakery & Confectionery',
+    'Noodles & Pasta',
+    'Confectionery & Candy',
+    'Tea & Beverages',
+    'Oil & Ghee',
+    'Spices & Masala',
+    'Soap & Personal Care',
+    'Detergent & Home Care',
+    'Dairy & Essentials',
+    'Other / Custom',
   ];
 
-  final List<double> _gstRates = [5.0, 12.0, 18.0, 28.0];
+  final List<double> _gstRates = [0.0, 5.0, 12.0, 18.0, 28.0];
+  final List<int> _quickMrpOptions = [5, 10, 20, 30, 50, 100];
 
   bool get _isEditing => widget.initialProduct != null;
 
@@ -65,39 +77,33 @@ class _AddEditInventoryItemSheetState extends State<AddEditInventoryItemSheet> {
 
     final generatedId = p?.id ?? 'SKU-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
 
-    final initialPiecePrice = p != null ? (p.piecePricePaise / 100.0) : 17.00;
-    final initialBoxQty = p?.boxQty ?? 24;
-    final initialStripQty = p?.stripQty ?? 6;
-    final initialStripPrice = p != null ? (p.priceForUnit(OrderUnit.strip) / 100.0) : (initialPiecePrice * initialStripQty);
-    final initialBoxPrice = p != null ? (p.priceForUnit(OrderUnit.box) / 100.0) : (initialPiecePrice * initialBoxQty);
-
     _idController = TextEditingController(text: p?.id ?? generatedId);
     _nameController = TextEditingController(text: p?.name ?? '');
     _hindiNameController = TextEditingController(text: p?.hindiName ?? '');
-    _mrpController = TextEditingController(text: p != null ? p.mrpRupees.toStringAsFixed(1) : '20.0');
-    _wholesalePriceController = TextEditingController(text: initialPiecePrice.toStringAsFixed(2));
-    _stripPriceController = TextEditingController(text: initialStripPrice.toStringAsFixed(2));
-    _boxPriceController = TextEditingController(text: initialBoxPrice.toStringAsFixed(2));
-    _boxQtyController = TextEditingController(text: initialBoxQty.toString());
-    _stripQtyController = TextEditingController(text: initialStripQty.toString());
-    _stockBoxesController = TextEditingController(text: (p?.godownStockBoxes ?? 50).toString());
-    _batchNumberController = TextEditingController(
-      text: p?.batchNumber ?? 'LOT-${DateTime.now().year}-B${DateTime.now().month}',
-    );
-    _reorderLevelController = TextEditingController(text: (p?.reorderLevelBoxes ?? 30).toString());
+    _variantController = TextEditingController();
+    _customCategoryController = TextEditingController();
+    _mrpController = TextEditingController(text: p != null ? p.mrpRupees.toStringAsFixed(p.mrpRupees % 1 == 0 ? 0 : 2) : '');
+    _wholesalePriceController = TextEditingController(text: p != null ? (p.piecePricePaise / 100.0).toStringAsFixed(2) : '');
+    _stripPriceController = TextEditingController(text: p != null ? (p.priceForUnit(OrderUnit.strip) / 100.0).toStringAsFixed(2) : '');
+    _boxPriceController = TextEditingController(text: p != null ? (p.priceForUnit(OrderUnit.box) / 100.0).toStringAsFixed(2) : '');
+    _boxQtyController = TextEditingController(text: p != null ? p.boxQty.toString() : '');
+    _stripQtyController = TextEditingController(text: p != null ? p.stripQty.toString() : '');
+    _stockBoxesController = TextEditingController(text: p != null ? p.godownStockBoxes.toString() : '');
+    _batchNumberController = TextEditingController(text: p?.batchNumber ?? '');
+    _reorderLevelController = TextEditingController(text: p != null ? p.reorderLevelBoxes.toString() : '');
 
     _selectedCategory = p?.category ?? _categories.first;
     if (!_categories.contains(_selectedCategory)) {
       _categories.insert(0, _selectedCategory);
     }
 
-    _selectedGstRate = p?.gstRate ?? 18.0;
+    _selectedGstRate = p?.gstRate ?? 5.0;
     if (!_gstRates.contains(_selectedGstRate)) {
       _gstRates.add(_selectedGstRate);
       _gstRates.sort();
     }
 
-    _selectedExpiryDate = p?.expiryDate ?? DateTime.now().add(const Duration(days: 180));
+    _selectedExpiryDate = p?.expiryDate;
   }
 
   @override
@@ -105,6 +111,8 @@ class _AddEditInventoryItemSheetState extends State<AddEditInventoryItemSheet> {
     _idController.dispose();
     _nameController.dispose();
     _hindiNameController.dispose();
+    _variantController.dispose();
+    _customCategoryController.dispose();
     _mrpController.dispose();
     _wholesalePriceController.dispose();
     _stripPriceController.dispose();
@@ -119,12 +127,16 @@ class _AddEditInventoryItemSheetState extends State<AddEditInventoryItemSheet> {
 
   void _autoCalculatePricesFromPiece() {
     final piecePrice = double.tryParse(_wholesalePriceController.text.trim()) ?? 0.0;
-    final stripQty = int.tryParse(_stripQtyController.text.trim()) ?? 6;
-    final boxQty = int.tryParse(_boxQtyController.text.trim()) ?? 24;
+    final stripQty = int.tryParse(_stripQtyController.text.trim()) ?? 0;
+    final boxQty = int.tryParse(_boxQtyController.text.trim()) ?? 0;
 
     setState(() {
-      _stripPriceController.text = (piecePrice * stripQty).toStringAsFixed(2);
-      _boxPriceController.text = (piecePrice * boxQty).toStringAsFixed(2);
+      if (piecePrice > 0 && stripQty > 0) {
+        _stripPriceController.text = (piecePrice * stripQty).toStringAsFixed(2);
+      }
+      if (piecePrice > 0 && boxQty > 0) {
+        _boxPriceController.text = (piecePrice * boxQty).toStringAsFixed(2);
+      }
     });
   }
 
@@ -132,18 +144,26 @@ class _AddEditInventoryItemSheetState extends State<AddEditInventoryItemSheet> {
     if (!_formKey.currentState!.validate()) return;
 
     final id = _idController.text.trim();
-    final name = _nameController.text.trim();
+    final rawName = _nameController.text.trim();
+    final variant = _variantController.text.trim();
+    final name = (variant.isNotEmpty && !rawName.toLowerCase().contains(variant.toLowerCase()))
+        ? '$rawName - $variant'
+        : rawName;
     final hindiName = _hindiNameController.text.trim().isNotEmpty
         ? _hindiNameController.text.trim()
         : name;
 
-    final mrpRupees = double.tryParse(_mrpController.text.trim()) ?? 20.0;
+    final resolvedCategory = _selectedCategory == 'Other / Custom'
+        ? (_customCategoryController.text.trim().isNotEmpty ? _customCategoryController.text.trim() : 'General')
+        : _selectedCategory;
+
+    final mrpRupees = double.parse(_mrpController.text.trim());
     final mrpPaise = (mrpRupees * 100).round();
 
-    final boxQty = int.tryParse(_boxQtyController.text.trim()) ?? 24;
-    final stripQty = int.tryParse(_stripQtyController.text.trim()) ?? 6;
+    final boxQty = int.parse(_boxQtyController.text.trim());
+    final stripQty = int.tryParse(_stripQtyController.text.trim()) ?? 1;
 
-    final piecePriceRupees = double.tryParse(_wholesalePriceController.text.trim()) ?? 17.0;
+    final piecePriceRupees = double.parse(_wholesalePriceController.text.trim());
     final piecePricePaise = (piecePriceRupees * 100).round();
 
     final stripPriceRupees = double.tryParse(_stripPriceController.text.trim()) ?? (piecePriceRupees * stripQty);
@@ -153,10 +173,8 @@ class _AddEditInventoryItemSheetState extends State<AddEditInventoryItemSheet> {
     final boxPricePaise = (boxPriceRupees * 100).round();
 
     final godownBoxes = int.tryParse(_stockBoxesController.text.trim()) ?? 0;
-    final reorderLevel = int.tryParse(_reorderLevelController.text.trim()) ?? 30;
-    final batchNo = _batchNumberController.text.trim().isNotEmpty
-        ? _batchNumberController.text.trim()
-        : 'LOT-${DateTime.now().year}-GEN';
+    final reorderLevel = int.tryParse(_reorderLevelController.text.trim()) ?? 0;
+    final batchNo = _batchNumberController.text.trim();
 
     final customUnitPricesPaise = <String, int>{
       'piece': piecePricePaise,
@@ -174,7 +192,7 @@ class _AddEditInventoryItemSheetState extends State<AddEditInventoryItemSheet> {
       id: id,
       name: name,
       hindiName: hindiName,
-      category: _selectedCategory,
+      category: resolvedCategory,
       mrpPaise: mrpPaise,
       piecePricePaise: piecePricePaise,
       stripQty: stripQty,
@@ -182,7 +200,7 @@ class _AddEditInventoryItemSheetState extends State<AddEditInventoryItemSheet> {
       gstRate: _selectedGstRate,
       godownStockBoxes: godownBoxes,
       carStockBoxes: widget.initialProduct?.carStockBoxes ?? 0,
-      badge: widget.initialProduct?.badge ?? 'Manual SKU',
+      badge: variant.isNotEmpty ? variant : (widget.initialProduct?.badge ?? ''),
       imageUrl: widget.initialProduct?.imageUrl ?? '',
       batchNumber: batchNo,
       expiryDate: _selectedExpiryDate,
@@ -230,7 +248,7 @@ class _AddEditInventoryItemSheetState extends State<AddEditInventoryItemSheet> {
         id: id,
         name: name,
         hindiName: hindiName,
-        category: _selectedCategory,
+        category: resolvedCategory,
         mrpRupees: mrpPaise / 100.0,
         piecePricePaise: piecePricePaise,
         stripQty: stripQty,
@@ -364,7 +382,7 @@ class _AddEditInventoryItemSheetState extends State<AddEditInventoryItemSheet> {
                       enabled: !_isEditing,
                       decoration: InputDecoration(
                         labelText: 'SKU / Product Code *',
-                        hintText: 'e.g. SKU-SNK-01',
+                        hintText: 'Auto-generated or your own code',
                         prefixIcon: const Icon(Icons.qr_code_2, size: 20),
                         filled: true,
                         fillColor: _isEditing ? AirbnbTheme.lightGrey : Colors.white,
@@ -378,12 +396,24 @@ class _AddEditInventoryItemSheetState extends State<AddEditInventoryItemSheet> {
                     TextFormField(
                       controller: _nameController,
                       decoration: InputDecoration(
-                        labelText: 'Product Name (English) *',
-                        hintText: 'e.g. Lay\'s Wafers Salted 50g',
+                        labelText: 'Item Name *',
+                        hintText: 'Enter item name & pack size',
                         prefixIcon: const Icon(Icons.inventory_2_outlined, size: 20),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                       ),
-                      validator: (val) => (val == null || val.trim().isEmpty) ? 'Enter product name' : null,
+                      validator: (val) => (val == null || val.trim().isEmpty) ? 'Enter item name' : null,
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Flavour / Variant (optional)
+                    TextFormField(
+                      controller: _variantController,
+                      decoration: InputDecoration(
+                        labelText: 'Flavour / Variant (स्वाद / वेरिएंट)',
+                        hintText: 'Optional (e.g. flavour, colour, weight)',
+                        prefixIcon: const Icon(Icons.style_outlined, size: 20),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
                     ),
                     const SizedBox(height: 12),
 
@@ -392,7 +422,7 @@ class _AddEditInventoryItemSheetState extends State<AddEditInventoryItemSheet> {
                       controller: _hindiNameController,
                       decoration: InputDecoration(
                         labelText: 'Hindi / Local Name (हिंदी नाम)',
-                        hintText: 'e.g. लेज़ नमकीन वेफर्स',
+                        hintText: 'Optional local name',
                         prefixIcon: const Icon(Icons.translate, size: 20),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                       ),
@@ -421,6 +451,21 @@ class _AddEditInventoryItemSheetState extends State<AddEditInventoryItemSheet> {
                         ),
                       ),
                     ),
+                    if (_selectedCategory == 'Other / Custom') ...[
+                      const SizedBox(height: 10),
+                      TextFormField(
+                        controller: _customCategoryController,
+                        decoration: InputDecoration(
+                          labelText: 'Custom Category Name *',
+                          hintText: 'Type your own category',
+                          prefixIcon: const Icon(Icons.category_outlined, size: 20),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        validator: (val) => (_selectedCategory == 'Other / Custom' && (val == null || val.trim().isEmpty))
+                            ? 'Enter category name'
+                            : null,
+                      ),
+                    ],
                     const SizedBox(height: 16),
 
                     // Stock & Packaging Row
@@ -485,16 +530,36 @@ class _AddEditInventoryItemSheetState extends State<AddEditInventoryItemSheet> {
                     ),
                     const SizedBox(height: 16),
 
-                    // Retail MRP
+                    // Retail MRP + Quick Pack Price Chips
                     TextFormField(
                       controller: _mrpController,
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       decoration: InputDecoration(
-                        labelText: 'Retail MRP per Piece (₹) *',
+                        labelText: 'Pack MRP per Piece (₹) *',
+                        hintText: 'Enter printed pack MRP',
                         prefixIcon: const Icon(Icons.currency_rupee, size: 18),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                       ),
                       validator: (val) => (val == null || (double.tryParse(val) ?? 0) <= 0) ? 'Valid MRP required' : null,
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final mrpVal in _quickMrpOptions)
+                          ActionChip(
+                            label: Text('₹$mrpVal', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                            visualDensity: VisualDensity.compact,
+                            backgroundColor: AirbnbTheme.lightGrey,
+                            side: const BorderSide(color: AirbnbTheme.border),
+                            onPressed: () {
+                              setState(() {
+                                _mrpController.text = '$mrpVal';
+                              });
+                            },
+                          ),
+                      ],
                     ),
                     const SizedBox(height: 14),
 

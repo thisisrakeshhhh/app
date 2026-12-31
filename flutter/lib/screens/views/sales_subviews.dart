@@ -716,7 +716,7 @@ class _SalesOrderBookingViewState extends State<SalesOrderBookingView> {
                             OutlinedButton.icon(
                               onPressed: () => _showMixedUnitOrderSheet(p),
                               icon: const Icon(Icons.layers_outlined, size: 12, color: AirbnbTheme.coral),
-                              label: const Text('Combo', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AirbnbTheme.coral)),
+                              label: const Text('Box/Strip/Pcs', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AirbnbTheme.coral)),
                               style: OutlinedButton.styleFrom(
                                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
                                 visualDensity: VisualDensity.compact,
@@ -835,9 +835,9 @@ class _SalesOrderBookingViewState extends State<SalesOrderBookingView> {
   }
 
   void _showMixedUnitOrderSheet(ProductItem product) {
-    int boxCount = 1;
-    int stripCount = 1;
-    int pieceCount = 5;
+    int boxCount = 0;
+    int stripCount = 0;
+    int pieceCount = 0;
 
     showModalBottomSheet(
       context: context,
@@ -873,8 +873,11 @@ class _SalesOrderBookingViewState extends State<SalesOrderBookingView> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Multi-Unit Mixed Order: ${product.name}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AirbnbTheme.dark)),
-                          Text('${product.hindiName} • MRP ₹${product.mrpRupees.toStringAsFixed(0)}', style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey)),
+                          Text('Order by Unit: ${product.name}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AirbnbTheme.dark)),
+                          Text(
+                            '${product.hindiName} • MRP ₹${product.mrpRupees.toStringAsFixed(0)} • GST ${product.gstRate.toStringAsFixed(0)}%',
+                            style: const TextStyle(fontSize: 11, color: AirbnbTheme.grey),
+                          ),
                         ],
                       ),
                     ),
@@ -889,7 +892,7 @@ class _SalesOrderBookingViewState extends State<SalesOrderBookingView> {
 
                 // 1. Boxes Stepper Row
                 _buildMixedStepperRow(
-                  title: 'Boxes (${product.boxQty} pcs / box)',
+                  title: 'Box / Peti (पेटी) • ${product.boxQty} pcs',
                   priceSubtitle: '₹${boxPrice.toStringAsFixed(2)} / Box',
                   count: boxCount,
                   onMinus: boxCount > 0 ? () => setSheetState(() => boxCount--) : null,
@@ -899,7 +902,7 @@ class _SalesOrderBookingViewState extends State<SalesOrderBookingView> {
 
                 // 2. Strips Stepper Row
                 _buildMixedStepperRow(
-                  title: 'Strips / Ladi (${product.stripQty} pcs / strip)',
+                  title: 'Strip / Ladi (लड़ी) • ${product.stripQty} pcs',
                   priceSubtitle: '₹${stripPrice.toStringAsFixed(2)} / Strip',
                   count: stripCount,
                   onMinus: stripCount > 0 ? () => setSheetState(() => stripCount--) : null,
@@ -909,7 +912,7 @@ class _SalesOrderBookingViewState extends State<SalesOrderBookingView> {
 
                 // 3. Loose Pieces Stepper Row
                 _buildMixedStepperRow(
-                  title: 'Loose Pieces (1 pc)',
+                  title: 'Piece / Packet (पीस / पैकेट)',
                   priceSubtitle: '₹${piecePrice.toStringAsFixed(2)} / Piece',
                   count: pieceCount,
                   onMinus: pieceCount > 0 ? () => setSheetState(() => pieceCount--) : null,
