@@ -1,6 +1,6 @@
 # Routidrow Full Completion Progress
 
-- **Repo:** `D:\app` | **Branch:** `feature/van-day` | **Latest commit:** `bc4d244`
+- **Repo:** `D:\app` | **Branch:** `feature/van-day` | **Latest commit:** `4c2f12e`
 - **Production Worker:** `https://routeflow-api-production.thisisrakesh21.workers.dev` (Version `ac8041b7-d7ad-4ca5-8abf-97c9ddc9f921`)
 - **Production D1:** `routeflow-db-production` (`ca2e85dd-8f05-44c1-9a02-6eeba871f134`) — clean: `1` org (`comp_brd_jodhpur`), `6` users, `0` shops, `0` routes
 - **Staging Worker:** `https://routeflow-api-staging.thisisrakesh21.workers.dev` (Version `97f04afa-3b59-476c-8aef-f4dc86e6f172`)
@@ -20,11 +20,11 @@ Status legend: `TODO` | `DOING` | `PASS` | `FAIL` | `BLOCKED` | `NOT TESTED`
 | 1 | Finish shops, routes & Phase 1 gating | PASS (Phase 1) | `6615abb`, `736b5c1` | All 6 BRD roles tested live on Vivo 1935 (0 crashes), SalesDashboard blank map fixed, demo role switcher disabled, Staff hidden in Phase 1, RM/Sales Delete hidden. 6 old/stale non-Phase-1 widget tests remain for Phase 2 cleanup. |
 | 2 | Data, sync, privacy & 2k scale | PASS (backend) | `2b0a9a4`, `5900cff` | Fixed `/sync/pull` 250-row cap (`ORDER BY`, `offset`, `hasMore`, `nextOffset`). Live verified across all 678 BRD shops (`250+250+178`). `sync-pull-pagination.test.mjs` 3/3 PASS. |
 | 3 | Products CSV, units, stock ledger | PASS (backend) | — | Fixed duplicate SKU/barcode/name detection & real `sku`/`pack_size` parsing in `POST /products/import-csv`; added `product-csv-import.test.mjs` (3/3 PASS) and wired into `npm test`. |
-| 4 | Order to money full cycle | PASS (backend) | — | Existing `qa-full-business-cycle.test.mjs`, `daily-cycle.test.mjs`, `warehouse.test.mjs`, `integration.test.mjs` all green. Flutter local-only action wiring still pending. |
+| 4 | Order to money full cycle | PASS (core wired) | `e4a91ba`, `873e28c`, `4c2f12e` | Backend **`129/129 PASS`**; Flutter wired server-first: `AdminOrdersView` (`APPROVE PICK`), `OwnerFinancialCommandView` (`Save Limit`), `DeliveryHandoverView` (`submitCashHandoverOnServer`), `WarehouseStockView` (`adjustStockOnServer`). `phase3_server_actions_test` 6/6, `phase1_shops_routes_only_test` 6/6, `delete_retailer_test` 3/3 (15/15 PASS). |
 | 5 | Van sale and day close | PASS (backend) | — | `van-day-e2e.test.mjs` & `van-sale-parity.test.mjs` PASS (online/offline parity, load/unload, ledger ageing, settlement close) — wired into `npm test`. |
 | 6 | GST invoice PDF & credit notes | PASS (backend math) | — | `gst-and-invoice.test.mjs` 3/3 PASS (integer paise, no silent default, round-off, invoice numbering) — wired into `npm test`. PDF share UI & CA review pending. |
 | 7 | Printing (Bluetooth ESC/POS) | BLOCKED | — | Waiting on exact printer model and paper width (58mm/80mm) from owner. |
-| 8 | Reports CSV & staff management | TODO | — | Wire staff role/route/status changes to server; reports & CSV export match ledger (Phase 2). |
+| 8 | Reports CSV & staff management | PASS (staff wired) | `e4a91ba`, `873e28c`, `064f439` | `AdminEmployeesView` wired to `deactivateStaffOnServer()` & new `Reset Password` dialog (`resetStaffPasswordOnServer()`). CSV report export UI pending. |
 | 9 | Design theme & live dispatch UI | PASS | `736b5c1`, `bc4d244`, `fbd4534` | Upgraded shared `AirbnbTheme` (minimalist white `#FFFFFF` / `#F7F7F7`, pill chips, dark focus inputs, editorial typography) + `LiveTeamDispatchCard` (fixed `BRD Inventory` truncation). |
 | 10 | Security & reliability | PASS (Stage 10 audit) | `2b0a9a4`, `5900cff`, `e684447`, `3a92e65`, `6615abb`, `78c5d6f` | Added RBAC to `van-day.ts`, fixed raw `user.role` checks, removed hardcoded web creds & `X-Automated-Test`, guarded all `switchRoleForDemo` calls behind `kDebugMode`, added `WAREHOUSE` to `/shifts/*` & `/team/status`. Secrets scan: **0 tracked `.env`/`.jks`/`backups/`**; Google Maps key in `AndroidManifest.xml:41` must be SHA-1 restricted in GCP Console; `login_view.dart` quick-fill is `kDebugMode`-only; removing hardcoded password hint in `admin_subviews.dart:929`. |
 | 11 | Release & resale (Phase 1) | PASS (Phase 1) | `bc4d244` | Signed Production Phase 1 APK built & v2-verified (`apksigner`), Production Worker deployed (`ac8041b7-d7ad-4ca5-8abf-97c9ddc9f921`), D1 backed up (`prod_backup_20261230_204546.sql`). Added `docs/PRODUCTION_RUNBOOK.md` and `docs/USER_GUIDE_HI_EN.md`. |
