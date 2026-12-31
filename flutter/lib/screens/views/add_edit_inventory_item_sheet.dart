@@ -476,7 +476,7 @@ class _AddEditInventoryItemSheetState extends State<AddEditInventoryItemSheet> {
                             controller: _stockBoxesController,
                             keyboardType: TextInputType.number,
                             decoration: InputDecoration(
-                              labelText: 'Godown Stock (Boxes) *',
+                              labelText: 'Stock (Boxes) *',
                               prefixIcon: const Icon(Icons.all_inbox, size: 20),
                               border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                             ),
@@ -489,7 +489,7 @@ class _AddEditInventoryItemSheetState extends State<AddEditInventoryItemSheet> {
                             controller: _reorderLevelController,
                             keyboardType: TextInputType.number,
                             decoration: InputDecoration(
-                              labelText: 'Reorder Alert (Boxes)',
+                              labelText: 'Alert (Boxes)',
                               prefixIcon: const Icon(Icons.notifications_active_outlined, size: 20),
                               border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                             ),
@@ -507,7 +507,7 @@ class _AddEditInventoryItemSheetState extends State<AddEditInventoryItemSheet> {
                             controller: _boxQtyController,
                             keyboardType: TextInputType.number,
                             decoration: InputDecoration(
-                              labelText: 'Pcs per Box *',
+                              labelText: 'Pcs / Box *',
                               prefixIcon: const Icon(Icons.grid_view, size: 20),
                               border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                             ),
@@ -520,7 +520,7 @@ class _AddEditInventoryItemSheetState extends State<AddEditInventoryItemSheet> {
                             controller: _stripQtyController,
                             keyboardType: TextInputType.number,
                             decoration: InputDecoration(
-                              labelText: 'Pcs per Strip (लड़ी)',
+                              labelText: 'Pcs / Strip',
                               prefixIcon: const Icon(Icons.linear_scale, size: 20),
                               border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                             ),
@@ -624,7 +624,7 @@ class _AddEditInventoryItemSheetState extends State<AddEditInventoryItemSheet> {
                             controller: _wholesalePriceController,
                             keyboardType: const TextInputType.numberWithOptions(decimal: true),
                             decoration: InputDecoration(
-                              labelText: 'Wholesale Price per Piece (प्रति पीस) *',
+                              labelText: 'Piece Rate (₹) *',
                               prefixIcon: const Icon(Icons.crop_square, size: 16),
                               filled: true,
                               fillColor: Colors.white,
@@ -643,7 +643,7 @@ class _AddEditInventoryItemSheetState extends State<AddEditInventoryItemSheet> {
                                   controller: _stripPriceController,
                                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                   decoration: InputDecoration(
-                                    labelText: 'Strip Price (प्रति लड़ी)',
+                                    labelText: 'Strip Rate (₹)',
                                     prefixIcon: const Icon(Icons.linear_scale, size: 16),
                                     filled: true,
                                     fillColor: Colors.white,
@@ -658,7 +658,7 @@ class _AddEditInventoryItemSheetState extends State<AddEditInventoryItemSheet> {
                                   controller: _boxPriceController,
                                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                   decoration: InputDecoration(
-                                    labelText: 'Box Price (प्रति पेटी)',
+                                    labelText: 'Box Rate (₹)',
                                     prefixIcon: const Icon(Icons.all_inbox, size: 16),
                                     filled: true,
                                     fillColor: Colors.white,
@@ -675,30 +675,28 @@ class _AddEditInventoryItemSheetState extends State<AddEditInventoryItemSheet> {
                     const SizedBox(height: 12),
 
                     // GST Rate Selector
-                    Row(
-                      children: [
-                        const Text('GST Rate: ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                        const SizedBox(width: 8),
-                        ..._gstRates.map((rate) {
-                          final isSel = _selectedGstRate == rate;
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: ChoiceChip(
-                              label: Text('${rate.toInt()}%'),
-                              selected: isSel,
-                              selectedColor: AirbnbTheme.jodhpurBlue,
-                              labelStyle: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: isSel ? Colors.white : AirbnbTheme.dark,
-                              ),
-                              onSelected: (val) {
-                                if (val) setState(() => _selectedGstRate = rate);
-                              },
-                            ),
-                          );
-                        }),
-                      ],
+                    const Text('GST Rate:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: _gstRates.map((rate) {
+                        final isSel = _selectedGstRate == rate;
+                        return ChoiceChip(
+                          label: Text('${rate.toInt()}%'),
+                          selected: isSel,
+                          selectedColor: AirbnbTheme.jodhpurBlue,
+                          visualDensity: VisualDensity.compact,
+                          labelStyle: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: isSel ? Colors.white : AirbnbTheme.dark,
+                          ),
+                          onSelected: (val) {
+                            if (val) setState(() => _selectedGstRate = rate);
+                          },
+                        );
+                      }).toList(),
                     ),
                     const SizedBox(height: 16),
 

@@ -506,7 +506,7 @@ class _WarehouseStockViewState extends State<WarehouseStockView> {
                       ElevatedButton.icon(
                         onPressed: () => _showAddEditSheet(),
                         icon: const Icon(Icons.add, size: 16),
-                        label: const Text('+ Add SKU', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                        label: const Text('Add SKU', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF2563EB),
                           foregroundColor: Colors.white,
