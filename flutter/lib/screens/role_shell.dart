@@ -1094,7 +1094,7 @@ class _RoleShellState extends State<RoleShell> {
           5 => AdminRetailersView(api: widget.api, authService: widget.authService),
           6 => AdminEmployeesView(api: widget.api, authService: widget.authService),
           7 => AdminInventoryView(api: widget.api),
-          8 => AdminReportsView(api: widget.api),
+          8 => AdminReportsView(api: widget.api, authService: widget.authService),
           9 => PlannedRoutesMapView(api: widget.api, authService: widget.authService),
           _ => AdminDashboard(
               api: widget.api,

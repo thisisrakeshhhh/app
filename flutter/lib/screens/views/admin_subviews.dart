@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:http/http.dart' as http;
+import 'package:share_plus/share_plus.dart';
 import '../../data/local/app_database.dart';
 import '../../features/sales/routing/beat_road_geometry_service.dart';
 import '../../models/models.dart';
@@ -1540,7 +1541,43 @@ class AdminInventoryView extends StatelessWidget {
 /// 6. Admin Reports View: CBIC GST & Profit & Product Performance Analytics.
 class AdminReportsView extends StatelessWidget {
   final ApiService api;
-  const AdminReportsView({super.key, required this.api});
+  final AuthService? authService;
+  const AdminReportsView({super.key, required this.api, this.authService});
+
+  Future<void> _exportCsv(BuildContext context, String entity, String label) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final token = await authService?.getValidAccessToken();
+    if (token == null || token.isEmpty) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Please sign in again to export reports.'), backgroundColor: Colors.red),
+      );
+      return;
+    }
+    try {
+      final res = await http
+          .get(
+            Uri.parse('${api.cloudflareUrl}/export/$entity'),
+            headers: {'Authorization': 'Bearer $token'},
+          )
+          .timeout(const Duration(seconds: 25));
+      if (res.statusCode != 200) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('Export failed (HTTP ${res.statusCode}).'), backgroundColor: Colors.red),
+        );
+        return;
+      }
+      await SharePlus.instance.share(
+        ShareParams(
+          text: res.body,
+          subject: 'Routidrow $label CSV',
+        ),
+      );
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('You appear to be offline. Connect to export CSV.'), backgroundColor: Colors.red),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1555,6 +1592,53 @@ class AdminReportsView extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Profit Overview Card
+          if (authService != null) ...[
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AirbnbTheme.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Export CSV Reports',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AirbnbTheme.dark),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.inventory_2_outlined, size: 16),
+                        label: const Text('Products CSV'),
+                        onPressed: () => _exportCsv(context, 'products', 'Products'),
+                      ),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.store_outlined, size: 16),
+                        label: const Text('Shops CSV'),
+                        onPressed: () => _exportCsv(context, 'retailers', 'Shops'),
+                      ),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.receipt_long_outlined, size: 16),
+                        label: const Text('Orders CSV'),
+                        onPressed: () => _exportCsv(context, 'orders', 'Orders'),
+                      ),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.payments_outlined, size: 16),
+                        label: const Text('Payments CSV'),
+                        onPressed: () => _exportCsv(context, 'payments', 'Payments'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
