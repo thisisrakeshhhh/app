@@ -923,10 +923,10 @@ class _AdminEmployeesViewState extends State<AdminEmployeesView> {
                 // Password
                 TextField(
                   controller: passwordCtrl,
-                  obscureText: false,
+                  obscureText: true,
                   decoration: InputDecoration(
                     labelText: 'Initial Password',
-                    hintText: 'e.g. RouteFlow@2026!',
+                    hintText: 'Min 8 chars, letters, number & symbol',
                     prefixIcon: const Icon(Icons.lock_outline, size: 20),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
