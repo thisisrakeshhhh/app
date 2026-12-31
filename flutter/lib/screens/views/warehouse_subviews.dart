@@ -3,6 +3,7 @@ import '../../l10n/language_controller.dart';
 import '../../l10n/warehouse_delivery_strings.dart';
 import '../../models/models.dart';
 import '../../services/api_service.dart';
+import '../../services/auth_service.dart';
 import '../../theme/airbnb_theme.dart';
 import 'add_edit_inventory_item_sheet.dart';
 
@@ -12,7 +13,8 @@ export 'warehouse_vehicle_handover_view.dart';
 /// 1. Warehouse Stock View: Live Godown inventory with full CRUD, Expiry Radar, and Analytics.
 class WarehouseStockView extends StatefulWidget {
   final ApiService api;
-  const WarehouseStockView({super.key, required this.api});
+  final AuthService? authService;
+  const WarehouseStockView({super.key, required this.api, this.authService});
 
   @override
   State<WarehouseStockView> createState() => _WarehouseStockViewState();
@@ -198,7 +200,7 @@ class _WarehouseStockViewState extends State<WarehouseStockView> {
             child: const Text('Cancel', style: TextStyle(color: AirbnbTheme.grey)),
           ),
           ElevatedButton(
-            onPressed: () {
+            onPressed: () async {
               final addedBoxes = int.tryParse(qtyCtrl.text.trim()) ?? 0;
               if (addedBoxes <= 0) {
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -206,10 +208,28 @@ class _WarehouseStockViewState extends State<WarehouseStockView> {
                 );
                 return;
               }
-              widget.api.restockProduct(product.id, addedBoxes);
+              final messenger = ScaffoldMessenger.of(context);
               Navigator.pop(ctx);
-              setState(() {});
-              ScaffoldMessenger.of(context).showSnackBar(
+              if (widget.authService != null) {
+                final token = await widget.authService!.getValidAccessToken();
+                final deltaPieces = addedBoxes * (product.boxQty > 0 ? product.boxQty : 1);
+                final res = await widget.api.adjustStockOnServer(
+                  productId: product.id,
+                  deltaBaseUnits: deltaPieces,
+                  reason: 'Manual restock (+$addedBoxes boxes)',
+                  token: token,
+                );
+                if (!mounted) return;
+                if (!res.ok) {
+                  messenger.showSnackBar(
+                    SnackBar(content: Text(res.error ?? 'Could not adjust stock.'), backgroundColor: Colors.red),
+                  );
+                  return;
+                }
+              }
+              widget.api.restockProduct(product.id, addedBoxes);
+              if (mounted) setState(() {});
+              messenger.showSnackBar(
                 SnackBar(
                   content: Text('Added +$addedBoxes boxes to ${product.name}! New stock: ${product.godownStockBoxes} bxs'),
                   backgroundColor: const Color(0xFF059669),

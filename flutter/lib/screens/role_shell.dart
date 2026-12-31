@@ -1016,7 +1016,7 @@ class _RoleShellState extends State<RoleShell> {
               onNavigateTab: (t) => setState(() => _currentTabIndex = t),
               phase1ShopsRoutesOnly: phase1Mode,
             ),
-          1 => WarehouseStockView(api: widget.api),
+          1 => WarehouseStockView(api: widget.api, authService: widget.authService),
           2 => WarehousePickingView(api: widget.api),
           3 => WarehouseLoadingView(api: widget.api),
           _ => WarehouseDashboard(
@@ -1036,7 +1036,7 @@ class _RoleShellState extends State<RoleShell> {
           1 => DeliveryTripsView(api: widget.api),
           2 => DeliveryStopsView(api: widget.api),
           3 => DeliveryCollectionsView(api: widget.api),
-          4 => DeliveryHandoverView(api: widget.api),
+          4 => DeliveryHandoverView(api: widget.api, authService: widget.authService),
           _ => DeliveryDashboard(
               api: widget.api,
               onNavigateTab: (t) => setState(() => _currentTabIndex = t),

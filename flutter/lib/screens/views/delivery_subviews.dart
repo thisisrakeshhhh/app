@@ -6,6 +6,7 @@ import '../../features/sales/routing/beat_road_geometry_service.dart';
 import '../../l10n/warehouse_delivery_strings.dart';
 import '../../models/models.dart';
 import '../../services/api_service.dart';
+import '../../services/auth_service.dart';
 import '../../theme/airbnb_theme.dart';
 import 'van_settlement_dialog.dart';
 
@@ -1304,7 +1305,8 @@ class DeliveryCollectionsView extends StatelessWidget {
 /// 4. Delivery Handover View: End-of-day van stock return & cash deposit.
 class DeliveryHandoverView extends StatefulWidget {
   final ApiService api;
-  const DeliveryHandoverView({super.key, required this.api});
+  final AuthService? authService;
+  const DeliveryHandoverView({super.key, required this.api, this.authService});
 
   @override
   State<DeliveryHandoverView> createState() => _DeliveryHandoverViewState();
@@ -1377,7 +1379,7 @@ class _DeliveryHandoverViewState extends State<DeliveryHandoverView> {
     return total;
   }
 
-  void _submitHandover() {
+  Future<void> _submitHandover() async {
     final expected = widget.api.unsettledDriverCashRupees;
     final settled = _physicalCashTotal;
     if (settled <= 0 && expected > 0) {
@@ -1389,6 +1391,23 @@ class _DeliveryHandoverViewState extends State<DeliveryHandoverView> {
 
     final incharge = _inchargeCtrl.text.trim().isEmpty ? 'Depot Cashier' : _inchargeCtrl.text.trim();
     final notes = _notesCtrl.text.trim();
+
+    if (widget.authService != null && settled > 0) {
+      final messenger = ScaffoldMessenger.of(context);
+      final token = await widget.authService!.getValidAccessToken();
+      final res = await widget.api.submitCashHandoverOnServer(
+        amountPaise: (settled * 100).round(),
+        notes: 'Incharge: $incharge${notes.isNotEmpty ? ' • $notes' : ''}',
+        token: token,
+      );
+      if (!mounted) return;
+      if (!res.ok) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(res.error ?? 'Could not submit cash handover.'), backgroundColor: Colors.red),
+        );
+        return;
+      }
+    }
 
     final activeTruck = widget.api.activeTruck;
     final voucher = widget.api.recordVanSettlement(
@@ -1404,7 +1423,7 @@ class _DeliveryHandoverViewState extends State<DeliveryHandoverView> {
       notes: notes,
     );
 
-    setState(() {});
+    if (mounted) setState(() {});
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
