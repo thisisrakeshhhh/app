@@ -5421,6 +5421,142 @@ class ApiService extends ChangeNotifier {
     }
   }
 
+  /// Updates a shop's credit limit on the server FIRST (PUT /retailers/:id).
+  /// Never modifies local state if offline or rejected by the server.
+  Future<({bool ok, String? error})> updateRetailerCreditLimitOnServer(
+    String retailerId,
+    int newLimitPaise, {
+    required String? token,
+    http.Client? client,
+  }) async {
+    if (newLimitPaise < 0) {
+      return (ok: false, error: 'Credit limit cannot be negative.');
+    }
+    if (token == null || token.isEmpty) {
+      return (ok: false, error: 'Please sign in again before updating credit limits.');
+    }
+    final own = client == null ? http.Client() : null;
+    try {
+      final res = await (client ?? own!)
+          .put(
+            Uri.parse('$cloudflareUrl/retailers/$retailerId'),
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({'creditLimitPaise': newLimitPaise}),
+          )
+          .timeout(const Duration(seconds: 20));
+      if (res.statusCode == 200) {
+        final idx = _retailers.indexWhere((r) => r.id == retailerId);
+        if (idx != -1) {
+          _retailers[idx].creditLimitPaise = newLimitPaise;
+          try {
+            await repository.upsertRetailer(_retailers[idx]);
+          } catch (_) {}
+          notifyListeners();
+        }
+        return (ok: true, error: null);
+      }
+      return (ok: false, error: _extractServerError(res, 'Could not update credit limit'));
+    } catch (_) {
+      return (ok: false, error: 'You appear to be offline. Connect to the internet to update credit limit.');
+    } finally {
+      own?.close();
+    }
+  }
+
+  /// Approves an order on the server FIRST (POST /orders/:id/approve).
+  /// Never marks an order approved locally if offline or rejected by the server.
+  Future<({bool ok, String? error})> approveOrderOnServer(
+    String orderId, {
+    required String? token,
+    http.Client? client,
+  }) async {
+    if (token == null || token.isEmpty) {
+      return (ok: false, error: 'Please sign in again before approving an order.');
+    }
+    final own = client == null ? http.Client() : null;
+    try {
+      final res = await (client ?? own!)
+          .post(
+            Uri.parse('$cloudflareUrl/orders/$orderId/approve'),
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({}),
+          )
+          .timeout(const Duration(seconds: 20));
+      if (res.statusCode == 200) {
+        final idx = _orders.indexWhere((o) => o.id == orderId || o.orderNumber == orderId);
+        if (idx != -1) {
+          _orders[idx].isOwnerApproved = true;
+          notifyListeners();
+        }
+        return (ok: true, error: null);
+      }
+      return (ok: false, error: _extractServerError(res, 'Could not approve order'));
+    } catch (_) {
+      return (ok: false, error: 'You appear to be offline. Connect to the internet to approve this order.');
+    } finally {
+      own?.close();
+    }
+  }
+
+  /// Deactivates a staff member on the server FIRST (PUT /employees/:id/deactivate).
+  /// Never flips local active state if offline or rejected by the server.
+  Future<({bool ok, String? error})> deactivateStaffOnServer(
+    String employeeId, {
+    required String? token,
+    http.Client? client,
+  }) async {
+    if (token == null || token.isEmpty) {
+      return (ok: false, error: 'Please sign in again before deactivating staff.');
+    }
+    final own = client == null ? http.Client() : null;
+    try {
+      final res = await (client ?? own!)
+          .put(
+            Uri.parse('$cloudflareUrl/employees/$employeeId/deactivate'),
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Content-Type': 'application/json',
+            },
+          )
+          .timeout(const Duration(seconds: 20));
+      if (res.statusCode == 200) {
+        final idx = _staff.indexWhere((s) => s.id == employeeId);
+        if (idx != -1) {
+          _staff[idx].isActive = false;
+          try {
+            await repository.setMetadata(
+              'owner_staff_roster',
+              jsonEncode(_staff.map((s) => s.toJson()).toList()),
+            );
+          } catch (_) {}
+          notifyListeners();
+        }
+        return (ok: true, error: null);
+      }
+      return (ok: false, error: _extractServerError(res, 'Could not deactivate staff'));
+    } catch (_) {
+      return (ok: false, error: 'You appear to be offline. Connect to the internet to deactivate staff.');
+    } finally {
+      own?.close();
+    }
+  }
+
+  String _extractServerError(http.Response res, String fallback) {
+    try {
+      final decoded = jsonDecode(res.body);
+      if (decoded is Map && decoded['error'] is String && (decoded['error'] as String).trim().isNotEmpty) {
+        return (decoded['error'] as String).trim();
+      }
+    } catch (_) {}
+    return '$fallback (HTTP ${res.statusCode}).';
+  }
+
   /// Updates or inserts product catalog item upon authentic pull delta from office server.
   void updateProductFromServer(ProductItem serverProduct) {
     final idx = _products.indexWhere((p) => p.id == serverProduct.id);
