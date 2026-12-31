@@ -14,6 +14,7 @@ import 'dashboards/role_blocked_view.dart';
 import 'dashboards/sales_dashboard.dart';
 import 'dashboards/warehouse_dashboard.dart';
 import 'organization_select_view.dart';
+import '../features/sales/routing/device_location_helper.dart';
 import '../features/sales/screens/sales_earn_view.dart';
 import '../features/sales/screens/sales_more_view.dart';
 import '../features/sales/screens/sales_shell.dart';
@@ -92,6 +93,14 @@ class _RoleShellState extends State<RoleShell> {
       userId: auth.session?.userId,
       role: auth.currentRole,
     );
+    // Ask for GPS at most once per session for field roles (never asks if already ON).
+    if (LiveLocationService.isTrackedRole(auth.currentRole)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          DeviceLocationHelper.promptOnceIfNeeded(context);
+        }
+      });
+    }
   }
 
   void _onSyncStateChanged() {

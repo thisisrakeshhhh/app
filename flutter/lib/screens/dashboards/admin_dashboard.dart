@@ -48,7 +48,7 @@ class AdminDashboard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (api.retailers.isEmpty && api.products.isEmpty)
+          if (kDebugMode && api.retailers.isEmpty && api.products.isEmpty)
             Container(
               margin: const EdgeInsets.only(bottom: 16),
               padding: const EdgeInsets.all(16),
@@ -136,8 +136,8 @@ class AdminDashboard extends StatelessWidget {
                           Flexible(
                             child: Text(
                               isAdminOnly
-                                  ? 'OPERATIONS & ROUTE DISPATCH DESK'
-                                  : 'DISTRIBUTOR OWNER COMMAND CENTER (मालिक कंट्रोल रूम)',
+                                  ? 'OPERATIONS & DISPATCH DESK'
+                                  : 'OWNER COMMAND CENTER',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(

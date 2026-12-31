@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../features/sales/widgets/sales_language_picker.dart';
 import '../../l10n/app_language.dart';
 import '../../l10n/language_controller.dart';
 import '../../l10n/warehouse_delivery_strings.dart';
@@ -494,7 +493,9 @@ class _WarehouseDashboardState extends State<WarehouseDashboard> {
                 Text(
                   () {
                     final n = (widget.api.currentSession?.name ?? '').trim();
-                    return n.isNotEmpty ? 'Welcome, $n!' : 'Warehouse Desk';
+                    return (n.isNotEmpty && n != 'Field Salesperson')
+                        ? 'Welcome, $n!'
+                        : 'Warehouse Desk';
                   }(),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -519,30 +520,6 @@ class _WarehouseDashboardState extends State<WarehouseDashboard> {
             ),
           ),
           const SizedBox(width: 8),
-          InkWell(
-            onTap: () => SalesLanguagePicker.showSheet(context),
-            borderRadius: BorderRadius.circular(8),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              decoration: BoxDecoration(
-                color: WarehouseDesign.bg,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: WarehouseDesign.border),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.translate_rounded, size: 14, color: WarehouseDesign.blue),
-                  const SizedBox(width: 4),
-                  Text(
-                    currentLang.nativeName,
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: WarehouseDesign.textPrimary),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 6),
           InkWell(
             onTap: onOpenAlerts,
             borderRadius: BorderRadius.circular(8),

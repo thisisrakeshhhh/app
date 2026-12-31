@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
 /// Status of a single device GPS fetch attempt.
@@ -24,11 +25,68 @@ class DeviceLocationResult {
 }
 
 /// Centralized GPS permission & fetch helper.
-/// - Never calls requestPermission() when permission is already granted (always / whileInUse).
-/// - Avoids nagging the user repeatedly within the same app session if denied.
+/// - If GPS/Location is ON and permission is granted, never asks the user anything.
+/// - If GPS/Location is OFF or permission is denied, prompts at most ONCE per session.
 /// - Uses lastKnownPosition fast-path + realistic 10s medium-accuracy timeout for Android 10 devices.
 class DeviceLocationHelper {
   static bool _permissionRequestedThisSession = false;
+  static bool _servicePromptedThisSession = false;
+
+  /// Reset one-time session prompt flags (used in tests only).
+  @visibleForTesting
+  static void resetSessionPromptsForTesting() {
+    _permissionRequestedThisSession = false;
+    _servicePromptedThisSession = false;
+  }
+
+  /// Checks GPS once per session for field roles:
+  /// - If Location Services is ON and permission is already granted: does nothing (never asks).
+  /// - If Location Services is OFF: shows a single rationale dialog offering to open Location Settings.
+  /// - If permission is denied: asks once with system prompt.
+  static Future<void> promptOnceIfNeeded(BuildContext context) async {
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        if (_servicePromptedThisSession || !context.mounted) return;
+        _servicePromptedThisSession = true;
+        final openSettings = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Enable Location (GPS)'),
+            content: const Text(
+              'Turn on Location to capture shop GPS pins and share live route progress while on shift. You will only be asked once.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('Not Now'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: const Text('Turn On'),
+              ),
+            ],
+          ),
+        );
+        if (openSettings == true) {
+          await Geolocator.openLocationSettings();
+        }
+        return;
+      }
+
+      final permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.always || permission == LocationPermission.whileInUse) {
+        return;
+      }
+      if (permission == LocationPermission.deniedForever || _permissionRequestedThisSession) {
+        return;
+      }
+      _permissionRequestedThisSession = true;
+      await Geolocator.requestPermission();
+    } catch (_) {
+      // Never block app UI if location check fails.
+    }
+  }
 
   /// Ensures location service is ON and permission is granted without re-prompting when already active.
   static Future<DeviceLocationResult> ensureReady({bool allowPrompt = true}) async {

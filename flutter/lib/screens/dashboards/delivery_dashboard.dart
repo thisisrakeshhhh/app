@@ -116,7 +116,14 @@ class DeliveryDashboard extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  '$carNumber • ${api.activeTruck.vehicleModel}',
+                  () {
+                    final car = carNumber.trim();
+                    final model = api.activeTruck.vehicleModel.trim();
+                    if (car.isEmpty && model.isEmpty) return 'No vehicle assigned';
+                    if (car.isEmpty) return model;
+                    if (model.isEmpty) return car;
+                    return '$car • $model';
+                  }(),
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 19,
@@ -125,13 +132,23 @@ class DeliveryDashboard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text(
-                  'Driver: ${api.activeTruck.driverName}',
-                  style: const TextStyle(
-                    color: Color(0xFFA7F3D0),
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                  ),
+                Builder(
+                  builder: (_) {
+                    final driver = api.activeTruck.driverName.trim().isNotEmpty
+                        ? api.activeTruck.driverName.trim()
+                        : (api.currentSession?.name.trim() ?? '');
+                    if (driver.isEmpty || driver == 'Field Salesperson') {
+                      return const SizedBox.shrink();
+                    }
+                    return Text(
+                      'Driver: $driver',
+                      style: const TextStyle(
+                        color: Color(0xFFA7F3D0),
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    );
+                  },
                 ),
                 const SizedBox(height: 4),
                 Builder(

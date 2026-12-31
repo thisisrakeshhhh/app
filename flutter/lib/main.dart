@@ -84,6 +84,7 @@ class _RoutidrowAppState extends State<RoutidrowApp> {
         );
 
     // Wire immediate sync pass upon outbox mutation insertion
+    _api.setSessionProvider(() => _auth.session);
     _api.onOutboxMutationEnqueued = () => _syncWorker.syncNow();
 
     _api.addListener(_onStateChanged);
