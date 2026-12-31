@@ -491,30 +491,30 @@ class _WarehouseStockViewState extends State<WarehouseStockView> {
                       OutlinedButton.icon(
                         onPressed: () => WarehouseInwardView.showAsSheet(context, widget.api),
                         icon: const Icon(Icons.input_rounded, size: 15),
-                        label: const Text('GRN', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                        label: const Text('GRN', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF059669),
-                          side: const BorderSide(color: Color(0xFFA7F3D0)),
-                          backgroundColor: const Color(0xFFECFDF5),
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                          foregroundColor: AirbnbTheme.dark,
+                          side: const BorderSide(color: AirbnbTheme.border),
+                          backgroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
                           minimumSize: Size.zero,
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         ),
                       ),
                       const SizedBox(width: 6),
                       ElevatedButton.icon(
                         onPressed: () => _showAddEditSheet(),
                         icon: const Icon(Icons.add, size: 16),
-                        label: const Text('Add SKU', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                        label: const Text('Add SKU', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF2563EB),
+                          backgroundColor: AirbnbTheme.coral,
                           foregroundColor: Colors.white,
                           elevation: 0,
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                           minimumSize: Size.zero,
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         ),
                       ),
                     ],
@@ -1336,62 +1336,64 @@ class _WarehouseStockViewState extends State<WarehouseStockView> {
                                                     ),
                                                   ),
                                                   const SizedBox(width: 8),
-                                                  Container(
-                                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                                    decoration: BoxDecoration(
-                                                      color: isOut
-                                                          ? const Color(0xFFFEE2E2)
-                                                          : (isLow ? const Color(0xFFFEF3C7) : const Color(0xFFECFDF5)),
-                                                      borderRadius: BorderRadius.circular(6),
-                                                      border: Border.all(
+                                                    Container(
+                                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                                      decoration: BoxDecoration(
                                                         color: isOut
-                                                            ? const Color(0xFFFCA5A5)
-                                                            : (isLow ? const Color(0xFFFCD34D) : const Color(0xFFA7F3D0)),
+                                                            ? AirbnbTheme.coralSoft
+                                                            : (isLow ? AirbnbTheme.warningSoft : AirbnbTheme.successSoft),
+                                                        borderRadius: BorderRadius.circular(999),
+                                                      ),
+                                                      child: Text(
+                                                        isOut ? '• Out of Stock' : (isLow ? '• Low Stock' : '• In Stock'),
+                                                        style: TextStyle(
+                                                          fontSize: 10.5,
+                                                          fontWeight: FontWeight.w700,
+                                                          color: isOut
+                                                              ? AirbnbTheme.coralDark
+                                                              : (isLow ? AirbnbTheme.warning : AirbnbTheme.success),
+                                                        ),
                                                       ),
                                                     ),
-                                                    child: Text(
-                                                      isOut ? 'OUT OF STOCK' : (isLow ? 'LOW STOCK' : 'IN STOCK'),
-                                                      style: TextStyle(
-                                                        fontSize: 10,
-                                                        fontWeight: FontWeight.w800,
-                                                        color: isOut
-                                                            ? const Color(0xFF991B1B)
-                                                            : (isLow ? const Color(0xFF92400E) : const Color(0xFF065F46)),
-                                                      ),
-                                                    ),
-                                                  ),
                                                 ],
                                               ),
-                                              const SizedBox(height: 6),
-                                              Container(
-                                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                                                decoration: BoxDecoration(
-                                                  color: const Color(0xFFF8FAFC),
-                                                  borderRadius: BorderRadius.circular(8),
-                                                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                                                ),
-                                                child: Row(
-                                                  children: [
-                                                    Expanded(
-                                                      child: Text(
-                                                        '${s.reservedStockLabel}: $reservedBxs bxs ($reservedPcs pcs)',
-                                                        maxLines: 1,
-                                                        overflow: TextOverflow.ellipsis,
-                                                        style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFFD97706)),
+                                              const SizedBox(height: 8),
+                                              Row(
+                                                children: [
+                                                  Expanded(
+                                                    child: Container(
+                                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                                                      decoration: BoxDecoration(
+                                                        color: AirbnbTheme.successSoft,
+                                                        borderRadius: BorderRadius.circular(999),
                                                       ),
-                                                    ),
-                                                    const SizedBox(width: 6),
-                                                    Expanded(
                                                       child: Text(
                                                         '${s.availableStockLabel}: $availBxs bxs ($availPcs pcs)',
                                                         maxLines: 1,
                                                         overflow: TextOverflow.ellipsis,
-                                                        textAlign: TextAlign.end,
-                                                        style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF059669)),
+                                                        textAlign: TextAlign.center,
+                                                        style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AirbnbTheme.success),
                                                       ),
                                                     ),
-                                                  ],
-                                                ),
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                  Expanded(
+                                                    child: Container(
+                                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                                                      decoration: BoxDecoration(
+                                                        color: AirbnbTheme.warningSoft,
+                                                        borderRadius: BorderRadius.circular(999),
+                                                      ),
+                                                      child: Text(
+                                                        '${s.reservedStockLabel}: $reservedBxs bxs ($reservedPcs pcs)',
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow.ellipsis,
+                                                        textAlign: TextAlign.center,
+                                                        style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AirbnbTheme.warning),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
                                               ),
                                               const SizedBox(height: 4),
                                               Text(
@@ -1448,26 +1450,26 @@ class _WarehouseStockViewState extends State<WarehouseStockView> {
                                           Expanded(
                                             child: ElevatedButton.icon(
                                               onPressed: () => _showQuickAddBoxesDialog(prod),
-                                              icon: const Icon(Icons.add_box, size: 13),
-                                              label: const Text('+ Stock', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800)),
+                                              icon: const Icon(Icons.add, size: 15),
+                                              label: const Text('Stock', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                                               style: ElevatedButton.styleFrom(
-                                                backgroundColor: const Color(0xFF059669),
+                                                backgroundColor: AirbnbTheme.success,
                                                 foregroundColor: Colors.white,
                                                 elevation: 0,
-                                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                                               ),
                                             ),
                                           ),
-                                          const SizedBox(width: 6),
+                                          const SizedBox(width: 8),
                                           Expanded(
                                             child: ElevatedButton.icon(
                                               onPressed: () => _showAdjustStockSheet(prod),
-                                              icon: const Icon(Icons.tune, size: 13),
-                                              label: const Text('Adjust', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700)),
+                                              icon: const Icon(Icons.tune, size: 14),
+                                              label: const Text('Adjust', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                                               style: ElevatedButton.styleFrom(
-                                                backgroundColor: const Color(0xFF2563EB).withValues(alpha: 0.1),
-                                                foregroundColor: const Color(0xFF2563EB),
+                                                backgroundColor: Colors.white,
+                                                foregroundColor: AirbnbTheme.dark,
                                                 elevation: 0,
                                                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
                                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
