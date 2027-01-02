@@ -3244,8 +3244,8 @@ app.put('/employees/:id/deactivate', authMiddleware, async (c) => {
 
 app.put('/employees/:id/reset-password', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (!['OWNER', 'ADMIN'].includes(normalizeRole(user.role))) {
-    return c.json({ error: 'Permission denied: owner or admin role required' }, 403);
+  if (normalizeRole(user.role) !== 'OWNER') {
+    return c.json({ error: 'Permission denied: owner role required' }, 403);
   }
 
   const targetUserId = c.req.param('id');
@@ -4393,8 +4393,8 @@ app.get('/credit-policy', authMiddleware, async (c) => {
 
 app.put('/credit-policy', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (!canPerform(user.role, 'retailer:credit_override') && user.role !== 'OWNER' && user.role !== 'ADMIN') {
-    return c.json({ error: 'Permission denied: owner or admin role required to update credit policy' }, 403);
+  if (normalizeRole(user.role) !== 'OWNER') {
+    return c.json({ error: 'Permission denied: owner role required to update credit policy' }, 403);
   }
 
   const body = await c.req.json();

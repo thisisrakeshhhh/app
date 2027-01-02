@@ -81,7 +81,7 @@ export function canPerform(role: string, action: string): boolean {
       'catalog:read', 'catalog:write',
       'order:read', 'order:create', 'order:approve', 'order:reject', 'order:dispatch',
       'inventory:read', 'inventory:inward', 'inventory:adjust',
-      'retailer:read', 'retailer:create', 'retailer:credit_override',
+      'retailer:read', 'retailer:create',
       'finance:settle', 'analytics:read',
       'van_sales:manage', 'van_sales:create', 'van_sales:confirm',
       'route:view', 'route:read', 'route:plan', 'route:create', 'route:edit',
@@ -100,7 +100,7 @@ export function canPerform(role: string, action: string): boolean {
     ACCOUNTANT: [
       'catalog:read',
       'order:read',
-      'retailer:read', 'retailer:credit_override',
+      'retailer:read',
       'finance:read', 'finance:collect', 'finance:settle', 'finance:reverse', 'finance:handover_ack',
       'collections:review',
       'analytics:read'

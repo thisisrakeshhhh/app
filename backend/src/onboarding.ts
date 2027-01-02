@@ -117,12 +117,12 @@ export function onboardingRouter(authMiddleware: any) {
   }, 201);
 });
 
-// ── 2. Create Single-Use Expiring Employee Invitation (Owner / Admin) ───────
+// ── 2. Create Single-Use Expiring Employee Invitation (Owner only) ─────────
   router.post('/employees/invite', authMiddleware, async (c) => {
     const user = c.get('user');
     const actorRole = normalizeRole(user?.role || '');
-    if (!user || (actorRole !== 'OWNER' && actorRole !== 'ADMIN')) {
-      return c.json({ error: 'Permission denied: Owner or Admin role required' }, 403);
+    if (!user || actorRole !== 'OWNER') {
+      return c.json({ error: 'Permission denied: Owner role required' }, 403);
     }
 
   const body = await c.req.json().catch(() => ({}));

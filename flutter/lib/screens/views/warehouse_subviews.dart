@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../domain/auth/role_routing.dart';
 import '../../l10n/language_controller.dart';
 import '../../l10n/warehouse_delivery_strings.dart';
 import '../../models/models.dart';
@@ -21,6 +22,11 @@ class WarehouseStockView extends StatefulWidget {
 }
 
 class _WarehouseStockViewState extends State<WarehouseStockView> {
+  bool get _canEditCatalog {
+    final role = widget.authService?.session?.activeRole ?? widget.api.currentSession?.activeRole;
+    return CanonicalRole.fromString(role) == CanonicalRole.owner;
+  }
+
   int _subTabIndex = 0; // 0: Stock Catalog, 1: Expiry Radar, 2: Inventory Analytics
   String _stockLocation = 'godown'; // 'godown' (Central Godown) or 'truck' (Mobile Van Fleet)
   String _selectedCategory = 'All';
@@ -502,21 +508,23 @@ class _WarehouseStockViewState extends State<WarehouseStockView> {
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         ),
                       ),
-                      const SizedBox(width: 6),
-                      ElevatedButton.icon(
-                        onPressed: () => _showAddEditSheet(),
-                        icon: const Icon(Icons.add, size: 16),
-                        label: const Text('Add SKU', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AirbnbTheme.coral,
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      if (_canEditCatalog) ...[
+                        const SizedBox(width: 6),
+                        ElevatedButton.icon(
+                          onPressed: () => _showAddEditSheet(),
+                          icon: const Icon(Icons.add, size: 16),
+                          label: const Text('Add SKU', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AirbnbTheme.coral,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 8),
@@ -1084,12 +1092,14 @@ class _WarehouseStockViewState extends State<WarehouseStockView> {
                       const Icon(Icons.inventory_2_outlined, size: 40, color: AirbnbTheme.grey),
                       const SizedBox(height: 8),
                       const Text('No products match your criteria', style: TextStyle(fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 6),
-                      TextButton.icon(
-                        onPressed: () => _showAddEditSheet(),
-                        icon: const Icon(Icons.add),
-                        label: const Text('+ Add New SKU Manually'),
-                      ),
+                      if (_canEditCatalog) ...[
+                        const SizedBox(height: 6),
+                        TextButton.icon(
+                          onPressed: () => _showAddEditSheet(),
+                          icon: const Icon(Icons.add),
+                          label: const Text('Add New SKU Manually'),
+                        ),
+                      ],
                     ],
                   ),
                 )
@@ -1194,25 +1204,27 @@ class _WarehouseStockViewState extends State<WarehouseStockView> {
                                                         ),
                                                       ),
                                                     ),
-                                                    // Action Icons
-                                                    InkWell(
-                                                      onTap: () => _showAddEditSheet(prod),
-                                                      borderRadius: BorderRadius.circular(6),
-                                                      child: Container(
-                                                        padding: const EdgeInsets.all(4),
-                                                        margin: const EdgeInsets.only(left: 4),
-                                                        child: const Icon(Icons.edit_outlined, size: 16, color: Color(0xFF2563EB)),
+                                                    // Action Icons (Owner only — server blocks non-Owner catalog writes)
+                                                    if (_canEditCatalog) ...[
+                                                      InkWell(
+                                                        onTap: () => _showAddEditSheet(prod),
+                                                        borderRadius: BorderRadius.circular(6),
+                                                        child: Container(
+                                                          padding: const EdgeInsets.all(4),
+                                                          margin: const EdgeInsets.only(left: 4),
+                                                          child: const Icon(Icons.edit_outlined, size: 16, color: Color(0xFF2563EB)),
+                                                        ),
                                                       ),
-                                                    ),
-                                                    InkWell(
-                                                      onTap: () => _confirmDeleteSku(prod),
-                                                      borderRadius: BorderRadius.circular(6),
-                                                      child: Container(
-                                                        padding: const EdgeInsets.all(4),
-                                                        margin: const EdgeInsets.only(left: 4),
-                                                        child: const Icon(Icons.delete_outline, size: 16, color: Color(0xFFDC2626)),
+                                                      InkWell(
+                                                        onTap: () => _confirmDeleteSku(prod),
+                                                        borderRadius: BorderRadius.circular(6),
+                                                        child: Container(
+                                                          padding: const EdgeInsets.all(4),
+                                                          margin: const EdgeInsets.only(left: 4),
+                                                          child: const Icon(Icons.delete_outline, size: 16, color: Color(0xFFDC2626)),
+                                                        ),
                                                       ),
-                                                    ),
+                                                    ],
                                                   ],
                                                 ),
                                                 const SizedBox(height: 2),

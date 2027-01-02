@@ -84,10 +84,23 @@ test('1. Shop CRUD: add QA Shop, reject duplicate phone, edit & verify persisted
   });
   assert.equal(dupRes.status, 409, `Expected 409 duplicate phone, got ${dupRes.status}`);
 
-  // Edit shop and verify persistence
-  const editRes = await api(`/retailers/${shopId}`, {
+  // Admin MUST NOT change creditLimitPaise (Owner-only)
+  const adminCreditRes = await api(`/retailers/${shopId}`, {
     method: 'PUT',
     token: state.adminToken,
+    body: {
+      name: `${tag} Shop 001 Updated`,
+      contactNumber: phone,
+      address: '202 QA Market Road',
+      creditLimitPaise: 7500000,
+    },
+  });
+  assert.equal(adminCreditRes.status, 403, `Expected 403 for Admin credit limit change, got ${adminCreditRes.status}`);
+
+  // Owner edits shop and credit limit, then verify persistence
+  const editRes = await api(`/retailers/${shopId}`, {
+    method: 'PUT',
+    token: state.ownerToken,
     body: {
       name: `${tag} Shop 001 Updated`,
       contactNumber: phone,

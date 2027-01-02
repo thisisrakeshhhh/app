@@ -355,7 +355,7 @@ class WdStrings {
   String get addToCartBtn {
     switch (lang) {
       case AppLanguage.en:
-        return '+ Add to Intake Cart';
+        return 'Add to Intake Cart';
       case AppLanguage.hinglish:
         return '+ Cart Me Jodein';
       case AppLanguage.hi:

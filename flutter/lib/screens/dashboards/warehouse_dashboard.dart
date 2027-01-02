@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../domain/auth/role_routing.dart';
 import '../../l10n/app_language.dart';
 import '../../l10n/language_controller.dart';
 import '../../l10n/warehouse_delivery_strings.dart';
@@ -382,29 +383,31 @@ class _WarehouseDashboardState extends State<WarehouseDashboard> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: SizedBox(
-                        height: WarehouseDesign.buttonHeight,
-                        child: OutlinedButton.icon(
-                          onPressed: () => AddEditInventoryItemSheet.show(context, widget.api),
-                          icon: const Icon(Icons.add_circle_outline, size: 18),
-                          label: const FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              'Add SKU',
-                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                    if (CanonicalRole.fromString(widget.api.currentSession?.activeRole) == CanonicalRole.owner) ...[
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: SizedBox(
+                          height: WarehouseDesign.buttonHeight,
+                          child: OutlinedButton.icon(
+                            onPressed: () => AddEditInventoryItemSheet.show(context, widget.api),
+                            icon: const Icon(Icons.add_circle_outline, size: 18),
+                            label: const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                'Add SKU',
+                                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                              ),
                             ),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: WarehouseDesign.blue,
-                            backgroundColor: Colors.white,
-                            side: const BorderSide(color: WarehouseDesign.blueBorder, width: 1.4),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: WarehouseDesign.blue,
+                              backgroundColor: Colors.white,
+                              side: const BorderSide(color: WarehouseDesign.blueBorder, width: 1.4),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
                           ),
                         ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
 
