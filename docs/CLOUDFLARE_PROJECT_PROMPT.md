@@ -24,7 +24,7 @@ ENVIRONMENTS
 MULTI-TENANCY & RBAC (6 ROLES)
 Every table is scoped by company_id. All money is stored in integer paise (100 paise = ₹1).
 - OWNER: full control, credit limits/policy, product prices/CRUD, staff invite/deactivate/password reset, delete shops, routes, approvals.
-- ADMIN: operations desk, routes, approvals, add/soft-delete shops (blocked 403 from credit limits, credit policy, product price changes, staff invite, password reset).
+- ADMIN: operations desk, routes, approvals, add/soft-delete shops, approve shops without changing credit limits (blocked 403 from credit limits, credit policy, product create/import/edit/delete/unit prices, staff invite, password reset).
 - ROUTE_MANAGER: routes and shop GPS pins only (blocked from deleting shops, credit limits, money, staff).
 - SALES: assigned route shops, visit check-in, order creation (server-authoritative pricePaiseAtTime + idempotencyKey), 60s GPS heartbeat.
 - WAREHOUSE: godown stock, GRN, pick/pack, dispatch, 60s GPS heartbeat (blocked from catalog creation/editing).
@@ -44,7 +44,7 @@ KEY API ROUTES
 VERIFIED STATE
 - Backend typecheck (tsc --noEmit): 0 errors
 - Backend automated tests (isolated D1 via wrangler/miniflare): 129/129 PASS
-- Live staging RBAC smoke test: 6/6 PASS (Admin gets 403 on creditLimitPaise, credit-policy, reset-password, invite; Sales gets 403 on POST /products; Owner gets 200)
+- Live staging RBAC smoke test: Admin gets 403 on creditLimitPaise, credit-policy, reset-password, invite, POST /products, /products/import-csv, /products/:id/units, DELETE /products/:id, and sync CREATE_PRODUCT/UPDATE_PRODUCT_UNITS/APPROVE_RETAILER(creditLimitPaise); Sales gets 403 on POST /products; Owner gets 200. (Owner-only hardening is deployed on STAGING; production deploy requires explicit written OK.)
 - Production D1 (comp_brd_jodhpur): 678 active shops, 15 beats/areas, 3 planned routes (karwar, bisalpur, palasni), 58 stops, 6 staff accounts verified 6/6 HTTP 200
 - Android client: signed Phase 1 APK (70.9 MB) & Play Store AAB (67.3 MB) built with Plus Jakarta Sans, offline Drift DB, Google Maps, usesCleartextTraffic=false
 

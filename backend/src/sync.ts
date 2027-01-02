@@ -742,11 +742,11 @@ export function syncRouter(authMiddleware: any) {
         });
 
       } else if (mutationType === 'CREATE_PRODUCT') {
-        if (userRole !== 'OWNER' && userRole !== 'ADMIN') {
+        if (userRole !== 'OWNER') {
           return c.json({
             success: false,
             error: 'FORBIDDEN_ROLE_ACTION',
-            message: 'Only Owner or Admin can create new products'
+            message: 'Only Owner can create new products'
           }, 403);
         }
 
@@ -842,11 +842,11 @@ export function syncRouter(authMiddleware: any) {
         });
 
       } else if (mutationType === 'UPDATE_PRODUCT_UNITS') {
-        if (userRole !== 'OWNER' && userRole !== 'ADMIN') {
+        if (userRole !== 'OWNER') {
           return c.json({
             success: false,
             error: 'FORBIDDEN_ROLE_ACTION',
-            message: 'Only Owner or Admin can update product units'
+            message: 'Only Owner can update product units'
           }, 403);
         }
 
@@ -1082,15 +1082,29 @@ export function syncRouter(authMiddleware: any) {
         }
 
         const retailerId = payload?.retailerId;
-        const creditLimitPaise = Number(payload?.creditLimitPaise || 0);
+        const hasCreditLimit = payload?.creditLimitPaise !== undefined && payload?.creditLimitPaise !== null;
+        if (userRole !== 'OWNER' && hasCreditLimit) {
+          return c.json({
+            success: false,
+            error: 'FORBIDDEN_ROLE_ACTION',
+            message: 'Only Owner can set or change a retailer credit limit'
+          }, 403);
+        }
+        const creditLimitPaise = hasCreditLimit ? Number(payload.creditLimitPaise) : null;
         const classification = payload?.classification || 'CLASS_C';
         const nowMs = Date.now();
         currentSeq++;
 
+        const updateRetailerStmt = creditLimitPaise !== null
+          ? c.env.DB.prepare(
+              'UPDATE retailers SET is_active = 1, credit_limit_paise = ?, classification = ? WHERE id = ? AND company_id = ?'
+            ).bind(creditLimitPaise, classification, retailerId, tenantId)
+          : c.env.DB.prepare(
+              'UPDATE retailers SET is_active = 1, classification = ? WHERE id = ? AND company_id = ?'
+            ).bind(classification, retailerId, tenantId);
+
         await c.env.DB.batch([
-          c.env.DB.prepare(
-            'UPDATE retailers SET is_active = 1, credit_limit_paise = ?, classification = ? WHERE id = ? AND company_id = ?'
-          ).bind(creditLimitPaise, classification, retailerId, tenantId),
+          updateRetailerStmt,
           c.env.DB.prepare(
             `INSERT INTO server_outbox_audit (id, organization_id, user_id, idempotency_key, mutation_type, payload_hash, payload_json, provisional_business_id, server_business_id, client_sequence_order, server_sequence_order, processed_at_epoch_ms)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`

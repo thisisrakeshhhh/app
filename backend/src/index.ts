@@ -617,8 +617,8 @@ app.get('/products/:id/units', authMiddleware, async (c) => {
 
 app.post('/products/:id/units', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (!['OWNER', 'ADMIN'].includes(normalizeRole(user.role))) {
-    return c.json({ error: 'Permission denied: owner or admin role required' }, 403);
+  if (normalizeRole(user.role) !== 'OWNER') {
+    return c.json({ error: 'Permission denied: owner role required' }, 403);
   }
   const productId = c.req.param('id');
   const body = await c.req.json();
@@ -2319,8 +2319,8 @@ app.get('/owner/driver-held-stock', authMiddleware, async (c) => {
 
 app.post('/products', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (!['OWNER', 'ADMIN'].includes(normalizeRole(user.role))) {
-    return c.json({ error: 'Permission denied: owner or admin role required' }, 403);
+  if (normalizeRole(user.role) !== 'OWNER') {
+    return c.json({ error: 'Permission denied: owner role required' }, 403);
   }
 
   const body = await c.req.json();
@@ -2400,8 +2400,8 @@ app.post('/products', authMiddleware, async (c) => {
 // CSV Import with preview & row-wise validation errors (supports English/Hindi, HSN, GST, cess, unit conversion, opening stock)
 app.post('/products/import-csv', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (!['OWNER', 'ADMIN'].includes(normalizeRole(user.role))) {
-    return c.json({ error: 'Permission denied: owner or admin role required' }, 403);
+  if (normalizeRole(user.role) !== 'OWNER') {
+    return c.json({ error: 'Permission denied: owner role required' }, 403);
   }
   const body = await c.req.json();
   const csvText = String(body.csv ?? '').trim();
@@ -2574,8 +2574,8 @@ app.post('/products/import-csv', authMiddleware, async (c) => {
 
 app.delete('/products/:id', authMiddleware, async (c) => {
   const user = c.get('user');
-  if (!['OWNER', 'ADMIN'].includes(normalizeRole(user.role))) {
-    return c.json({ error: 'Permission denied: owner or admin role required' }, 403);
+  if (normalizeRole(user.role) !== 'OWNER') {
+    return c.json({ error: 'Permission denied: owner role required' }, 403);
   }
 
   const id = c.req.param('id');
