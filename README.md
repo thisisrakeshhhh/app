@@ -3,9 +3,10 @@
 Multi-tenant wholesale distribution & field logistics platform built for Indian FMCG distributors (10–12 staff across 6 roles), with offline-first local storage, server-authoritative money/GST/stock math, real-time GPS route tracking, and a modern **`Plus Jakarta Sans`** warm-cream UI.
 
 - **Branch:** `feature/van-day`
-- **Latest Code Commit:** `1c9d072`
+- **Latest Code Commit:** `98a1e8e` (RBAC hardened at `4ff02da`)
 - **Android Package:** `com.routidrow.distributor` (debug side-by-side: `.debug`)
 - **Environments:** Separate **staging** and **production** Cloudflare Workers + D1 databases
+- **Docs:** [Play Store Listing & Privacy Policy](docs/PLAY_STORE_LISTING.md) · [Cloudflare Architecture Prompt](docs/CLOUDFLARE_PROJECT_PROMPT.md) · [General AI Handoff Prompt](docs/PROMPT_FOR_AI.md)
 
 ---
 
@@ -57,7 +58,8 @@ Multi-tenant wholesale distribution & field logistics platform built for Indian 
 - Maps API key loaded from gitignored `flutter/android/maps.properties` (`MAPS_API_KEY=...`).
 - Release signing config loaded from gitignored `flutter/android/key.properties`.
 - Debug role switcher guarded behind `kDebugMode` everywhere; Phase 1 (`PHASE1_SHOPS_ROUTES_ONLY`) hides order/billing/khata/staff/van-sale screens.
-- Backend RBAC enforced with `normalizeRole(...)` across routes; rate limiting, tenant checks, server-authoritative pricing (`pricePaiseAtTime`), and idempotency keys on `POST /orders`.
+- Backend RBAC enforced with `normalizeRole(...)` across routes; **`OWNER`-only** locks on `retailer:credit_override`, `PUT /credit-policy`, `PUT /products/:id`, `PUT /employees/:id/reset-password`, and `POST /employees/invite` (`4ff02da`); Flutter hides `Add / Edit / Delete SKU` for non-`OWNER` staff.
+- Rate limiting, tenant checks, server-authoritative pricing (`pricePaiseAtTime`), and idempotency keys on `POST /orders`.
 
 ---
 
@@ -76,6 +78,9 @@ Multi-tenant wholesale distribution & field logistics platform built for Indian 
 ## 5. Local Development Commands
 
 ```powershell
+# Quick read-only health check (staging + production Workers)
+node D:\app\backend\scripts\check_status.mjs
+
 # Backend (Cloudflare Worker + D1)
 cd D:\app\backend
 npm run typecheck
@@ -88,11 +93,11 @@ flutter analyze
 flutter test
 
 # Debug build (installs side-by-side as com.routidrow.distributor.debug)
-flutter build apk --debug --dart-define=CLOUDFLARE_API_URL=https://routeflow-api-staging.thisisrakesh21.workers.dev
+flutter build apk --debug --dart-define=ROUTEFLOW_API_URL=https://routeflow-api-staging.thisisrakesh21.workers.dev
 
 # Production signed Phase 1 APK / AAB (requires gitignored maps.properties + key.properties)
-flutter build apk --release --dart-define=CLOUDFLARE_API_URL=<PROD_URL> --dart-define=PHASE1_SHOPS_ROUTES_ONLY=true
-flutter build appbundle --release --dart-define=CLOUDFLARE_API_URL=<PROD_URL> --dart-define=PHASE1_SHOPS_ROUTES_ONLY=true
+flutter build apk --release --dart-define=ROUTEFLOW_API_URL=<PROD_URL> --dart-define=PHASE1_SHOPS_ROUTES_ONLY=true
+flutter build appbundle --release --dart-define=ROUTEFLOW_API_URL=<PROD_URL> --dart-define=PHASE1_SHOPS_ROUTES_ONLY=true
 ```
 
 ---
