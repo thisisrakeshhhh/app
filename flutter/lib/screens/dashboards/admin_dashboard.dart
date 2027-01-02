@@ -502,9 +502,10 @@ class AdminDashboard extends StatelessWidget {
 
           const SizedBox(height: 16),
 
-          // 4.1 OWNER APPROVALS INBOX
-          Container(
-            key: const ValueKey('owner_approvals_inbox'),
+          // 4.1 OWNER APPROVALS INBOX (local-only in current milestone; hidden in Phase 1)
+          if (!phase1ShopsRoutesOnly)
+            Container(
+              key: const ValueKey('owner_approvals_inbox'),
             margin: const EdgeInsets.only(bottom: 16),
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(

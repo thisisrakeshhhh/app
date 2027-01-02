@@ -98,6 +98,7 @@ void main() {
     expect(find.text('GST Reports'), findsNothing);
     expect(find.textContaining('Orders ('), findsNothing);
     expect(find.textContaining('Products ('), findsNothing);
+    expect(find.byKey(const ValueKey('owner_approvals_inbox')), findsNothing);
     expect(find.text('Manage Routes'), findsOneWidget);
     final scaffoldState = tester.state<ScaffoldState>(find.byType(Scaffold).first);
     scaffoldState.openDrawer();
@@ -115,6 +116,7 @@ void main() {
     expect(find.text('Cash With Drivers'), findsNothing);
     expect(find.textContaining('Orders ('), findsNothing);
     expect(find.textContaining('Products ('), findsNothing);
+    expect(find.byKey(const ValueKey('owner_approvals_inbox')), findsNothing);
     expect(find.text('Change / Reorder Route'), findsOneWidget);
     final scaffoldState = tester.state<ScaffoldState>(find.byType(Scaffold).first);
     scaffoldState.openDrawer();
